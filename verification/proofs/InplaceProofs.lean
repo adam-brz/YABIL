@@ -1,0 +1,381 @@
+/-
+Proofs about `impl::inplace_plain_add` and `impl::inplace_plain_sub` (libs/bigint/src/impl/Arithmetic.cpp:73-99), the
+in-place addition and subtraction `operator+=` and `operator-=` use, for 64- and 32-bit limbs: `add_arrays` or
+`sub_arrays` with the result written over the vector, then `remove_trailing_zeros`.
+-/
+import Gen.Bigint
+import CxxTactic
+import OperatorPlusProofs
+
+open Cxx CxxStd
+namespace InplaceProofs
+open ArrayAddSubProofs BigIntBasics Limbs OperatorPlusProofs
+
+/-- Limbs whose top one is 0 plus limbs that are fewer: the sum fits in as many limbs. -/
+theorem sum_fits (xs ys : List (BitVec W)) (hlast : xs.getLast? = some 0) (hyx : ys.length < xs.length) :
+    value xs + value ys < 2 ^ (W * xs.length) := by
+  obtain ⟨n, hn⟩ : ∃ n, xs.length = n + 1 := ⟨xs.length - 1, by omega⟩
+  have hxl : xs[n]'(by omega) = 0 := by
+    have hne : xs ≠ [] := fun h => by simp [h] at hn
+    rw [List.getLast?_eq_some_getLast hne, List.getLast_eq_getElem] at hlast
+    simp only [hn, Nat.add_sub_cancel, Option.some.injEq] at hlast; exact hlast
+  have h1 := value_eq_take_last xs n hn
+  rw [hxl] at h1
+  have h2 := value_lt (xs.take n)
+  have h3 := value_lt ys
+  rw [List.length_take, Nat.min_eq_left (by omega)] at h2
+  have h4 : 2 ^ (W * ys.length) ≤ 2 ^ (W * n) := Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ (by omega))
+  have h5 : 2 ^ (W * xs.length) = 2 ^ (W * n) * 2 ^ W := by rw [hn, Nat.mul_succ, Nat.pow_add]
+  have h6 := two_le_pow W_pos
+  simp at h1
+  rw [h5]
+  have : 2 ^ (W * n) * 2 ≤ 2 ^ (W * n) * 2 ^ W := Nat.mul_le_mul_left _ h6
+  omega
+
+/-- **`impl::inplace_plain_add(a, b)`** on a vector `a` of `xs` whose top limb is 0 and a span `b` of fewer limbs `ys`
+(elsewhere than `a`'s storage): `a` holds the normalized sum. -/
+theorem inplace_plain_add_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys : List (BitVec W)) (m : Mem)
+    (hwf : m.wf) (hx : vectorAt 64 m (.loc pb pp) (xs.map Storable.toVal)) (hy : spanAt 64 m b db ys)
+    (hlast : xs.getLast? = some 0) (hyx : ys.length < xs.length)
+    (hsep : ∀ d, vectorData m (.loc pb pp) d → 0 < ys.length → Apart d db)
+    (hdp : ∀ d, vectorData m (.loc pb pp) d → d.block ≠ some pb) :
+    wpOk (Cpp.yabil.bigint.impl.inplace_plain_add (.loc pb pp) b) (fun r m' => r = .loc pb pp ∧
+      ∃ zs : List (BitVec W), vectorAt 64 m' (.loc pb pp) (zs.map Storable.toVal) ∧ value zs = value xs + value ys ∧
+        Normalized zs ∧ zs.length ≤ xs.length ∧ m'.wf ∧ m.next ≤ m'.next ∧
+        (∀ b', b' < m.next → b' ≠ pb → (∀ d, vectorData m (.loc pb pp) d → d.block ≠ some b') → m'.val b' = m.val b') ∧
+        (∀ q, PathDisjoint pp q → m'.read (.loc pb q) = m.read (.loc pb q)) ∧
+        (∀ d, vectorData m (.loc pb pp) d → vectorData m' (.loc pb pp) d)) m := by
+  have hxl := vectorAt_length_lt hx
+  simp only [List.length_map] at hxl
+  have hyl := hy.2.1
+  obtain ⟨d, hd⟩ := vectorAt_data hx
+  have hA := vectorAt_arrayAt hx hd (by omega)
+  unfold Cpp.yabil.bigint.impl.inplace_plain_add
+  cxx_vcgen
+  rw [wp_vector_size hx]
+  simp only [List.length_map]
+  have hult : (0#64).ult (BitVec.ofNat 64 xs.length) = true := by
+    simp [BitVec.ult, toNat_ofNat_lt hxl]; omega
+  refine ⟨fun _ => ?_, fun h => absurd hult h⟩
+  refine wp_vector_back hx (by simp; omega) _ _ (fun d' hd' => ?_)
+  rw [← vectorData_unique hd hd']
+  have hne : xs ≠ [] := fun h => by simp [h] at hyx
+  have hlast' : xs[xs.length - 1]'(by omega) = 0 := by
+    rw [List.getLast?_eq_some_getLast hne, List.getLast_eq_getElem] at hlast; exact Option.some.inj hlast
+  simp only [List.length_map]
+  refine ⟨_, read_offset_arrayAt hA _ (by omega), _, Storable.ofVal_toVal _, fun h => by simp [hlast'] at h, fun _ => ?_⟩
+  refine wp_vector_data hx _ _ (fun d1 hd1 => ?_)
+  rw [← vectorData_unique hd hd1, wp_vector_size hx, wp_span_data hy, wp_span_size hy]
+  refine wp_vector_data hx _ _ (fun d2 hd2 => ?_)
+  rw [← vectorData_unique hd hd2]
+  simp only [List.length_map]
+  -- The block of `a`'s storage; one that `m` does not have when it has none.
+  obtain ⟨rk, hrk, hrkne⟩ : ∃ rk, (∀ b', d.block = some b' → b' = rk) ∧ ∀ b', b' < m.next → d.block ≠ some b' → b' ≠ rk := by
+    cases h : d.block with
+    | none => exact ⟨m.next, by simp, fun b' hb' _ => by omega⟩
+    | some b0 => exact ⟨b0, by simp, fun b' _ hne e => hne (by rw [e])⟩
+  refine wp_consequence (fun _ m3 h => ?_) (fun _ _ h => h.elim)
+    (add_arrays_inplace_correct d db xs ys _ _ m hwf (fun _ => hA) hy.2.2 (toNat_ofNat_lt hxl).symm
+      (toNat_ofNat_lt hyl).symm (by rw [toNat_ofNat_lt hxl, toNat_ofNat_lt hyl]; omega) (hsep d hd)
+      (sum_fits xs ys hlast hyx) rk hrk)
+  obtain ⟨out, hout, hlo, hval, -, hk3, hsh3⟩ := h
+  have hwf3 := hk3.wf
+  have hn3 := hk3.next_le
+  have hfr3 : ∀ b', b' < m.next → d.block ≠ some b' → m3.val b' = m.val b' := fun b' hb' hne =>
+    hk3.val b' hb' (hrkne b' hb' hne)
+  rw [toNat_ofNat_lt hxl] at hlo
+  have hpb : pb < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx hwf; simp at he; omega
+  have hk : m3.val pb = m.val pb := hfr3 pb hpb (hdp d hd)
+  have hv3 : vectorAt 64 m3 (.loc pb pp) (out.map Storable.toVal) :=
+    vectorAt_of_storage (xs := out) hx (fun b' hb' => by
+      simp only [Ptr.block, Option.some.injEq] at hb'; subst hb'; exact hk) (by simp; omega)
+    (fun d' hd' => by
+      have := vectorData_unique hd hd'; subst this
+      exact ⟨fun _ => hout (by omega), fun b' es hb' hv => by obtain rfl := hrk b' hb'; exact hsh3 es hv⟩)
+  have hvd3 : vectorData m3 (.loc pb pp) d :=
+    vectorData_frame hd (fun b' hb' => by simp only [Ptr.block, Option.some.injEq] at hb'; subst hb'; exact hk)
+  refine wp_consequence (fun _ m4 h => ?_) (fun _ _ h => h.elim) (remove_trailing_zeros_correct _ out m3 hwf3 hv3)
+  obtain ⟨zs, hz, hzv, hzn, hzl, hk4, hvd4, hpath4⟩ := h
+  have hwf4 := hk4.wf
+  have hn4 := hk4.next_le
+  have hfr4 := vectorBlocks_val hk4
+  refine ⟨zs, hz, by rw [hzv, hval], hzn, by omega, hwf4, by omega, fun b' hb' hne hnd => ?_, fun q hq => ?_,
+    fun d' hd' => by rw [vectorData_unique hd' hd]; exact hvd4 d hvd3⟩
+  · rw [hfr4 b' (by omega) (by simp [Ptr.block]; exact Ne.symm hne) (fun d' hd' => by
+      rw [vectorData_unique hd' hvd3]; exact hnd d hd), hfr3 b' hb' (hnd d hd)]
+  · rw [hpath4 pb pp rfl q hq, Mem.read_of_val_eq hk]
+
+/-- `abs_lower` on the operands of `inplace_plain_sub`: `<` on values, when `b` is not longer and `a` is normalized
+whenever it is longer. -/
+theorem absLowerB_iff_of_le (a b : List (BitVec W)) (hba : b.length ≤ a.length) (hn : b.length < a.length → Normalized a) :
+    absLowerB a b = true ↔ value a < value b := by
+  unfold absLowerB
+  rcases Nat.lt_or_ge b.length a.length with h | h
+  · have := value_lt_of_length_lt b a (hn h) h
+    simp only [show ¬ a.length < b.length by omega, show a.length ≠ b.length by omega, decide_false,
+      Bool.false_or, Bool.false_and, Bool.false_eq_true, false_iff]
+    omega
+  · have h' : a.length = b.length := by omega
+    have e := lex_iff_val_lt a.reverse b.reverse (by simp [h'])
+    simp only [List.reverse_reverse] at e
+    simp [h', e]
+
+/-- An `if` whose branch runs `a; b` before the code that follows it in both branches. -/
+theorem ite_seq_same {M : Type → Type} [Monad M] [LawfulMonad M] {α : Type} (c : Prop) [Decidable c]
+    (a b : M PUnit) (r : M α) :
+    (if c then (a >>= fun _ => b >>= fun _ => r) else r) = ((if c then (a >>= fun _ => b) else pure ()) >>= fun _ => r) := by
+  split <;> simp
+
+/-- **`impl::inplace_plain_sub(a, b, a_sign, b_sign)`** on a vector `a` of `xs` and a span `b` of no more limbs `ys`
+(`xs` normalized when longer; `b` elsewhere than `a`'s storage), returning its pair in the live object `ret`: `a` holds
+the normalized `|xs - ys|`, the pair's sign is `b_sign` when `abs_lower(a, b)`, else `a_sign`. -/
+theorem inplace_plain_sub_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys : List (BitVec W)) (sa sb : BitVec 8)
+    (rb : Nat) (rp : List Nat) (v0 v1 : Val) (m : Mem)
+    (hwf : m.wf) (hx : vectorAt 64 m (.loc pb pp) (xs.map Storable.toVal)) (hy : spanAt 64 m b db ys)
+    (hyx : ys.length ≤ xs.length) (hnorm : ys.length < xs.length → Normalized xs)
+    (hsep : ∀ d, vectorData m (.loc pb pp) d → 0 < ys.length → Apart d db)
+    (hdp : ∀ d, vectorData m (.loc pb pp) d → d.block ≠ some pb)
+    (hr0 : m.read (.loc rb (rp ++ [0])) = some v0) (hr1 : m.read (.loc rb (rp ++ [1])) = some v1) (hrp : rb ≠ pb)
+    (hrd : ∀ d, vectorData m (.loc pb pp) d → d.block ≠ some rb) :
+    wpOk (Cpp.yabil.bigint.impl.inplace_plain_sub (.loc pb pp) b sa sb (.loc rb rp)) (fun _ m' =>
+      ∃ zs : List (BitVec W), vectorAt 64 m' (.loc pb pp) (zs.map Storable.toVal) ∧
+        value zs = (if absLowerB xs ys then value ys - value xs else value xs - value ys) ∧ Normalized zs ∧
+        zs.length ≤ xs.length ∧
+        m'.read (.loc rb (rp ++ [1])) = some (.bv 8 (if absLowerB xs ys then sb else sa)) ∧ m'.wf ∧ m.next ≤ m'.next ∧
+        (∀ b', b' < m.next → b' ≠ pb → b' ≠ rb → (∀ d, vectorData m (.loc pb pp) d → d.block ≠ some b') →
+          m'.val b' = m.val b') ∧
+        (∀ q, PathDisjoint pp q → m'.read (.loc pb q) = m.read (.loc pb q)) ∧
+        (∀ d, vectorData m (.loc pb pp) d → vectorData m' (.loc pb pp) d)) m := by
+  have hxl := vectorAt_length_lt hx
+  simp only [List.length_map] at hxl
+  have hyl := hy.2.1
+  obtain ⟨d, hd⟩ := vectorAt_data hx
+  have hdl := vectorData_blk_lt hx hd hwf
+  unfold Cpp.yabil.bigint.impl.inplace_plain_sub
+  simp only [wp_bind, wp_alloc, wp_tryFinally]
+  refine wp_span_ctor_vector m.next [] _ xs _ (Mem.wf_allocate hwf _) (vectorAt_allocate hx hwf _) _
+    (by simp [Mem.read_loc, Mem.val_allocate]; rfl) (fun d' hd' e => ?_) _ _ (fun m1 d1 hs1 hd1 hf1 hwf1 hn1 _ _ => ?_)
+  · rw [vectorData_unique hd' (vectorData_allocate hx hwf hd _)] at e; have := hdl _ e; omega
+  simp only [ite_seq_same, Mem.allocate_next]
+  have hdd1 : d1 = d := vectorData_unique hd1 (vectorData_allocate hx hwf hd _)
+  subst hdd1
+  have hm1 : m1.next = m.next + 1 := by simp [hn1]
+  have hm1m : ∀ b', b' < m.next → m1.val b' = m.val b' := fun b' hb' => by
+    rw [hf1 b' (by omega)]; simp [Mem.val_allocate]; omega
+  generalize hM0 : ((m1.allocate (Storable.toVal (Ptr.loc m.next []))).allocate (Storable.toVal b)).allocate
+    (Storable.toVal sa) = M0
+  have hwfM0 : M0.wf := hM0 ▸ Mem.wf_allocate (Mem.wf_allocate (Mem.wf_allocate hwf1 _) _) _
+  have hM0n : M0.next = m1.next + 1 + 1 + 1 := by rw [← hM0]; simp
+  have hM0v : ∀ b', b' < m1.next → M0.val b' = m1.val b' := fun b' hb' => by
+    rw [← hM0]; simp [Mem.val_allocate, show b' ≠ m1.next by omega, show b' ≠ m1.next + 1 by omega,
+      show b' ≠ m1.next + 1 + 1 by omega]
+  have hM0m : ∀ b', b' < m.next → M0.val b' = m.val b' := fun b' hb' => by rw [hM0v b' (by omega), hm1m b' hb']
+  have hx0 : vectorAt 64 M0 (.loc pb pp) (xs.map Storable.toVal) := vectorAt_frame hx hwf hM0m
+  have hd0 : vectorData M0 (.loc pb pp) d1 := vectorData_frame hd (fun b' hb' => by
+    simp [Ptr.block] at hb'; subst hb'; exact hM0m _ (by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx hwf; simp at he; omega))
+  rw [← hM0n]
+  refine wp_span_ctor_vector M0.next [] _ xs _ (Mem.wf_allocate hwfM0 _) (vectorAt_allocate hx0 hwfM0 _) _
+    (by simp [Mem.read_loc, Mem.val_allocate]; rfl) (fun d' hd' e => ?_) _ _ (fun m2 d2 hs2 hd2 hf2 hwf2 hn2 _ _ => ?_)
+  · rw [vectorData_unique hd' (vectorData_allocate hx0 hwfM0 hd0 _)] at e; have := hdl _ e; omega
+  have hdd2 : d2 = d1 := vectorData_unique hd2 (vectorData_allocate hx0 hwfM0 hd0 _)
+  subst hdd2
+  have hm2M0 : ∀ b', b' < M0.next → m2.val b' = M0.val b' := fun b' hb' => by
+    rw [hf2 b' (by omega)]; simp [Mem.val_allocate]; omega
+  have hy2 : spanAt 64 m2 b db ys := spanAt_frame hy hwf (fun b' hb' => by rw [hm2M0 b' (by omega), hM0m b' hb'])
+  refine wp_consequence (fun r m3 h => ?_) (fun _ _ h => h.elim) (impl_abs_lower_correct _ b _ db xs ys m2 hwf2 hs2 hy2)
+  obtain ⟨rfl, hwf3, hn3, hf3⟩ := h
+  rw [wp_free_loc]
+  refine ⟨?_, ?_⟩
+  · have h := hs2.1; rw [Mem.read_loc, ← hf3 _ (by rw [hn2]; simp)] at h
+    cases e : m3.val M0.next <;> simp_all
+  rw [wp_bind]
+  have hm4 : ∀ b', b' < m1.next → (m3.deallocate M0.next).val b' = m1.val b' := fun b' hb' => by
+    rw [Mem.val_deallocate, ite_eq_right (by omega), hf3 b' (by rw [hn2]; simp; omega), hm2M0 b' (by omega), hM0v b' hb']
+  have hwf4 : (m3.deallocate M0.next).wf := Mem.wf_deallocate hwf3 (by rw [hn2] at hn3; simp at hn3; omega)
+  have hm4' : ∀ b', b' < M0.next → (m3.deallocate M0.next).val b' = M0.val b' := fun b' hb' => by
+    rw [Mem.val_deallocate, ite_eq_right (by omega), hf3 b' (by rw [hn2]; simp; omega), hm2M0 b' hb']
+  have hL4 : (m3.deallocate M0.next).read (.loc m1.next []) = some (Storable.toVal (Ptr.loc m.next [])) := by
+    rw [Mem.read_of_val_eq (hm4' _ (by omega)), ← hM0]; simp [Mem.read_loc, Mem.val_allocate]
+  have hS4 : (m3.deallocate M0.next).read (.loc (m1.next + 1) []) = some (Storable.toVal b) := by
+    rw [Mem.read_of_val_eq (hm4' _ (by omega)), ← hM0]; simp [Mem.read_loc, Mem.val_allocate]
+  have hG4 : (m3.deallocate M0.next).read (.loc (m1.next + 1 + 1) []) = some (Storable.toVal sa) := by
+    rw [Mem.read_of_val_eq (hm4' _ (by omega)), ← hM0]; simp [Mem.read_loc, Mem.val_allocate]
+  have hn4 : M0.next + 1 ≤ (m3.deallocate M0.next).next := by
+    simp only [Mem.deallocate_next]; rw [hn2] at hn3; simp at hn3; omega
+  generalize m3.deallocate M0.next = m4 at hm4 hwf4 hm4' hL4 hS4 hG4 hn4 ⊢
+  refine wp_consequence (Q := fun _ M => M.wf ∧ M.next = m4.next ∧ (∀ b', b' < m1.next → M.val b' = m1.val b') ∧
+      M.read (.loc m1.next []) = some (Storable.toVal (if absLowerB xs ys then b else .loc m.next [])) ∧
+      M.read (.loc (m1.next + 1) []) = some (Storable.toVal (if absLowerB xs ys then .loc m.next [] else b)) ∧
+      M.read (.loc (m1.next + 1 + 1) []) = some (Storable.toVal (if absLowerB xs ys then sb else sa)))
+    (fun _ M h => ?_) (fun _ _ h => h) ?_
+  rotate_left
+  · by_cases hc : absLowerB xs ys = true
+    · simp only [hc, if_true]
+      cxx_vcgen [algorithm.swap, algorithm.loadDefined]
+      simp only [toVal_ptr] at hL4 hS4 ⊢
+      simp only [hL4, hS4, Option.some.injEq, exists_eq_left', wp_pure]
+      have hLv : m4.val m1.next = some (.ptr (.loc m.next [])) := by
+        rw [hm4' _ (by omega), ← hM0]; simp [Mem.val_allocate]
+      have hSv : m4.val (m1.next + 1) = some (.ptr b) := by rw [hm4' _ (by omega), ← hM0]; simp [Mem.val_allocate]
+      have hGv : m4.val (m1.next + 1 + 1) = some (.bv 8 sa) := by rw [hm4' _ (by omega), ← hM0]; simp [Mem.val_allocate]
+      cxx_frame [hLv, hSv, hGv]
+      refine ⟨Mem.wf_setVal (Mem.wf_setVal (Mem.wf_setVal hwf4 (by omega)) (by simp; omega)) (by simp; omega),
+        fun b' hb' => ?_⟩
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), hm4 b' hb']
+    · simp only [hc, Bool.false_eq_true, if_false, wp_pure]
+      exact ⟨hwf4, trivial, hm4, hL4, hS4, hG4⟩
+  obtain ⟨hwfM, hnM, hfM, hLM, hSM, hGM⟩ := h
+  have hMm : ∀ b', b' < m.next → M.val b' = m.val b' := fun b' hb' => by rw [hfM b' (by omega), hm1m b' hb']
+  have hvM : vectorAt 64 M (.loc pb pp) (xs.map Storable.toVal) := vectorAt_frame hx hwf hMm
+  have hpbm : pb < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx hwf; simp at he; omega
+  have hdM : vectorData M (.loc pb pp) d2 := vectorData_frame hd (fun b' hb' => by
+    simp [Ptr.block] at hb'; subst hb'; exact hMm _ hpbm)
+  have hsV : spanAt 64 M (.loc m.next []) d2 xs := spanAt_frame hs1 hwf1 (fun b' hb' => hfM b' hb')
+  have hsB : spanAt 64 M b db ys := spanAt_frame hy hwf hMm
+  have hceq : absLowerB xs ys = true → xs.length = ys.length := fun h => by
+    unfold absLowerB at h; simp at h; omega
+  have hsL : spanAt 64 M (if absLowerB xs ys then b else .loc m.next []) (if absLowerB xs ys then db else d2)
+      (if absLowerB xs ys then ys else xs) := by split <;> assumption
+  have hsS : spanAt 64 M (if absLowerB xs ys then .loc m.next [] else b) (if absLowerB xs ys then d2 else db)
+      (if absLowerB xs ys then xs else ys) := by split <;> assumption
+  have hlL : (if absLowerB xs ys then ys else xs).length = xs.length := by split <;> simp_all
+  have hlS : (if absLowerB xs ys then xs else ys).length = ys.length := by split <;> simp_all
+  have hiff := absLowerB_iff_of_le xs ys hyx hnorm
+  have hle : value (if absLowerB xs ys then xs else ys) ≤ value (if absLowerB xs ys then ys else xs) := by
+    split <;> simp_all <;> omega
+  have hcase : (d2 = (if absLowerB xs ys then db else d2) ∧
+        (0 < (if absLowerB xs ys then xs else ys).length → Apart (if absLowerB xs ys then db else d2)
+          (if absLowerB xs ys then d2 else db))) ∨
+      (d2 = (if absLowerB xs ys then d2 else db) ∧
+        (BitVec.ofNat 64 (if absLowerB xs ys then xs else ys).length).toNat =
+          (BitVec.ofNat 64 (if absLowerB xs ys then ys else xs).length).toNat ∧
+        (0 < (if absLowerB xs ys then ys else xs).length → Apart (if absLowerB xs ys then d2 else db)
+          (if absLowerB xs ys then db else d2))) := by
+    by_cases hc : absLowerB xs ys = true
+    · right; simp only [hc, ↓reduceIte, true_and]; exact ⟨by rw [hceq hc], fun h => hsep d2 hd h⟩
+    · left; simp only [hc, Bool.false_eq_true, ↓reduceIte, true_and]; exact fun h => hsep d2 hd h
+  generalize (if absLowerB xs ys then b else .loc m.next []) = pL at hsL hLM
+  generalize (if absLowerB xs ys then .loc m.next [] else b) = pS at hsS hSM
+  cxx_vcgen
+  rw [wp_vector_size hvM]
+  refine ⟨_, hLM, _, Storable.ofVal_toVal _, ⟨_, hsL.1⟩, ?_⟩
+  rw [wp_span_size hsL, hlL]
+  simp only [List.length_map, beq_self_eq_true, Arith.toBool]
+  refine ⟨fun h => by simp at h, fun _ => ?_⟩
+  refine ⟨_, hLM, _, Storable.ofVal_toVal _, ⟨_, hsL.1⟩, ?_⟩
+  rw [wp_span_data hsL]
+  refine ⟨_, hLM, _, Storable.ofVal_toVal _, ⟨_, hsL.1⟩, ?_⟩
+  rw [wp_span_size hsL]
+  refine ⟨_, hSM, _, Storable.ofVal_toVal _, ⟨_, hsS.1⟩, ?_⟩
+  rw [wp_span_data hsS]
+  refine ⟨_, hSM, _, Storable.ofVal_toVal _, ⟨_, hsS.1⟩, ?_⟩
+  rw [wp_span_size hsS]
+  refine wp_vector_data hvM _ _ (fun d' hd' => ?_)
+  rw [← vectorData_unique hdM hd']
+  -- The block of `a`'s storage; one that `M` does not have when it has none.
+  obtain ⟨rk, hrk, hrkne⟩ : ∃ rk, (∀ b', d2.block = some b' → b' = rk) ∧ ∀ b', b' < M.next → d2.block ≠ some b' → b' ≠ rk := by
+    cases h : d2.block with
+    | none => exact ⟨M.next, by simp, fun b' hb' _ => by omega⟩
+    | some b0 => exact ⟨b0, by simp, fun b' _ hne e => hne (by rw [e])⟩
+  refine wp_consequence (fun _ M2 h => ?_) (fun _ _ h => h.elim)
+    (sub_arrays_over_correct _ _ d2 _ _ _ _ M hwfM hsL.2.2 hsS.2.2 (toNat_ofNat_lt hsL.2.1).symm
+      (toNat_ofNat_lt hsS.2.1).symm (by rw [toNat_ofNat_lt hsL.2.1, toNat_ofNat_lt hsS.2.1, hlL, hlS]; exact hyx)
+      hle hcase rk hrk)
+  obtain ⟨out, hout, hlo, hval, hk2', hsh2'⟩ := h
+  have hwf2' := hk2'.wf
+  have hn2' := hk2'.next_le
+  have hfr2' : ∀ b', b' < M.next → d2.block ≠ some b' → M2.val b' = M.val b' := fun b' hb' hne =>
+    hk2'.val b' hb' (hrkne b' hb' hne)
+  rw [toNat_ofNat_lt (by rw [hlL]; exact hxl), hlL] at hlo
+  have hk : M2.val pb = M.val pb := hfr2' pb (by omega) (hdp d2 hd)
+  have hv2 : vectorAt 64 M2 (.loc pb pp) (out.map Storable.toVal) :=
+    vectorAt_of_storage (xs := out) hvM (fun b' hb' => by
+      simp only [Ptr.block, Option.some.injEq] at hb'; subst hb'; exact hk) (by simp; omega)
+    (fun d' hd' => by
+      have := vectorData_unique hdM hd'; subst this
+      exact ⟨fun h => hout (by rw [hlo]; simpa using h), fun b' es hb' hv => by obtain rfl := hrk b' hb'; exact hsh2' es hv⟩)
+  have hvd2 : vectorData M2 (.loc pb pp) d2 :=
+    vectorData_frame hdM (fun b' hb' => by simp only [Ptr.block, Option.some.injEq] at hb'; subst hb'; exact hk)
+  refine wp_consequence (fun _ M3 h => ?_) (fun _ _ h => h.elim) (remove_trailing_zeros_correct _ out M2 hwf2' hv2)
+  obtain ⟨zs, hz, hzv, hzn, hzl, hk3', hvd3', hpath3'⟩ := h
+  have hwf3' := hk3'.wf
+  have hn3' := hk3'.next_le
+  have hfr3' := vectorBlocks_val hk3'
+  cxx_vcgen [cxx_fn% std.ref, cxx_fn% std.reference_wrapper.ctor]
+  cxx_unfold_classes
+  simp only [Ptr.field_loc, List.nil_append]
+  have hsome : ∀ {M' : Mem} {b' : Nat} {q : List Nat} {v : Val}, M'.read (.loc b' q) = some v →
+      (M'.val b').isSome = true := fun {M'} {b'} {q} {v} h => by
+    rw [Mem.read_loc] at h; cases e : M'.val b' <;> simp_all
+  have hrbm : rb < m.next := Mem.blk_lt_of_read hwf hr0
+  have hn2'' := hn2'
+  have hM3 : ∀ b', b' < M.next → b' ≠ pb → d2.block ≠ some b' → M3.val b' = M.val b' := fun b' hb' h1 h2 => by
+    rw [hfr3' b' (by omega) (by simp [Ptr.block]; exact Ne.symm h1) (fun d' hd' => by
+      rw [vectorData_unique hd' hvd2]; exact h2), hfr2' b' hb' h2]
+  have hcell : ∀ b', m.next ≤ b' → b' < M.next → M3.val b' = M.val b' := fun b' h1 h2 =>
+    hM3 b' h2 (by omega) (fun e => by have := hdl _ e; omega)
+  have hrbM3 : M3.val rb = m.val rb := by rw [hM3 rb (by omega) hrp (hrd d2 hd), hMm rb hrbm]
+  obtain ⟨A1, hA1⟩ := Mem.write_exists (M3.allocate (.struct [.indeterminate])) M3.next [0]
+    (Storable.toVal (Ptr.loc pb pp)) .indeterminate (by rw [Mem.read_loc, Mem.val_allocate, ite_eq_left rfl]; rfl)
+  have hA1r : A1.read (.loc M3.next []) = some (.struct [Storable.toVal (Ptr.loc pb pp)]) := by
+    have := Mem.write_field _ _ (Ptr.loc M3.next []) [.indeterminate] 0 _
+      (by rw [Mem.read_loc, Mem.val_allocate, ite_eq_left rfl]; rfl) hA1
+    simpa using this
+  have hA1v : ∀ b', b' ≠ M3.next → A1.val b' = M3.val b' := fun b' h => by
+    rw [Mem.val_write_other _ _ _ _ _ _ hA1 (Ne.symm h), Mem.val_allocate, ite_eq_right h]
+  obtain ⟨A2, hA2⟩ := Mem.write_exists A1 rb (rp ++ [0]) (.struct [Storable.toVal (Ptr.loc pb pp)]) v0
+    (by rw [Mem.read_of_val_eq (hA1v rb (by omega)), Mem.read_of_val_eq hrbM3]; exact hr0)
+  have hA2v : ∀ b', b' ≠ rb → A2.val b' = A1.val b' := fun b' h => Mem.val_write_other _ _ _ _ _ _ hA2 (Ne.symm h)
+  have hA2G : A2.read (.loc (m1.next + 1 + 1) []) = some (Storable.toVal (if absLowerB xs ys then sb else sa)) := by
+    rw [Mem.read_of_val_eq (hA2v _ (by omega)), Mem.read_of_val_eq (hA1v _ (by omega)),
+      Mem.read_of_val_eq (hcell _ (by omega) (by omega))]
+    exact hGM
+  refine ⟨A1, hA1, _, hA1r, A2, hA2, _, hA2G, _, Storable.ofVal_toVal _, ?_⟩
+  obtain ⟨A3, hA3⟩ := Mem.write_exists A2 rb (rp ++ [1]) (Storable.toVal (if absLowerB xs ys then sb else sa)) v1
+    (by rw [Mem.read_write_other _ _ _ _ _ _ _ hA2 (.inr (PathDisjoint.append_singleton (by decide))),
+      Mem.read_of_val_eq (hA1v rb (by omega)), Mem.read_of_val_eq hrbM3]; exact hr1)
+  have hA3r1 := Mem.read_write_same _ _ _ _ _ hA3
+  have hA3v : ∀ b', b' ≠ rb → b' ≠ M3.next → A3.val b' = M3.val b' := fun b' h1 h2 => by
+    rw [Mem.val_write_other _ _ _ _ _ _ hA3 (Ne.symm h1), hA2v b' h1, hA1v b' h2]
+  have hA3n : A3.next = M3.next + 1 := by
+    rw [Mem.write_next _ _ _ _ hA3, Mem.write_next _ _ _ _ hA2, Mem.write_next _ _ _ _ hA1]; simp
+  have hA3wf : A3.wf := Mem.wf_write (Mem.wf_write (Mem.wf_write (Mem.wf_allocate hwf3' _) hA1) hA2) hA3
+  refine ⟨A3, hA3, ?_, ?_⟩
+  · rw [Mem.val_write_other _ _ _ _ _ _ hA3 (by omega), Mem.val_write_other _ _ _ _ _ _ hA2 (by omega)]
+    exact hsome hA1r
+  have hF : ∀ b', b' < m.next → b' ≠ rb → (((((A3.deallocate M3.next).deallocate (m1.next + 1 + 1)).deallocate
+      (m1.next + 1)).deallocate m1.next).deallocate m.next).val b' = M3.val b' := fun b' h1 h2 => by
+    simp only [Mem.val_deallocate]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      hA3v b' h2 (by omega)]
+  have hcs : ∀ b', m.next ≤ b' → b' < M.next → ∀ q v, M.read (.loc b' q) = some v → (A3.val b').isSome = true :=
+    fun b' h1 h2 q v h => by rw [hA3v b' (by omega) (by omega), hcell b' h1 h2]; exact hsome h
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp only [Mem.val_deallocate]; rw [ite_eq_right (by omega)]; exact hcs _ (by omega) (by omega) _ _ hGM
+  · simp only [Mem.val_deallocate]; rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+    exact hcs _ (by omega) (by omega) _ _ hSM
+  · simp only [Mem.val_deallocate]; rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+    exact hcs _ (by omega) (by omega) _ _ hLM
+  · simp only [Mem.val_deallocate]; rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+    exact hcs _ (by omega) (by omega) _ _ hsV.1
+  refine ⟨zs, ?_, by rw [hzv, hval]; cases absLowerB xs ys <;> rfl, hzn, by omega, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact vectorAt_congr hz (hvd3' d2 hvd2)
+      (fun b' hb' => by simp [Ptr.block] at hb'; subst hb'; exact hF _ hpbm (Ne.symm hrp))
+      (fun b' hb' => hF b' (hdl _ hb') (fun e => hrd d2 hd (e ▸ hb')))
+  · rw [Mem.read_deallocate_other (by omega), Mem.read_deallocate_other (by omega),
+      Mem.read_deallocate_other (by omega), Mem.read_deallocate_other (by omega),
+      Mem.read_deallocate_other (by omega), hA3r1, toVal_bv]
+  · exact Mem.wf_deallocate (Mem.wf_deallocate (Mem.wf_deallocate (Mem.wf_deallocate (Mem.wf_deallocate hA3wf
+      (by omega)) (by simp only [Mem.deallocate_next]; omega)) (by simp only [Mem.deallocate_next]; omega))
+      (by simp only [Mem.deallocate_next]; omega)) (by simp only [Mem.deallocate_next]; omega)
+  · simp only [Mem.deallocate_next]; omega
+  · exact fun b' hb' h1 h2 hnd => by rw [hF b' hb' h2, hM3 b' (by omega) h1 (hnd d2 hd), hMm b' hb']
+  · exact fun q hq => by
+      rw [Mem.read_of_val_eq (hF pb hpbm (Ne.symm hrp)), hpath3' pb pp rfl q hq, Mem.read_of_val_eq hk,
+        Mem.read_of_val_eq (hMm pb hpbm)]
+  · exact fun d' hd' => by
+      rw [vectorData_unique hd' hd]
+      exact vectorData_frame (hvd3' d2 hvd2) (fun b' hb' => by
+        simp [Ptr.block] at hb'; subst hb'; exact hF _ hpbm (Ne.symm hrp))
+
+end InplaceProofs

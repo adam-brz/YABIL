@@ -1,0 +1,126 @@
+# The cxxproof project of YABIL: the big integer library (libs/bigint) and the math functions on it
+# (libs/math), checked for 64-bit and 32-bit limbs. Every key is in cxxproof's doc/configuration.md.
+name: yabil
+# cxxproof configures the library's own CMake build and takes the sources, include directories and
+# defines of these targets from it (utils, a header-only library they link, is translated with them).
+cmake:
+  source_dir: ..
+  # Debug keeps assert, as the proofs and the differential test expect.
+  build_type: Debug
+  options:
+    # The portable code: the AVX2/AVX-512 additions and the x86-64 intrinsics depend on the host.
+    YABIL_ENABLE_NATIVE_OPTIMIZATIONS: "OFF"
+    YABIL_HAS_X64_INTRINSICS: "OFF"
+  targets: [bigint, math]
+# Code outside the build, compiled with bigint's flags.
+extra_sources:
+  # Every integer instance of the templates BigInt(T), to<T> and is<T>.
+  - {file: instances.cpp, like: bigint}
+  # Client code: the round trip through text, and the observer of the differential test.
+  - {file: client.cpp, like: bigint}
+functions:
+  - "yabil::bigint::*"
+  - "yabil::math::*"
+  - "yabil::verification::*"
+lean_module: Bigint
+allowed_assumptions:
+  - evaluation-order
+  # Every resize/push_back site was checked: no iterator, pointer or span to an old end() is used
+  # after the vector grows.
+  - vector-end
+  - constant-evaluation
+  - c-locale
+  # log2 and log compute with double.
+  - iec559
+  - math-library
+  # merge_converted_parts (impl/StrConversion.cpp:69) inserts each part's [begin, end) at result.end(), and
+  # to_string_any (:116) reverses [begin, end): neither dereferences end() nor writes the terminating zero.
+  - string-end
+# The limb type, bigint_base_t, is a cache option of the library's build.
+configurations:
+  - {name: limb64, cmake_options: {YABIL_CONFIG_BIGINT_BASE_T: uint64_t}}
+  - {name: limb32, cmake_options: {YABIL_CONFIG_BIGINT_BASE_T: uint32_t}}
+difftest:
+  # BigInt keeps its limbs private: the test makes each BigInt input from limbs and a sign, and
+  # compares a BigInt result by its text.
+  objects:
+    - class: "yabil::bigint::BigInt"
+      make: "yabil::bigint::BigInt::BigInt(const std::span<const bigint_base_t> &, Sign)"
+      observe: "yabil::verification::shown"
+  # The model runs every input in Lean, far slower than the compiled code.
+  timeout_seconds: 3600
+  # root's Newton steps take a few seconds per input in the model.
+  case_timeout_ms: 10000
+  # The array loops: carries and borrows across many limbs need more inputs than the default 200.
+  cases:
+    - {function: "yabil::bigint::add_arrays", count: 2000}
+    - {function: "yabil::bigint::sub_arrays", count: 2000}
+    - {function: "yabil::bigint::arithmetic::add_arrays_with_carry", count: 2000}
+    - {function: "yabil::bigint::arithmetic::sub_arrays_with_borrow", count: 2000}
+  lengths:
+    # r gets the length the functions need: a_size + 1 for an addition, a_size for a subtraction.
+    - {function: "yabil::bigint::add_arrays", parameter: r, of: a_size, plus: 1}
+    - {function: "yabil::bigint::sub_arrays", parameter: r, of: a_size, plus: 0}
+    - {function: "yabil::bigint::arithmetic::add_arrays_with_carry", parameter: r, of: a_size, plus: 1}
+    - {function: "yabil::bigint::arithmetic::sub_arrays_with_borrow", parameter: r, of: a_size, plus: 0}
+  ranges:
+    # Sizes: a shift, a bit index or a factorial of 2^63 does not end in the model (nor in memory).
+    - {function: "yabil::bigint::BigInt::operator<<(uint64_t) const", parameter: shift, min: 0, max: 300}
+    - {function: "yabil::bigint::BigInt::operator>>(uint64_t) const", parameter: shift, min: 0, max: 300}
+    - {function: "yabil::bigint::BigInt::operator<<=", parameter: shift, min: 0, max: 300}
+    - {function: "yabil::bigint::BigInt::operator>>=", parameter: shift, min: 0, max: 300}
+    - {function: "yabil::bigint::BigInt::set_bit", parameter: n, min: 0, max: 2000}
+    - {function: "yabil::bigint::impl::shift_digits_left", parameter: shift, min: 0, max: 50}
+    - {function: "yabil::math::factorial", parameter: n, min: 0, max: 100}
+    # A digit's character: `digit + '0'` overflows int near INT_MAX.
+    - {function: "yabil::bigint::get_digit_char", parameter: digit, min: -200, max: 200}
+    # Powers and roots: exponents of one small limb, bases of at most two limbs, radicands below 2^16
+    # (beyond, the model takes more than case_timeout_ms for some roots).
+    - {function: "yabil::math::pow(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)", parameter: n.raw_data, min: 0, max: 40, max_length: 1}
+    - {function: "yabil::math::pow(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)", parameter: number.raw_data, max_length: 2}
+    - {function: "yabil::math::(anonymous namespace)::pow_recursive(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)", parameter: n.raw_data, min: 0, max: 20, max_length: 1}
+    - {function: "yabil::math::(anonymous namespace)::pow_recursive(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)", parameter: number.raw_data, max_length: 2}
+    - {function: "yabil::math::root", parameter: k.raw_data, min: 0, max: 10, max_length: 1}
+    - {function: "yabil::math::root", parameter: n.raw_data, min: 0, max: 65535, max_length: 1}
+    - {function: "yabil::math::pow(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)", parameter: number.raw_data, max_length: 2}
+    - {function: "yabil::math::pow(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)", parameter: n.raw_data, max_length: 1}
+    - {function: "yabil::math::pow(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)", parameter: mod.raw_data, max_length: 2}
+    # Newton's iteration, the extended Euclid and the conversion to text in other bases divide
+    # at each step: shorter operands keep each input within the model's time limit.
+    - {function: "yabil::math::sqrt", parameter: n.raw_data, max_length: 3}
+    - {function: "yabil::math::mod_inverse", parameter: a.raw_data, max_length: 8}
+    - {function: "yabil::math::extended_gcd", parameter: a.raw_data, max_length: 8}
+    - {function: "yabil::math::extended_gcd", parameter: b.raw_data, max_length: 8}
+    - {function: "yabil::math::mod_inverse", parameter: n.raw_data, max_length: 8}
+    - {function: "yabil::bigint::impl::(anonymous namespace)::to_string_any(const BigInt &, const unsigned int)", parameter: number.raw_data, max_length: 8}
+    # The caller checks the base: with base 1 the digit loop does not end.
+    - {function: "yabil::bigint::impl::(anonymous namespace)::to_string_any(const BigInt &, const unsigned int)", parameter: base, min: 2, max: 16}
+    - {function: "yabil::bigint::impl::to_string", parameter: number.raw_data, max_length: 8}
+    - {function: "yabil::bigint::BigInt::to_str", parameter: this.raw_data, max_length: 8}
+    # Asserted preconditions: a non-empty text; a non-zero number for the power-of-two bases and 10
+    # (to_string handles zero before it calls them).
+    - {function: "yabil::bigint::impl::(anonymous namespace)::extract_sign_and_check_digits(const std::string_view &, const unsigned int)", parameter: str, min_length: 1}
+    - {function: "yabil::bigint::impl::(anonymous namespace)::from_string_2(const std::string_view &)", parameter: str, min_length: 1}
+    - {function: "yabil::bigint::impl::(anonymous namespace)::from_string_8(const std::string_view &)", parameter: str, min_length: 1}
+    - {function: "yabil::bigint::impl::(anonymous namespace)::from_string_10(const std::string_view &)", parameter: str, min_length: 1}
+    - {function: "yabil::bigint::impl::(anonymous namespace)::from_string_16(const std::string_view &)", parameter: str, min_length: 1}
+    - {function: "yabil::bigint::impl::(anonymous namespace)::from_string_any(const std::string_view &, const unsigned int)", parameter: str, min_length: 1}
+    - {function: "yabil::bigint::impl::(anonymous namespace)::to_string_2(const BigInt &)", parameter: number.raw_data, min_length: 1, last_min: 1, last_max: type_max}
+    - {function: "yabil::bigint::impl::(anonymous namespace)::to_string_10(const BigInt &)", parameter: number.raw_data, min_length: 1, last_min: 1, last_max: type_max}
+    - {function: "yabil::bigint::impl::(anonymous namespace)::to_string_16(const BigInt &)", parameter: number.raw_data, min_length: 1, last_min: 1, last_max: type_max}
+    # The division algorithms need a divisor whose top limb has its top bit set, and the recursive
+    # one a dividend at most twice as long (asserted).
+    - {function: "yabil::bigint::arithmetic::div_unsigned", parameter: b, min_length: 1, last_min: top_bit, last_max: type_max}
+    - {function: "yabil::bigint::arithmetic::div_unsigned_basecase", parameter: b, min_length: 1, last_min: top_bit, last_max: type_max}
+    - {function: "yabil::bigint::arithmetic::div_unsigned_recursive", parameter: b, min_length: 1, last_min: top_bit, last_max: type_max}
+    - {function: "yabil::bigint::arithmetic::div_unsigned_unbalanced", parameter: b, min_length: 1, last_min: top_bit, last_max: type_max}
+    - {function: "yabil::bigint::arithmetic::div_unsigned_recursive", parameter: a, max_of: b, times: 2}
+    # The array loops need b no longer than a (asserted).
+    - {function: "yabil::bigint::add_arrays", parameter: b, max_of: a_size}
+    - {function: "yabil::bigint::sub_arrays", parameter: b, max_of: a_size}
+    - {function: "yabil::bigint::arithmetic::add_arrays_with_carry", parameter: b, max_of: a_size}
+    - {function: "yabil::bigint::arithmetic::sub_arrays_with_borrow", parameter: b, max_of: a_size}
+saw:
+  # The array loops at each optimisation level, for arrays of up to 8 limbs.
+  opt_levels: [O1, O2, O3]
+  max_array_size: 8

@@ -1,0 +1,76 @@
+name: Formal verification
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "libs/bigint/**"
+      - "libs/math/**"
+      - "libs/utils/**"
+      - "verification/**"
+      - ".github/workflows/proofs.yml"
+
+env:
+  CXXPROOF_REPOSITORY: adam-brz/cxxproof
+  CXXPROOF_COMMIT: main
+
+jobs:
+  cxxproof_check:
+    name: cxxproof check (${{ matrix.configuration }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [limb64, limb32]
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout cxxproof
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CXXPROOF_REPOSITORY }}
+          ref: ${{ env.CXXPROOF_COMMIT }}
+          path: .cxxproof-src
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the cxxproof image
+        uses: docker/build-push-action@v6
+        with:
+          context: .cxxproof-src
+          file: .cxxproof-src/docker/Dockerfile
+          build-args: RUN_TESTS=OFF
+          tags: cxxproof:ci
+          load: true
+          cache-from: type=gha,scope=cxxproof-${{ env.CXXPROOF_COMMIT }}
+          cache-to: type=gha,mode=max,scope=cxxproof-${{ env.CXXPROOF_COMMIT }}
+
+      - name: cxxproof version
+        run: docker run --rm cxxproof:ci --version
+
+      - name: cxxproof check
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" cxxproof:ci check /work/verification \
+            --variant "${{ matrix.configuration }}-default-host" --quiet 2>&1 | tee cxxproof-check.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: Upload the trust report and the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cxxproof-${{ matrix.configuration }}
+          path: |
+            cxxproof-check.log
+            verification/build/cxxproof/${{ matrix.configuration }}-default-host/TRUST.md
+            verification/build/cxxproof/${{ matrix.configuration }}-default-host/audit.json
+            verification/build/cxxproof/${{ matrix.configuration }}-default-host/logs/
+            verification/build/cxxproof/${{ matrix.configuration }}-default-host/saw/*.log
+          if-no-files-found: ignore

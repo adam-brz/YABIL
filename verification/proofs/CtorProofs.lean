@@ -1,0 +1,610 @@
+/-
+Proofs about the life of a `BigInt` object, for 64- and 32-bit limbs: the integer constructors
+(libs/bigint/include/<lib>/bigint/impl/BigIntImpl.h), the default, copy and move constructors, the move assignment,
+and the destructor (`~BigInt()`, with the free of the object's block). `BigInt(UnsignedInteger, Sign)` initialises an empty vector and the sign, returns at once for 0, and
+otherwise pushes the limbs (one limb, or with 32-bit limbs and a 64-bit integer, `reserve(2)` and two limbs) and
+normalizes. `BigInt(SignedInteger)` calls it with the magnitude (a lambda) and the sign.
+-/
+import Gen.Bigint
+import CxxTactic
+import OperatorPlusProofs
+
+open Cxx CxxStd
+
+namespace CtorProofs
+
+open BigIntBasics Limbs OperatorPlusProofs
+
+/-- What an integer constructor leaves in `this` (`tb`, `tp`) for the integer `n`: a canonical `BigInt` of
+value `n`, only the block of `this` changed below `m.next`, and the limbs in storage allocated by the
+constructor. -/
+abbrev CtorPost (m : Mem) (tb : Nat) (tp : List Nat) (n : Int) (m' : Mem) : Prop :=
+  ∃ xs : List (BitVec W), ∃ sx : BitVec 8, bigIntAt m' tb tp xs sx ∧ WellFormed xs sx ∧ toInt xs sx = n ∧
+    m'.wf ∧ m.next ≤ m'.next ∧ (∀ b', b' < m.next → b' ≠ tb → m'.val b' = m.val b') ∧
+    (∀ d, vectorData m' (.loc tb (tp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b')
+
+/-- The integer that `sign` applied to the magnitude `n` stands for. -/
+abbrev signed (s : BitVec 8) (n : Nat) : Int := if s = 1 then -(n : Int) else n
+
+/-- The two member initialisers of an integer constructor (an empty vector, then the sign) can run in the live
+object `this`. -/
+theorem ctor_writes {tb : Nat} {tp : List Nat} {m : Mem} (s : BitVec 8) {v0 v1 : Val}
+    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
+    ∃ m1 m2, m.write (.loc tb (tp ++ [0])) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) = some m1 ∧
+      m1.write (.loc tb (tp ++ [1])) (Storable.toVal s) = some m2 := by
+  have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
+  have hf0 : m.read (.loc tb (tp ++ [0])) = some v0 := by rw [← Ptr.field_loc, Mem.read_field m _ _ 0 hthis]; rfl
+  obtain ⟨m1, hw1⟩ := Mem.write_exists m tb (tp ++ [0]) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) _ hf0
+  have hf1 : m1.read (.loc tb (tp ++ [1])) = some v1 := by
+    rw [Mem.read_write_other _ _ _ _ _ _ _ hw1 (Or.inr hdis), ← Ptr.field_loc, Mem.read_field m _ _ 1 hthis]; rfl
+  obtain ⟨m2, hw2⟩ := Mem.write_exists m1 tb (tp ++ [1]) (Storable.toVal s) _ hf1
+  exact ⟨m1, m2, hw1, hw2⟩
+
+/-- After the member initialisers: `this` holds an empty vector and the sign; nothing else changed. -/
+theorem ctor_init {tb : Nat} {tp : List Nat} {m m1 m2 : Mem} {s : BitVec 8} {v0 v1 : Val} (hwf : m.wf)
+    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1]))
+    (hw1 : m.write (.loc tb (tp ++ [0])) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) = some m1)
+    (hw2 : m1.write (.loc tb (tp ++ [1])) (Storable.toVal s) = some m2) :
+    m2.wf ∧ m2.next = m.next ∧ tb < m.next ∧
+      m2.read (.loc tb (tp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
+      m2.read (.loc tb (tp ++ [1])) = some (.bv 8 s) ∧ (∀ b, b ≠ tb → m2.val b = m.val b) := by
+  have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
+  refine ⟨Mem.wf_write (Mem.wf_write hwf hw1) hw2, by rw [Mem.write_next _ _ _ _ hw2, Mem.write_next _ _ _ _ hw1],
+    Mem.blk_lt_of_read hwf hthis, ?_, Mem.read_write_same _ _ _ _ _ hw2, fun b hb => by
+      rw [Mem.val_write_other _ _ _ _ _ _ hw2 (Ne.symm hb), Mem.val_write_other _ _ _ _ _ _ hw1 (Ne.symm hb)]⟩
+  rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr hdis.symm), Mem.read_write_same _ _ _ _ _ hw1]
+
+/-- `number == 0`: the constructor stores `Plus` and returns the empty `BigInt`. -/
+theorem ctor_zero {tb : Nat} {tp : List Nat} {m m2 : Mem} {s : BitVec 8} (hwf2 : m2.wf) (hn2 : m2.next = m.next)
+    (he : m2.read (.loc tb (tp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]))
+    (hs2 : m2.read (.loc tb (tp ++ [1])) = some (.bv 8 s)) (hf2 : ∀ b, b ≠ tb → m2.val b = m.val b) :
+    ∃ m3, m2.write (.loc tb (tp ++ [1])) (Storable.toVal (0#8)) = some m3 ∧ CtorPost m tb tp 0 m3 := by
+  have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
+  obtain ⟨m3, hw3⟩ := Mem.write_exists m2 tb (tp ++ [1]) (Storable.toVal (0#8)) _ hs2
+  have he3 : m3.read (.loc tb (tp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
+    rw [Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr hdis.symm)]; exact he
+  refine ⟨m3, hw3, [], 0, ⟨vectorAt_empty_of_read he3, Mem.read_write_same _ _ _ _ _ hw3⟩,
+    ⟨by simp [Normalized], fun _ => rfl, Or.inl rfl⟩, by simp [toInt, value], Mem.wf_write hwf2 hw3,
+    by rw [Mem.write_next _ _ _ _ hw3, hn2]; exact Nat.le_refl _,
+    fun b _ hne => by rw [Mem.val_write_other _ _ _ _ _ _ hw3 (Ne.symm hne), hf2 b hne],
+    fun d hd b' hb' => by rw [vectorData_of_empty he3 hd] at hb'; simp [Ptr.block] at hb'⟩
+
+/-- While an integer constructor pushes limbs: `this` holds the limbs `L` and the sign `s`, only the block of
+`this` changed below `m.next`, and the limbs are in storage allocated by the constructor. -/
+abbrev Building (m : Mem) (tb : Nat) (tp : List Nat) (L : List (BitVec W)) (s : BitVec 8) (M : Mem) : Prop :=
+  bigIntAt M tb tp L s ∧ M.wf ∧ m.next ≤ M.next ∧ tb < m.next ∧ (∀ b, b < m.next → b ≠ tb → M.val b = m.val b) ∧
+    (∀ d, vectorData M (.loc tb (tp ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b)
+
+/-- The state after the member initialisers is a `Building` state with no limbs. -/
+theorem building_init {tb : Nat} {tp : List Nat} {m m2 : Mem} {s : BitVec 8} (hwf2 : m2.wf) (hn2 : m2.next = m.next)
+    (htb : tb < m.next) (he : m2.read (.loc tb (tp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]))
+    (hs2 : m2.read (.loc tb (tp ++ [1])) = some (.bv 8 s)) (hf2 : ∀ b, b ≠ tb → m2.val b = m.val b) :
+    Building m tb tp [] s m2 :=
+  ⟨⟨vectorAt_empty_of_read he, hs2⟩, hwf2, by omega, htb, fun b _ hne => hf2 b hne,
+    fun d hd b hb => by rw [vectorData_of_empty he hd] at hb; simp [Ptr.block] at hb⟩
+
+/-- One pushed limb `a`: it goes through a temporary cell (`M.next`) into `push_back`, and the cell is freed. -/
+theorem push_cell {tb : Nat} {tp : List Nat} {m M : Mem} {L : List (BitVec W)} {s : BitVec 8}
+    (hB : Building m tb tp L s M) (hgrow : CxxTarget.stdImpl.grow L.length L.length (L.length + 1) < 2 ^ 64)
+    (a : BitVec W) (Q : Mem → Prop) (hQ : ∀ M', Building m tb tp (L ++ [a]) s M' → Q M') :
+    wp (vector.push_back 64 CxxTarget.stdImpl Val.indeterminate (Ptr.loc tb (tp ++ [0])) (Storable.toVal a))
+      (fun _ m' => (m'.val M.next).isSome = true ∧ Q (m'.deallocate M.next)) (fun _ _ => False)
+      (M.allocate (Storable.toVal a)) := by
+  obtain ⟨⟨hv, hsM⟩, hwfM, hnM, htb, hfrM, hfreshM⟩ := hB
+  have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
+  have hA : ∀ b, b < M.next → (M.allocate (Storable.toVal a)).val b = M.val b := fun b hb => by
+    simp [Mem.val_allocate, show b ≠ M.next by omega]
+  -- The old storage, seen from the memory with the cell.
+  have hback : ∀ d0, vectorData (M.allocate (Storable.toVal a)) (.loc tb (tp ++ [0])) d0 →
+      vectorData M (.loc tb (tp ++ [0])) d0 := fun d0 hd0 =>
+    vectorData_frame hd0 (fun b hb => by simp [Ptr.block] at hb; subst hb; exact (hA _ (by omega)).symm)
+  refine wp_vector_push_back _ _ (vectorAt_frame hv hwfM hA) (Mem.wf_allocate hwfM _) (by simpa using hgrow) _ _ _
+    (fun m4 hv4 hwf4 hn4 hf4 hold4 hpath4 _ => ?_)
+  simp only [Mem.allocate_next] at hn4 hf4 hold4
+  have hold_lt : ∀ d0, vectorData (M.allocate (Storable.toVal a)) (.loc tb (tp ++ [0])) d0 →
+      ∀ b, d0.block = some b → m.next ≤ b ∧ b < M.next := fun d0 hd0 b hb =>
+    ⟨hfreshM d0 (hback d0 hd0) b hb, vectorData_blk_lt hv (hback d0 hd0) hwfM b hb⟩
+  have hcell : m4.val M.next = (M.allocate (Storable.toVal a)).val M.next := hf4 _ (by omega)
+    (by simp [Ptr.block]; omega) (fun d0 hd0 e => by have := hold_lt d0 hd0 _ e; omega)
+  refine ⟨by rw [hcell]; simp [Mem.val_allocate], hQ _ ?_⟩
+  have hf5 : ∀ b, b ≠ M.next → (m4.deallocate M.next).val b = m4.val b := fun b hb => by
+    simp [Mem.val_deallocate, hb]
+  obtain ⟨d, hd⟩ := vectorAt_data hv4
+  -- The storage after the push: the old one or a fresh block, never the cell.
+  have hdc : ∀ b, d.block = some b → b ≠ M.next ∧ m.next ≤ b := fun b hb => by
+    by_cases hlt : b < M.next + 1
+    · have := hold_lt d (hold4 d b hd hb hlt) b hb; omega
+    · omega
+  have hd5 : vectorData (m4.deallocate M.next) (.loc tb (tp ++ [0])) d :=
+    vectorData_frame hd (fun b' hb' => by simp [Ptr.block] at hb'; subst hb'; exact hf5 _ (by omega))
+  refine ⟨⟨vectorAt_congr (by simpa using hv4) hd (fun b hb => hf5 b (by simp [Ptr.block] at hb; omega))
+      (fun b hb => hf5 b (hdc b hb).1), ?_⟩, Mem.wf_deallocate hwf4 (by omega), by simp; omega, htb,
+    fun b hb hne => ?_, fun d' hd' b' hb' => ?_⟩
+  · rw [Mem.read_of_val_eq (hf5 tb (by omega)), hpath4 tb (tp ++ [0]) rfl (tp ++ [1]) hdis,
+      Mem.read_of_val_eq (hA tb (by omega))]
+    exact hsM
+  · rw [hf5 b (by omega), hf4 b (by omega) (by simp [Ptr.block]; omega)
+      (fun d0 hd0 e => by have := hold_lt d0 hd0 _ e; omega), hA b (by omega), hfrM b hb hne]
+  · rw [vectorData_unique hd' hd5] at hb'
+    exact (hdc b' hb').2
+
+/-- The closing `normalize()` of an integer constructor: the canonical `BigInt` of `s` applied to `value L`. -/
+theorem normalize_building {tb : Nat} {tp : List Nat} {m M : Mem} {L : List (BitVec W)} {s : BitVec 8}
+    (hs : s = 0 ∨ s = 1) (hB : Building m tb tp L s M) :
+    wp (Cpp.yabil.bigint.BigInt.normalize (Ptr.loc tb tp)) (fun _ m' => CtorPost m tb tp (signed s (value L)) m')
+      (fun _ _ => False) M := by
+  obtain ⟨⟨hv, hsM⟩, hwfM, hnM, htb, hfrM, hfreshM⟩ := hB
+  refine wp_consequence (fun _ m6 h => ?_) (fun _ _ h => h) (normalize_correct tb tp L s M hwfM hv hsM)
+  obtain ⟨ys, hv6, hs6, hval6, hnorm6, -, hk6, hvd6⟩ := h
+  have hwf6 := hk6.wf
+  have hn6 := hk6.next_le
+  have hfr6 := objectBlocks_val hk6
+  obtain ⟨d, hd⟩ := vectorAt_data hv
+  refine ⟨ys, if ys = [] then 0 else s, ⟨hv6, hs6⟩, ⟨hnorm6, fun h => by simp [h], ?_⟩, ?_, hwf6, by omega,
+    fun b hb hne => ?_, fun d' hd' b' hb' => ?_⟩
+  · by_cases h : ys = []
+    · simp [h]
+    · simpa [h] using hs
+  · by_cases h : ys = []
+    · have : value L = 0 := by rw [← hval6, h]; simp [value]
+      simp [h, toInt, this, signed, value]
+    · simp only [h, ite_false]
+      rw [toInt_ofSign _ _ hs, hval6]
+      rcases hs with rfl | rfl <;> simp [signed]
+  · rw [hfr6 b (by omega) hne (fun d0 hd0 e => by have := hfreshM d0 hd0 b e; omega), hfrM b hb hne]
+  · rw [vectorData_unique hd' (hvd6 d hd)] at hb'
+    exact hfreshM d hd b' hb'
+
+/-- `number != 0` with one limb `a` (of magnitude `n`): push it, then `normalize()`. -/
+theorem ctor_push_one {tb : Nat} {tp : List Nat} {m m2 : Mem} {s : BitVec 8} (hs : s = 0 ∨ s = 1) (hwf2 : m2.wf)
+    (hn2 : m2.next = m.next) (htb : tb < m.next)
+    (he : m2.read (.loc tb (tp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]))
+    (hs2 : m2.read (.loc tb (tp ++ [1])) = some (.bv 8 s)) (hf2 : ∀ b, b ≠ tb → m2.val b = m.val b)
+    (a : BitVec W) (n : Nat) (ha : a.toNat = n) :
+    wp (vector.push_back 64 CxxTarget.stdImpl Val.indeterminate (Ptr.loc tb (tp ++ [0])) (Storable.toVal a))
+      (fun _ m' => (m'.val m2.next).isSome = true ∧
+        wp (Cpp.yabil.bigint.BigInt.normalize (Ptr.loc tb tp)) (fun _ m' => CtorPost m tb tp (signed s n) m')
+          (fun _ _ => False) (m'.deallocate m2.next))
+      (fun _ _ => False) (m2.allocate (Storable.toVal a)) :=
+  push_cell (building_init hwf2 hn2 htb he hs2 hf2) (by decide) a _ (fun M' hB => by
+    have := normalize_building hs hB
+    rwa [List.nil_append, value_singleton, ha] at this)
+
+/-- **`BigInt(unsigned int number, Sign sign)`**, constructing in the live object `this` (a struct of two fields):
+the canonical `BigInt` of `sign` applied to `number`. -/
+theorem ctor_unsigned_correct (tb : Nat) (tp : List Nat) (number : BitVec 32) (s : BitVec 8) (hs : s = 0 ∨ s = 1)
+    (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» (.loc tb tp) number s)
+      (fun _ m' => CtorPost m tb tp (signed s number.toNat) m') m := by
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor<unsigned int>», vector.ctor]
+  simp only [Ptr.field_loc]
+  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
+  obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
+  refine ⟨m1, hw1, m2, hw2, fun hz => ?_, fun hz => ?_⟩
+  · have hn0 : number = 0 := by simpa using hz
+    have h0 : signed s number.toNat = 0 := by simp [hn0, signed]
+    rw [h0]
+    exact ctor_zero hwf2 hn2 he hs2 hf2
+  · have hnz : number.toNat ≠ 0 := fun h => by
+      simp only [beq_iff_eq] at hz; exact hz (BitVec.eq_of_toNat_eq (by simpa using h))
+    refine ⟨_, by simp [Mem.read_loc, Mem.val_allocate], _, Storable.ofVal_toVal _,
+      ctor_push_one hs hwf2 hn2 htb he hs2 hf2 _ _ ?_⟩
+    first | rfl | simp
+
+/-- The magnitude the lambda of `BigInt(SignedInteger)` returns, and the sign the constructor passes, stand for
+`number`. -/
+theorem signed_int {w : Nat} (hw : 0 < w) (number : BitVec w) :
+    signed (if number.slt 0#w = true then 1#8 else 0#8) (if number.slt 0#w = true then -number else number).toNat =
+      number.toInt := by
+  have h1 := BitVec.toInt_eq_toNat_cond number
+  have h2 := BitVec.toNat_neg number
+  have hlt := number.isLt
+  have hslt : number.slt 0#w = decide (number.toInt < 0) := by simp [BitVec.slt]
+  have hp : 2 ^ w = 2 * 2 ^ (w - 1) := by rw [← Nat.pow_succ']; congr 1; omega
+  unfold signed
+  rw [hslt]
+  by_cases h : number.toInt < 0
+  · simp only [h, decide_true, ite_true, show (1#8 = 1) = True from by decide, h2]
+    split at h1
+    · omega
+    · rw [Nat.mod_eq_of_lt (by omega)]; omega
+  · simp only [h, decide_false, Bool.false_eq_true, ite_false, show (0#8 = 1) = False from by decide]
+    split at h1 <;> omega
+
+/-- **`BigInt(int number)`**, constructing in the live object `this`: the canonical `BigInt` of `number`. The
+argument lives in a cell (`m.next`) that the lambda (a struct holding a pointer to it, `m.next + 1`) reads. -/
+theorem ctor_int_correct (tb : Nat) (tp : List Nat) (number : BitVec 32)
+    (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor<int>» (.loc tb tp) number)
+      (fun _ m' => CtorPost m tb tp number.toInt m') m := by
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor<int>», Cpp.yabil.bigint.BigInt.«ctor<int>».lambda_1.«operator()»]
+  simp only [Ptr.field_loc, Mem.allocate_next, List.nil_append]
+  have htb : tb < m.next := Mem.blk_lt_of_read hwf hthis
+  have hr0 : ((m.allocate (Storable.toVal number)).allocate
+      CppClass.yabil.bigint.BigInt.«ctor<int>».lambda_1.indeterminate).read (.loc (m.next + 1) [0]) =
+      some Val.indeterminate := by
+    simp [Mem.read_loc, Mem.val_allocate, CppClass.yabil.bigint.BigInt.«ctor<int>».lambda_1.indeterminate]
+  obtain ⟨m', hw⟩ := Mem.write_exists _ (m.next + 1) [0] (Storable.toVal (Ptr.loc m.next [])) _ hr0
+  have hA : ∀ b, b < m.next → m'.val b = m.val b := fun b hb => by
+    rw [Mem.val_write_other _ _ _ _ _ _ hw (by omega)]
+    simp [Mem.val_allocate, show b ≠ m.next by omega, show b ≠ m.next + 1 by omega]
+  have hrf : m'.read (.loc (m.next + 1) [0]) = some (Storable.toVal (Ptr.loc m.next [])) :=
+    Mem.read_write_same _ _ _ _ _ hw
+  have hrn : m'.read (.loc m.next []) = some (Storable.toVal number) := by
+    rw [Mem.read_of_val_eq (Mem.val_write_other _ _ _ _ _ _ hw (by omega))]
+    simp [Mem.read_loc, Mem.val_allocate]
+  have hwf' : m'.wf := Mem.wf_write (Mem.wf_allocate (Mem.wf_allocate hwf _) _) hw
+  have hn' : m'.next = m.next + 2 := by rw [Mem.write_next _ _ _ _ hw]; simp
+  have hthis' : m'.read (.loc tb tp) = some (.struct [v0, v1]) := by rw [Mem.read_of_val_eq (hA tb htb)]; exact hthis
+  have hsgn : (if number.slt 0#32 = true then 1#8 else 0#8) = 0 ∨ (if number.slt 0#32 = true then 1#8 else 0#8) = 1 := by
+    split <;> simp
+  have key : ∀ u : BitVec 32, signed (if number.slt 0#32 = true then 1#8 else 0#8) u.toNat = number.toInt →
+      wp (Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» (Ptr.loc tb tp) u (if number.slt 0#32 = true then 1#8 else 0#8))
+        (fun _ m'' => (m''.val (m.next + 1)).isSome = true ∧ ((m''.deallocate (m.next + 1)).val m.next).isSome = true ∧
+          CtorPost m tb tp number.toInt ((m''.deallocate (m.next + 1)).deallocate m.next))
+        (fun _ m'' => (m''.val m.next).isSome = true ∧ False) m' := by
+    intro u hu
+    refine wp_consequence (fun _ m'' h => ?_) (fun _ _ h => h.elim)
+      (ctor_unsigned_correct tb tp u _ hsgn m' hwf' v0 v1 hthis')
+    obtain ⟨xs, sx, hbi, hwfx, hval, hwf'', hn'', hfr'', hfresh''⟩ := h
+    have hD : ∀ b, b < m.next → ((m''.deallocate (m.next + 1)).deallocate m.next).val b = m''.val b := fun b hb => by
+      simp [Mem.val_deallocate, show b ≠ m.next by omega, show b ≠ m.next + 1 by omega]
+    refine ⟨by rw [hfr'' _ (by omega) (by omega)]; exact Mem.val_isSome_of_read hrf,
+      by simp only [Mem.val_deallocate, show m.next ≠ m.next + 1 by omega, ite_false]
+         rw [hfr'' _ (by omega) (by omega)]; exact Mem.val_isSome_of_read hrn,
+      xs, sx, bigIntAt_congr hbi (hD tb htb) (fun d hd b hb => ?_), hwfx, by rw [hval, hu],
+      Mem.wf_deallocate (Mem.wf_deallocate hwf'' (by omega)) (by simp; omega), by simp; omega,
+      fun b hb hne => by rw [hD b hb, hfr'' b (by omega) hne, hA b hb], fun d hd b' hb' => ?_⟩
+    · have := hfresh'' d hd b hb
+      simp [Mem.val_deallocate, show b ≠ m.next by omega, show b ≠ m.next + 1 by omega]
+    · have hd'' : vectorData m'' (.loc tb (tp ++ [0])) d :=
+        vectorData_frame hd (fun b hb => by simp [Ptr.block] at hb; subst hb; exact (hD _ htb).symm)
+      have := hfresh'' d hd'' b' hb'; omega
+  refine ⟨m', hw, _, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, fun hneg => ?_, fun hpos => ?_⟩
+  · refine ⟨_, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _,
+      key _ ?_⟩
+    have := signed_int (by decide) number; simp only [hneg, ite_true] at this ⊢; exact this
+  · refine ⟨_, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _,
+      key _ ?_⟩
+    have := signed_int (by decide) number; simp only [hpos, ite_false, Bool.false_eq_true] at this ⊢; exact this
+
+/-- **`BigInt(unsigned long long number, Sign sign)`** (`uint64_t`): the canonical `BigInt` of `sign` applied to
+`number`. With 64-bit limbs one limb is pushed; with 32-bit limbs the vector reserves two and the loop pushes the
+low and the high half. -/
+theorem ctor_uint64_correct (tb : Nat) (tp : List Nat) (number : BitVec 64) (s : BitVec 8) (hs : s = 0 ∨ s = 1)
+    (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor<unsigned long long>» (.loc tb tp) number s)
+      (fun _ m' => CtorPost m tb tp (signed s number.toNat) m') m := by
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor<unsigned long long>», vector.ctor]
+  simp only [Ptr.field_loc]
+  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
+  obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
+  refine ⟨m1, hw1, m2, hw2, fun hz => ?_, fun hz => ?_⟩
+  · have hn0 : number = 0 := by simpa using hz
+    have h0 : signed s number.toNat = 0 := by simp [hn0, signed]
+    rw [h0]
+    exact ctor_zero hwf2 hn2 he hs2 hf2
+  · have hnz : number.toNat ≠ 0 := fun h => by
+      simp only [beq_iff_eq] at hz; exact hz (BitVec.eq_of_toNat_eq (by simpa using h))
+    first
+    | -- 64-bit limbs: one limb.
+      refine ⟨_, by simp [Mem.read_loc, Mem.val_allocate], _, Storable.ofVal_toVal _,
+        ctor_push_one hs hwf2 hn2 htb he hs2 hf2 _ _ ?_⟩
+      first | rfl | simp
+    | -- 32-bit limbs: `reserve(2)`, then two limbs.
+      have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
+      apply (wp_vector_checkReserve (vectorAt_empty_of_read he) _ _ _ (.inr (max_size_ok (by decide))) _ _).2
+      refine wp_vector_reserve Val.indeterminate (vectorAt_empty_of_read he) hwf2 (2#64) _ _
+        (fun M d c hr hcap hc hst hv hMwf hnext hfr hold hpath _ => ?_)
+      have hnull : ∀ d0, vectorData m2 (.loc tb (tp ++ [0])) d0 → d0 = .null := fun d0 hd0 => vectorData_of_empty he hd0
+      have hB : Building m tb tp [] s M := by
+        refine ⟨⟨hv, by rw [hpath _ hdis]; exact hs2⟩, hMwf, by omega, htb, fun b hb hne => ?_, fun d' hd' b hb => ?_⟩
+        · rw [hfr b (by omega) hne (fun d0 hd0 e => by rw [hnull d0 hd0] at e; simp [Ptr.block] at e), hf2 b hne]
+        · have hdd : d' = d := vectorData_unique hd' (by unfold vectorData; rw [Mem.read_field _ _ _ 0 hr]; rfl)
+          subst hdd
+          rcases hst with ⟨hc0, _⟩ | ⟨b0, rfl, -⟩
+          · simp at hcap; omega
+          · simp [Ptr.block] at hb; subst hb
+            refine Nat.le_of_not_lt (fun hlt => ?_)
+            have := hnull _ (hold b0 rfl (by omega)); simp at this
+      rw [wp_forever_step]
+      simp only [show (0#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, wp_shiftAmount,
+        wp_pure, wp_alloc, wp_load, wp_free_loc]
+      refine ⟨by decide, by decide, _, by simp only [Mem.read_loc, Mem.val_allocate, ↓reduceIte]; rfl, _, Storable.ofVal_toVal _, ?_⟩
+      refine push_cell hB (by decide) _ _ (fun M1 hB1 => ?_)
+      rw [wp_forever_step]
+      simp only [show (0#64 + 1#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, wp_shiftAmount,
+        wp_pure, wp_alloc, wp_load, wp_free_loc]
+      refine ⟨by decide, by decide, _, by simp only [Mem.read_loc, Mem.val_allocate, ↓reduceIte]; rfl, _, Storable.ofVal_toVal _, ?_⟩
+      refine push_cell hB1 (by simp; decide) _ _ (fun M2 hB2 => ?_)
+      rw [wp_forever_step]
+      simp only [show (0#64 + 1#64 + 1#64).ult 2#64 = false from rfl, ite_true, wp_pure]
+      have hval : value ([] ++ [BitVec.setWidth 32 (number >>> (0#64 * 32#64).toNat)] ++
+          [BitVec.setWidth 32 (number >>> ((0#64 + 1#64) * 32#64).toNat)]) = number.toNat := by
+        have hlt := number.isLt
+        simp only [List.nil_append, List.singleton_append, value, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight,
+          Nat.shiftRight_eq_div_pow]
+        simp only [show (0#64 * 32#64).toNat = 0 from rfl, show ((0#64 + 1#64) * 32#64).toNat = 32 from rfl] at *
+        simp only [Nat.reducePow] at hlt ⊢
+        omega
+      have := normalize_building hs hB2
+      rw [hval] at this
+      exact this
+
+/-- **`BigInt(long long number)`** (`int64_t`), constructing in the live object `this`: the canonical `BigInt` of `number`. The
+argument lives in a cell (`m.next`) that the lambda (a struct holding a pointer to it, `m.next + 1`) reads. -/
+theorem ctor_int64_correct (tb : Nat) (tp : List Nat) (number : BitVec 64)
+    (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor<long long>» (.loc tb tp) number)
+      (fun _ m' => CtorPost m tb tp number.toInt m') m := by
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor<long long>», Cpp.yabil.bigint.BigInt.«ctor<long long>».lambda_1.«operator()»]
+  simp only [Ptr.field_loc, Mem.allocate_next, List.nil_append]
+  have htb : tb < m.next := Mem.blk_lt_of_read hwf hthis
+  have hr0 : ((m.allocate (Storable.toVal number)).allocate
+      CppClass.yabil.bigint.BigInt.«ctor<long long>».lambda_1.indeterminate).read (.loc (m.next + 1) [0]) =
+      some Val.indeterminate := by
+    simp [Mem.read_loc, Mem.val_allocate, CppClass.yabil.bigint.BigInt.«ctor<long long>».lambda_1.indeterminate]
+  obtain ⟨m', hw⟩ := Mem.write_exists _ (m.next + 1) [0] (Storable.toVal (Ptr.loc m.next [])) _ hr0
+  have hA : ∀ b, b < m.next → m'.val b = m.val b := fun b hb => by
+    rw [Mem.val_write_other _ _ _ _ _ _ hw (by omega)]
+    simp [Mem.val_allocate, show b ≠ m.next by omega, show b ≠ m.next + 1 by omega]
+  have hrf : m'.read (.loc (m.next + 1) [0]) = some (Storable.toVal (Ptr.loc m.next [])) :=
+    Mem.read_write_same _ _ _ _ _ hw
+  have hrn : m'.read (.loc m.next []) = some (Storable.toVal number) := by
+    rw [Mem.read_of_val_eq (Mem.val_write_other _ _ _ _ _ _ hw (by omega))]
+    simp [Mem.read_loc, Mem.val_allocate]
+  have hwf' : m'.wf := Mem.wf_write (Mem.wf_allocate (Mem.wf_allocate hwf _) _) hw
+  have hn' : m'.next = m.next + 2 := by rw [Mem.write_next _ _ _ _ hw]; simp
+  have hthis' : m'.read (.loc tb tp) = some (.struct [v0, v1]) := by rw [Mem.read_of_val_eq (hA tb htb)]; exact hthis
+  have hsgn : (if number.slt 0#64 = true then 1#8 else 0#8) = 0 ∨ (if number.slt 0#64 = true then 1#8 else 0#8) = 1 := by
+    split <;> simp
+  have key : ∀ u : BitVec 64, signed (if number.slt 0#64 = true then 1#8 else 0#8) u.toNat = number.toInt →
+      wp (Cpp.yabil.bigint.BigInt.«ctor<unsigned long long>» (Ptr.loc tb tp) u (if number.slt 0#64 = true then 1#8 else 0#8))
+        (fun _ m'' => (m''.val (m.next + 1)).isSome = true ∧ ((m''.deallocate (m.next + 1)).val m.next).isSome = true ∧
+          CtorPost m tb tp number.toInt ((m''.deallocate (m.next + 1)).deallocate m.next))
+        (fun _ m'' => (m''.val m.next).isSome = true ∧ False) m' := by
+    intro u hu
+    refine wp_consequence (fun _ m'' h => ?_) (fun _ _ h => h.elim)
+      (ctor_uint64_correct tb tp u _ hsgn m' hwf' v0 v1 hthis')
+    obtain ⟨xs, sx, hbi, hwfx, hval, hwf'', hn'', hfr'', hfresh''⟩ := h
+    have hD : ∀ b, b < m.next → ((m''.deallocate (m.next + 1)).deallocate m.next).val b = m''.val b := fun b hb => by
+      simp [Mem.val_deallocate, show b ≠ m.next by omega, show b ≠ m.next + 1 by omega]
+    refine ⟨by rw [hfr'' _ (by omega) (by omega)]; exact Mem.val_isSome_of_read hrf,
+      by simp only [Mem.val_deallocate, show m.next ≠ m.next + 1 by omega, ite_false]
+         rw [hfr'' _ (by omega) (by omega)]; exact Mem.val_isSome_of_read hrn,
+      xs, sx, bigIntAt_congr hbi (hD tb htb) (fun d hd b hb => ?_), hwfx, by rw [hval, hu],
+      Mem.wf_deallocate (Mem.wf_deallocate hwf'' (by omega)) (by simp; omega), by simp; omega,
+      fun b hb hne => by rw [hD b hb, hfr'' b (by omega) hne, hA b hb], fun d hd b' hb' => ?_⟩
+    · have := hfresh'' d hd b hb
+      simp [Mem.val_deallocate, show b ≠ m.next by omega, show b ≠ m.next + 1 by omega]
+    · have hd'' : vectorData m'' (.loc tb (tp ++ [0])) d :=
+        vectorData_frame hd (fun b hb => by simp [Ptr.block] at hb; subst hb; exact (hD _ htb).symm)
+      have := hfresh'' d hd'' b' hb'; omega
+  refine ⟨m', hw, _, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, fun hneg => ?_, fun hpos => ?_⟩
+  · refine ⟨_, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _,
+      key _ ?_⟩
+    have := signed_int (by decide) number; simp only [hneg, ite_true] at this ⊢; exact this
+  · refine ⟨_, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _,
+      key _ ?_⟩
+    have := signed_int (by decide) number; simp only [hpos, ite_false, Bool.false_eq_true] at this ⊢; exact this
+
+/-- `ctor_copy_correct` with the frame of the paths of `this`'s block outside `this` (another member of the object
+holding `this` keeps its value). -/
+theorem ctor_copy_paths (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (xs : List (BitVec W)) (sx : BitVec 8)
+    (m : Mem) (hwf : m.wf) (hx : bigIntAt m ob op xs sx) (v0 v1 : Val)
+    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) (hto : tb ≠ ob)
+    (hsep : ∀ d, vectorData m (.loc ob (op ++ [0])) d → d.block ≠ some tb) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor(const BigInt &)» (.loc tb tp) (.loc ob op)) (fun _ m' =>
+      bigIntAt m' tb tp xs sx ∧ m'.wf ∧ m.next ≤ m'.next ∧ (∀ b, b < m.next → b ≠ tb → m'.val b = m.val b) ∧
+        (∀ d, vectorData m' (.loc tb (tp ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b) ∧
+        (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))) m := by
+  unfold Cpp.yabil.bigint.BigInt.«ctor(const BigInt &)»
+  simp only [wp_bind, Ptr.field_loc, wp_load, wp_store, wp_pure]
+  have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
+  have hf0 : m.read (.loc tb (tp ++ [0])) = some v0 := by rw [← Ptr.field_loc, Mem.read_field m _ _ 0 hthis]; rfl
+  have hf1 : m.read (.loc tb (tp ++ [1])) = some v1 := by rw [← Ptr.field_loc, Mem.read_field m _ _ 1 hthis]; rfl
+  refine wp_vector_ctor_copy 64 _ tb (tp ++ [0]) _ _ m hwf hx.1 v0 hf0 _ _
+    (fun m' hv hwf' hn hf hfresh _ hpath _ => ?_)
+  have hob : ob < m.next := Mem.blk_lt_of_read hwf hx.2
+  have hs' : m'.read (.loc ob (op ++ [1])) = some (.bv 8 sx) := by
+    rw [Mem.read_of_val_eq (hf ob hob (Ne.symm hto))]; exact hx.2
+  have h1' : m'.read (.loc tb (tp ++ [1])) = some v1 := by rw [hpath _ hdis]; exact hf1
+  obtain ⟨m'', hw⟩ := Mem.write_exists m' tb (tp ++ [1]) (Storable.toVal sx) _ h1'
+  refine ⟨_, hs', sx, Storable.ofVal_toVal _, m'', hw, ⟨vectorAt_write_disjoint hv hw hdis, Mem.read_write_same _ _ _ _ _ hw⟩,
+    Mem.wf_write hwf' hw, by rw [Mem.write_next _ _ _ _ hw]; exact hn, fun b hb hne => ?_, fun d hd b hb => ?_,
+    fun q hq => ?_⟩
+  · rw [Mem.val_write_other _ _ _ _ _ _ hw (Ne.symm hne), hf b hb hne]
+  · obtain ⟨d', hd'⟩ := vectorAt_data hv
+    rw [vectorData_unique hd (vectorData_write_disjoint hd' hw hdis)] at hb
+    exact hfresh d' hd' b hb
+  · rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inr (PathDisjoint.append_left hq 1)),
+      hpath _ (PathDisjoint.append_left hq 0)]
+
+/-- **`BigInt(const BigInt &other)`** (the implicit copy constructor), constructing in the live object `this` (another
+block than `other`, outside `other`'s storage): `this` holds `other`'s limbs and sign in fresh storage; only the block
+of `this` changes below `m.next`. -/
+theorem ctor_copy_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (xs : List (BitVec W)) (sx : BitVec 8)
+    (m : Mem) (hwf : m.wf) (hx : bigIntAt m ob op xs sx) (v0 v1 : Val)
+    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) (hto : tb ≠ ob)
+    (hsep : ∀ d, vectorData m (.loc ob (op ++ [0])) d → d.block ≠ some tb) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor(const BigInt &)» (.loc tb tp) (.loc ob op)) (fun _ m' =>
+      bigIntAt m' tb tp xs sx ∧ m'.wf ∧ m.next ≤ m'.next ∧ (∀ b, b < m.next → b ≠ tb → m'.val b = m.val b) ∧
+        (∀ d, vectorData m' (.loc tb (tp ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b)) m :=
+  wp_consequence (fun _ _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩) (fun _ _ h => h)
+    (ctor_copy_paths tb tp ob op xs sx m hwf hx v0 v1 hthis hto hsep)
+
+/-- `ctor_move_correct` with the frames of the paths outside `this` in its block and outside `other.data` in
+`other`'s block (another member of the objects holding them keeps its value). -/
+theorem ctor_move_paths (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (xs : List (BitVec W)) (sx : BitVec 8)
+    (m : Mem) (hwf : m.wf) (hx : bigIntAt m ob op xs sx) (v0 v1 : Val)
+    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) (hto : tb ≠ ob)
+    (hsep : ∀ d, vectorData m (.loc ob (op ++ [0])) d → d.block ≠ some tb) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor(BigInt &&)» (.loc tb tp) (.loc ob op)) (fun _ m' =>
+      bigIntAt m' tb tp xs sx ∧ m'.read (.loc ob (op ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
+        m'.read (.loc ob (op ++ [1])) = some (.bv 8 sx) ∧
+        (∀ d, vectorData m (.loc ob (op ++ [0])) d → vectorData m' (.loc tb (tp ++ [0])) d) ∧
+        (∀ b, b ≠ tb → b ≠ ob → m'.val b = m.val b) ∧ m'.wf ∧ m'.next = m.next ∧
+        (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q)) ∧
+        (∀ q, PathDisjoint (op ++ [0]) q → m'.read (.loc ob q) = m.read (.loc ob q))) m := by
+  unfold Cpp.yabil.bigint.BigInt.«ctor(BigInt &&)»
+  rw [wpOk, wp_noexceptGuard]
+  simp only [wp_bind, Ptr.field_loc, wp_load, wp_store, wp_pure]
+  have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
+  have hdisO : PathDisjoint (op ++ [0]) (op ++ [1]) := PathDisjoint.append_singleton (by decide)
+  have hf0 : m.read (.loc tb (tp ++ [0])) = some v0 := by rw [← Ptr.field_loc, Mem.read_field m _ _ 0 hthis]; rfl
+  have hf1 : m.read (.loc tb (tp ++ [1])) = some v1 := by rw [← Ptr.field_loc, Mem.read_field m _ _ 1 hthis]; rfl
+  refine wp_vector_ctor_move tb (tp ++ [0]) ob (op ++ [0]) _ m hwf hx.1 v0 hf0 hto hsep _ _
+    (fun m' hv hempty hvd hfr hwf' hn hpathT hpathO _ => ?_)
+  have hs' : m'.read (.loc ob (op ++ [1])) = some (.bv 8 sx) := by rw [hpathO _ hdisO]; exact hx.2
+  have h1' : m'.read (.loc tb (tp ++ [1])) = some v1 := by rw [hpathT _ hdis]; exact hf1
+  obtain ⟨m'', hw⟩ := Mem.write_exists m' tb (tp ++ [1]) (Storable.toVal sx) _ h1'
+  refine ⟨_, hs', sx, Storable.ofVal_toVal _, m'', hw, ⟨vectorAt_write_disjoint hv hw hdis, Mem.read_write_same _ _ _ _ _ hw⟩,
+    by rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inl hto)]; exact hempty,
+    by rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inl hto)]; exact hs',
+    fun d hd => vectorData_write_disjoint (hvd d hd) hw hdis,
+    fun b hb hb' => by rw [Mem.val_write_other _ _ _ _ _ _ hw (Ne.symm hb), hfr b hb hb'],
+    Mem.wf_write hwf' hw, by rw [Mem.write_next _ _ _ _ hw, hn], fun q hq => ?_,
+    fun q hq => by rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inl hto)]; exact hpathO _ hq⟩
+  rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inr (PathDisjoint.append_left hq 1)),
+    hpathT _ (PathDisjoint.append_left hq 0)]
+
+/-- **`BigInt(BigInt &&other)`** (the implicit move constructor), constructing in the live object `this` (another block
+than `other`, outside `other`'s storage): `this` takes `other`'s limbs (the same storage) and sign; `other`'s vector is
+left empty, its sign stays. Only the blocks of `this` and `other` change. -/
+theorem ctor_move_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (xs : List (BitVec W)) (sx : BitVec 8)
+    (m : Mem) (hwf : m.wf) (hx : bigIntAt m ob op xs sx) (v0 v1 : Val)
+    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) (hto : tb ≠ ob)
+    (hsep : ∀ d, vectorData m (.loc ob (op ++ [0])) d → d.block ≠ some tb) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor(BigInt &&)» (.loc tb tp) (.loc ob op)) (fun _ m' =>
+      bigIntAt m' tb tp xs sx ∧ m'.read (.loc ob (op ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
+        m'.read (.loc ob (op ++ [1])) = some (.bv 8 sx) ∧
+        (∀ d, vectorData m (.loc ob (op ++ [0])) d → vectorData m' (.loc tb (tp ++ [0])) d) ∧
+        (∀ b, b ≠ tb → b ≠ ob → m'.val b = m.val b) ∧ m'.wf ∧ m'.next = m.next) m :=
+  wp_consequence (fun _ _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1⟩)
+    (fun _ _ h => h) (ctor_move_paths tb tp ob op xs sx m hwf hx v0 v1 hthis hto hsep)
+
+/-- `~BigInt()` of an object at `(t, [])` whose storage is outside block `t`, then the free of `t`: afterwards
+block `t` and the blocks of the storage may differ, nothing else changes. -/
+theorem dtor_free_temp {M : Mem} {t : Nat} {zs : List (BitVec W)} {s : BitVec 8} (hwf : M.wf)
+    (h : bigIntAt M t [] zs s) (hst : ∀ d, vectorData M (.loc t ([] ++ [0])) d → d.block ≠ some t)
+    (Q : Mem → Prop) (E : Exn → Mem → Prop)
+    (hK : ∀ M', M'.wf → M'.next = M.next →
+      (∀ b, b ≠ t → (∀ d, vectorData M (.loc t ([] ++ [0])) d → d.block ≠ some b) → M'.val b = M.val b) →
+      Q M') :
+    wp (Cpp.yabil.bigint.BigInt.dtor (.loc t [])) (fun _ m' => (m'.val t).isSome = true ∧ Q (m'.deallocate t)) E M := by
+  have ht : t < M.next := Mem.blk_lt_of_read hwf h.2
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.dtor]
+  simp only [Ptr.field_loc]
+  apply wp_vector_dtor hwf h.1
+  intro M1 hf1 hwf1 hn1 _ _
+  refine ⟨by rw [hf1 t (hst · ·)]; exact Mem.val_isSome_of_read h.2, hK _ (Mem.wf_deallocate hwf1 (by omega))
+    (by simp; omega) (fun b hb hd => ?_)⟩
+  simp only [Mem.val_deallocate, hb, ite_false]
+  exact hf1 b hd
+
+/-- `~BigInt()` of the object at `(t, tp)`: only its storage changes. -/
+theorem bigint_dtor {M : Mem} {t : Nat} {tp : List Nat} {zs : List (BitVec W)} {s : BitVec 8} (hwf : M.wf)
+    (h : bigIntAt M t tp zs s) (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
+    (hK : ∀ M', M'.wf → M'.next = M.next →
+      (∀ b, (∀ d, vectorData M (.loc t (tp ++ [0])) d → d.block ≠ some b) → M'.val b = M.val b) → Q () M') :
+    wp (Cpp.yabil.bigint.BigInt.dtor (.loc t tp)) Q E M := by
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.dtor]
+  simp only [Ptr.field_loc]
+  exact wp_vector_dtor hwf h.1 _ _ (fun M1 hf1 hwf1 hn1 _ _ => hK M1 hwf1 hn1 hf1)
+
+/-- **`BigInt()`** in the live object `this`: an empty vector and `Plus`; only the block of `this` changes. -/
+theorem ctor_default_correct (tb : Nat) (tp : List Nat) (m : Mem) (hwf : m.wf) (v0 v1 : Val)
+    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor()» (.loc tb tp)) (fun _ m' => bigIntAt m' tb tp [] 0 ∧
+      m'.read (.loc tb (tp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧ m'.wf ∧ m'.next = m.next ∧
+      (∀ b, b ≠ tb → m'.val b = m.val b)) m := by
+  unfold Cpp.yabil.bigint.BigInt.«ctor()»
+  rw [wpOk, wp_noexceptGuard]
+  simp only [wp_bind, vector.ctor, Ptr.field_loc, wp_storeVal, wp_store, wp_pure]
+  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes (0#8) hthis
+  obtain ⟨hwf2, hn2, -, he, hs, hf⟩ := ctor_init hwf hthis hw1 hw2
+  exact ⟨m1, hw1, m2, hw2, ⟨by simpa using vectorAt_empty_of_read he, hs⟩, he, hwf2, hn2, hf⟩
+
+/-- What a constructor leaves in a new object at `M.next`: limbs `xs`, sign `sx`, the blocks below `M.next` unchanged,
+fresh storage. -/
+def NewObj (M M' : Mem) (xs : List (BitVec W)) (sx : BitVec 8) : Prop :=
+  bigIntAt M' M.next [] xs sx ∧ M'.wf ∧ M.next + 1 ≤ M'.next ∧ (∀ b, b < M.next → M'.val b = M.val b) ∧
+    ∀ b, StoreIn M' M.next b → M.next + 1 ≤ b
+
+/-- `BigInt x{other};` in a new block. -/
+theorem new_copy_correct (M : Mem) (hwf : M.wf) (ob : Nat) (op : List Nat) (xs : List (BitVec W)) (sx : BitVec 8)
+    (hx : bigIntAt M ob op xs sx) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor(const BigInt &)» (.loc M.next []) (.loc ob op))
+      (fun _ M' => NewObj M M' xs sx) (M.allocate CppClass.yabil.bigint.BigInt.indeterminate) := by
+  obtain ⟨v0, v1, hr⟩ := alloc_bigint_read M
+  have hob : ob < M.next := Mem.blk_lt_of_read hwf hx.2
+  obtain ⟨d, hd⟩ := vectorAt_data hx.1
+  have hdl := vectorData_blk_lt hx.1 hd hwf
+  refine wp_consequence (fun _ M' h => ?_) (fun _ _ h => h)
+    (ctor_copy_correct M.next [] ob op xs sx _ (Mem.wf_allocate hwf _) (bigIntAt_frame hx hwf (alloc_val M _)) v0 v1
+      hr (by omega) (fun d' hd' e => by
+        rw [vectorData_unique hd' (vectorData_frame' hd hob (alloc_val M _))] at e; have := hdl _ e; omega))
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  exact ⟨h1, h2, by simp at h3; omega, fun b hb => by rw [h4 b (by simp; omega) (by omega), alloc_val M _ b hb],
+    fun b ⟨d', hd', e⟩ => by have := h5 d' hd' b e; simp at this; omega⟩
+
+/-- `BigInt x{n};` of an `int` in a new block. -/
+theorem new_int_correct (M : Mem) (hwf : M.wf) (n : BitVec 32) :
+    wpOk (Cpp.yabil.bigint.BigInt.«ctor<int>» (.loc M.next []) n)
+      (fun _ M' => ∃ zs sz, NewObj M M' zs sz ∧ WellFormed zs sz ∧ toInt zs sz = n.toInt)
+      (M.allocate CppClass.yabil.bigint.BigInt.indeterminate) := by
+  obtain ⟨v0, v1, hr⟩ := alloc_bigint_read M
+  refine wp_consequence (fun _ M' h => ?_) (fun _ _ h => h)
+    (ctor_int_correct M.next [] n _ (Mem.wf_allocate hwf _) v0 v1 hr)
+  obtain ⟨zs, sz, h1, hw, hv, h2, h3, h4, h5⟩ := h
+  exact ⟨zs, sz, ⟨h1, h2, by simp at h3; omega, fun b hb => by rw [h4 b (by simp; omega) (by omega),
+    alloc_val M _ b hb], fun b ⟨d', hd', e⟩ => by have := h5 d' hd' b e; simp at this; omega⟩, hw, hv⟩
+
+/-- **`BigInt::operator=(BigInt &&other)`** (the implicit move assignment), `this` and `other` in different blocks:
+`this` takes `other`'s limbs (the same storage) and sign, its old storage is freed; `other`'s vector is left empty, its
+sign stays. Only the blocks of `this`, `other` and `this`'s old storage change. -/
+theorem move_assign_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (xs ys : List (BitVec W))
+    (sx sy : BitVec 8) (m : Mem) (hwf : m.wf) (hx : bigIntAt m tb tp xs sx) (hy : bigIntAt m ob op ys sy)
+    (htob : tb ≠ ob) (hsep : ∀ d, vectorData m (.loc ob (op ++ [0])) d → d.block ≠ some tb)
+    (hsep₀ : ∀ d₀, vectorData m (.loc tb (tp ++ [0])) d₀ → ∀ b, d₀.block = some b →
+      b ≠ ob ∧ ∀ d, vectorData m (.loc ob (op ++ [0])) d → d.block ≠ some b) :
+    wpOk (cxx_fn% yabil.bigint.BigInt.«operator=» "&&" (.loc tb tp) (.loc ob op)) (fun r m' => r = .loc tb tp ∧
+      bigIntAt m' tb tp ys sy ∧ m'.read (.loc ob (op ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
+      m'.read (.loc ob (op ++ [1])) = some (.bv 8 sy) ∧
+      (∀ d, vectorData m (.loc ob (op ++ [0])) d → vectorData m' (.loc tb (tp ++ [0])) d) ∧
+      (∀ b, b ≠ tb → b ≠ ob → (∀ d₀, vectorData m (.loc tb (tp ++ [0])) d₀ → d₀.block ≠ some b) →
+        m'.val b = m.val b) ∧
+      m'.wf ∧ m'.next = m.next ∧ (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q)) ∧
+      (∀ q, PathDisjoint (op ++ [0]) q → m'.read (.loc ob q) = m.read (.loc ob q))) m := by
+  cxx_vcgen [cxx_fn% yabil.bigint.BigInt.«operator=» "&&"]
+  simp only [Ptr.field_loc]
+  have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
+  have hdisO : PathDisjoint (op ++ [0]) (op ++ [1]) := PathDisjoint.append_singleton (by decide)
+  refine wp_vector_assign_move _ tb (tp ++ [0]) ob (op ++ [0]) _ _ m hwf hx.1 hy.1 htob hsep hsep₀ _ _
+    (fun m' hv hempty hvd hfr hwf' hn hpathT hpathO _ => ?_)
+  have hs' : m'.read (.loc ob (op ++ [1])) = some (.bv 8 sy) := by rw [hpathO _ hdisO]; exact hy.2
+  have h1' : m'.read (.loc tb (tp ++ [1])) = some (.bv 8 sx) := by rw [hpathT _ hdis]; exact hx.2
+  obtain ⟨m'', hw⟩ := Mem.write_exists m' tb (tp ++ [1]) (Storable.toVal sy) _ h1'
+  refine ⟨_, hs', sy, Storable.ofVal_toVal _, m'', hw,
+    ⟨vectorAt_write_disjoint hv hw hdis, Mem.read_write_same _ _ _ _ _ hw⟩,
+    by rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inl htob)]; exact hempty,
+    by rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inl htob)]; exact hs',
+    fun d hd => vectorData_write_disjoint (hvd d hd) hw hdis,
+    fun b hb hb' hb'' => by rw [Mem.val_write_other _ _ _ _ _ _ hw (Ne.symm hb), hfr b hb hb' hb''],
+    Mem.wf_write hwf' hw, by rw [Mem.write_next _ _ _ _ hw, hn], fun q hq => ?_,
+    fun q hq => by rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inl htob)]; exact hpathO _ hq⟩
+  rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inr (PathDisjoint.append_left hq 1)),
+    hpathT _ (PathDisjoint.append_left hq 0)]
+
+/-- What `~BigInt()` of an object at `(t, [])` with its storage in `[lo, hi)` and the free of `t` leave. -/
+def DPost (M : Mem) (t lo hi : Nat) (M' : Mem) : Prop :=
+  M'.wf ∧ M'.next = M.next ∧ ∀ b, b ≠ t → (b < lo ∨ hi ≤ b) → M'.val b = M.val b
+
+theorem dtor_band {M : Mem} {t lo hi : Nat} {zs : List (BitVec W)} {s : BitVec 8} (hwf : M.wf)
+    (h : ObjIn M t zs s lo hi) (htlo : t < lo) (E : Exn → Mem → Prop) :
+    wp (Cpp.yabil.bigint.BigInt.dtor (.loc t []))
+      (fun _ m' => (m'.val t).isSome = true ∧ DPost M t lo hi (m'.deallocate t)) E M :=
+  dtor_free_temp hwf h.1 (fun d hd e => by have := h.2 d hd t e; omega) _ E (fun M' a b c => ⟨a, b, fun x hx1 hx2 =>
+    c x hx1 (fun d hd e => by have := h.2 d hd x e; omega)⟩)
+
+end CtorProofs
