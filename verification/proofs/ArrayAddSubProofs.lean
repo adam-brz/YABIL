@@ -85,7 +85,7 @@ theorem add_arrays_with_carry_correct (a b r : Ptr) (la lb lr : List (BitVec W))
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.add_arrays_with_carry]
   have hule : nb.ule na = true := by simp [BitVec.ule]; omega
   simp only [hule]
-  refine ⟨fun h => by simp at h, fun _ => ?_⟩
+  refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
     Val.indeterminate (by simp [Mem.read_loc])
   refine ⟨m1, hw1, ?_⟩
@@ -286,7 +286,7 @@ theorem sub_arrays_with_borrow_wrap_correct (a b r : Ptr) (la lb lr : List (BitV
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.sub_arrays_with_borrow]
   have hule : nb.ule na = true := by simp [BitVec.ule]; omega
   simp only [hule]
-  refine ⟨fun h => by simp at h, fun _ => ?_⟩
+  refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
     Val.indeterminate (by simp [Mem.read_loc])
   refine ⟨m1, hw1, ?_⟩
@@ -498,7 +498,7 @@ theorem add_arrays_with_carry_inplace_correct (a b : Ptr) (la lb : List (BitVec 
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.add_arrays_with_carry]
   have hule : nb.ule na = true := by simp [BitVec.ule]; omega
   simp only [hule]
-  refine ⟨fun h => by simp at h, fun _ => ?_⟩
+  refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
     Val.indeterminate (by simp [Mem.read_loc])
   refine ⟨m1, hw1, ?_⟩
@@ -632,7 +632,7 @@ theorem sub_arrays_with_borrow_inplace_left_correct (a b : Ptr) (la lb : List (B
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.sub_arrays_with_borrow]
   have hule : nb.ule na = true := by simp [BitVec.ule]; omega
   simp only [hule]
-  refine ⟨fun h => by simp at h, fun _ => ?_⟩
+  refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
     Val.indeterminate (by simp [Mem.read_loc])
   refine ⟨m1, hw1, ?_⟩
@@ -766,7 +766,7 @@ theorem sub_arrays_with_borrow_inplace_right_correct (a b : Ptr) (la lb : List (
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.sub_arrays_with_borrow]
   have hule : nb.ule na = true := by simp [BitVec.ule]; omega
   simp only [hule]
-  refine ⟨fun h => by simp at h, fun _ => ?_⟩
+  refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
     Val.indeterminate (by simp [Mem.read_loc])
   refine ⟨m1, hw1, ?_⟩

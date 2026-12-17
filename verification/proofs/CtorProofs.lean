@@ -85,11 +85,13 @@ theorem building_init {tb : Nat} {tp : List Nat} {m m2 : Mem} {s : BitVec 8} (hw
 
 /-- One pushed limb `a`: it goes through a temporary cell (`M.next`) into `push_back`, and the cell is freed. -/
 theorem push_cell {tb : Nat} {tp : List Nat} {m M : Mem} {L : List (BitVec W)} {s : BitVec 8}
-    (hB : Building m tb tp L s M) (hgrow : CxxTarget.stdImpl.grow L.length L.length (L.length + 1) < 2 ^ 64)
+    {E : Exn → Mem → Prop} (hB : Building m tb tp L s M)
+    (hgrow : CxxTarget.stdImpl.grow L.length L.length (L.length + 1) < 2 ^ 64)
     (a : BitVec W) (Q : Mem → Prop) (hQ : ∀ M', Building m tb tp (L ++ [a]) s M' → Q M') :
     wp (vector.push_back 64 CxxTarget.stdImpl Val.indeterminate (Ptr.loc tb (tp ++ [0])) (Storable.toVal a))
-      (fun _ m' => (m'.val M.next).isSome = true ∧ Q (m'.deallocate M.next)) (fun _ _ => False)
+      (fun _ m' => (m'.val M.next).isSome = true ∧ Q (m'.deallocate M.next)) E
       (M.allocate (Storable.toVal a)) := by
+  refine wp_of_wpOk ?_
   obtain ⟨⟨hv, hsM⟩, hwfM, hnM, htb, hfrM, hfreshM⟩ := hB
   have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
   have hA : ∀ b, b < M.next → (M.allocate (Storable.toVal a)).val b = M.val b := fun b hb => by
@@ -156,7 +158,8 @@ theorem normalize_building {tb : Nat} {tp : List Nat} {m M : Mem} {L : List (Bit
     exact hfreshM d hd b' hb'
 
 /-- `number != 0` with one limb `a` (of magnitude `n`): push it, then `normalize()`. -/
-theorem ctor_push_one {tb : Nat} {tp : List Nat} {m m2 : Mem} {s : BitVec 8} (hs : s = 0 ∨ s = 1) (hwf2 : m2.wf)
+theorem ctor_push_one {tb : Nat} {tp : List Nat} {m m2 : Mem} {s : BitVec 8} {E E' : Exn → Mem → Prop}
+    (hs : s = 0 ∨ s = 1) (hwf2 : m2.wf)
     (hn2 : m2.next = m.next) (htb : tb < m.next)
     (he : m2.read (.loc tb (tp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]))
     (hs2 : m2.read (.loc tb (tp ++ [1])) = some (.bv 8 s)) (hf2 : ∀ b, b ≠ tb → m2.val b = m.val b)
@@ -164,11 +167,12 @@ theorem ctor_push_one {tb : Nat} {tp : List Nat} {m m2 : Mem} {s : BitVec 8} (hs
     wp (vector.push_back 64 CxxTarget.stdImpl Val.indeterminate (Ptr.loc tb (tp ++ [0])) (Storable.toVal a))
       (fun _ m' => (m'.val m2.next).isSome = true ∧
         wp (Cpp.yabil.bigint.BigInt.normalize (Ptr.loc tb tp)) (fun _ m' => CtorPost m tb tp (signed s n) m')
-          (fun _ _ => False) (m'.deallocate m2.next))
-      (fun _ _ => False) (m2.allocate (Storable.toVal a)) :=
+          E' (m'.deallocate m2.next))
+      E (m2.allocate (Storable.toVal a)) :=
   push_cell (building_init hwf2 hn2 htb he hs2 hf2) (by decide) a _ (fun M' hB => by
     have := normalize_building hs hB
-    rwa [List.nil_append, value_singleton, ha] at this)
+    rw [List.nil_append, value_singleton, ha] at this
+    exact wp_of_wpOk this)
 
 /-- **`BigInt(unsigned int number, Sign sign)`**, constructing in the live object `this` (a struct of two fields):
 the canonical `BigInt` of `sign` applied to `number`. -/
@@ -187,6 +191,8 @@ theorem ctor_unsigned_correct (tb : Nat) (tp : List Nat) (number : BitVec 32) (s
     exact ctor_zero hwf2 hn2 he hs2 hf2
   · have hnz : number.toNat ≠ 0 := fun h => by
       simp only [beq_iff_eq] at hz; exact hz (BitVec.eq_of_toNat_eq (by simpa using h))
+    -- The constructor's `try` around its body: the body returns normally.
+    simp only [← wp_exceptT_run, wp_exceptT_pure, wp_pure]
     refine ⟨_, by simp [Mem.read_loc, Mem.val_allocate], _, Storable.ofVal_toVal _,
       ctor_push_one hs hwf2 hn2 htb he hs2 hf2 _ _ ?_⟩
     first | rfl | simp
@@ -238,12 +244,13 @@ theorem ctor_int_correct (tb : Nat) (tp : List Nat) (number : BitVec 32)
   have hthis' : m'.read (.loc tb tp) = some (.struct [v0, v1]) := by rw [Mem.read_of_val_eq (hA tb htb)]; exact hthis
   have hsgn : (if number.slt 0#32 = true then 1#8 else 0#8) = 0 ∨ (if number.slt 0#32 = true then 1#8 else 0#8) = 1 := by
     split <;> simp
-  have key : ∀ u : BitVec 32, signed (if number.slt 0#32 = true then 1#8 else 0#8) u.toNat = number.toInt →
+  have key : ∀ (E : Exn → Mem → Prop) (u : BitVec 32),
+      signed (if number.slt 0#32 = true then 1#8 else 0#8) u.toNat = number.toInt →
       wp (Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» (Ptr.loc tb tp) u (if number.slt 0#32 = true then 1#8 else 0#8))
         (fun _ m'' => (m''.val (m.next + 1)).isSome = true ∧ ((m''.deallocate (m.next + 1)).val m.next).isSome = true ∧
           CtorPost m tb tp number.toInt ((m''.deallocate (m.next + 1)).deallocate m.next))
-        (fun _ m'' => (m''.val m.next).isSome = true ∧ False) m' := by
-    intro u hu
+        E m' := by
+    intro E u hu
     refine wp_consequence (fun _ m'' h => ?_) (fun _ _ h => h.elim)
       (ctor_unsigned_correct tb tp u _ hsgn m' hwf' v0 v1 hthis')
     obtain ⟨xs, sx, hbi, hwfx, hval, hwf'', hn'', hfr'', hfresh''⟩ := h
@@ -262,10 +269,10 @@ theorem ctor_int_correct (tb : Nat) (tp : List Nat) (number : BitVec 32)
       have := hfresh'' d hd'' b' hb'; omega
   refine ⟨m', hw, _, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, fun hneg => ?_, fun hpos => ?_⟩
   · refine ⟨_, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _,
-      key _ ?_⟩
+      key _ _ ?_⟩
     have := signed_int (by decide) number; simp only [hneg, ite_true] at this ⊢; exact this
   · refine ⟨_, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _,
-      key _ ?_⟩
+      key _ _ ?_⟩
     have := signed_int (by decide) number; simp only [hpos, ite_false, Bool.false_eq_true] at this ⊢; exact this
 
 /-- **`BigInt(unsigned long long number, Sign sign)`** (`uint64_t`): the canonical `BigInt` of `sign` applied to
@@ -286,6 +293,8 @@ theorem ctor_uint64_correct (tb : Nat) (tp : List Nat) (number : BitVec 64) (s :
     exact ctor_zero hwf2 hn2 he hs2 hf2
   · have hnz : number.toNat ≠ 0 := fun h => by
       simp only [beq_iff_eq] at hz; exact hz (BitVec.eq_of_toNat_eq (by simpa using h))
+    -- The constructor's `try` around its body: the body returns normally.
+    simp only [← wp_exceptT_run, wp_exceptT_pure, wp_pure]
     first
     | -- 64-bit limbs: one limb.
       refine ⟨_, by simp [Mem.read_loc, Mem.val_allocate], _, Storable.ofVal_toVal _,
@@ -329,21 +338,22 @@ theorem ctor_uint64_correct (tb : Nat) (tp : List Nat) (number : BitVec 64) (s :
         omega
       have := normalize_building hs hB2
       rw [hval] at this
-      exact this
+      exact wp_of_wpOk this
 
-/-- **`BigInt(long long number)`** (`int64_t`), constructing in the live object `this`: the canonical `BigInt` of `number`. The
-argument lives in a cell (`m.next`) that the lambda (a struct holding a pointer to it, `m.next + 1`) reads. -/
+/-- **`BigInt(int64_t number)`** (`long long` with libc++, `long` with libstdc++), constructing in the live object
+`this`: the canonical `BigInt` of `number`. The argument lives in a cell (`m.next`) that the lambda (a struct holding a
+pointer to it, `m.next + 1`) reads. -/
 theorem ctor_int64_correct (tb : Nat) (tp : List Nat) (number : BitVec 64)
     (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
-    wpOk (Cpp.yabil.bigint.BigInt.«ctor<long long>» (.loc tb tp) number)
+    wpOk (cxx_fn% yabil.bigint.BigInt.ctor "<long" (.loc tb tp) number)
       (fun _ m' => CtorPost m tb tp number.toInt m') m := by
-  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor<long long>», Cpp.yabil.bigint.BigInt.«ctor<long long>».lambda_1.«operator()»]
+  cxx_vcgen [cxx_fn% yabil.bigint.BigInt.ctor "<long", cxx_fn% yabil.bigint.BigInt.ctor.lambda_1.«operator()» "<long"]
   simp only [Ptr.field_loc, Mem.allocate_next, List.nil_append]
   have htb : tb < m.next := Mem.blk_lt_of_read hwf hthis
-  have hr0 : ((m.allocate (Storable.toVal number)).allocate
-      CppClass.yabil.bigint.BigInt.«ctor<long long>».lambda_1.indeterminate).read (.loc (m.next + 1) [0]) =
-      some Val.indeterminate := by
-    simp [Mem.read_loc, Mem.val_allocate, CppClass.yabil.bigint.BigInt.«ctor<long long>».lambda_1.indeterminate]
+  -- The lambda's indeterminate struct, whose `CppClass` name depends on the standard library.
+  have hr0 : ((m.allocate (Storable.toVal number)).allocate (.struct [Val.indeterminate])).read
+      (.loc (m.next + 1) [0]) = some Val.indeterminate := by
+    simp [Mem.read_loc, Mem.val_allocate]
   obtain ⟨m', hw⟩ := Mem.write_exists _ (m.next + 1) [0] (Storable.toVal (Ptr.loc m.next [])) _ hr0
   have hA : ∀ b, b < m.next → m'.val b = m.val b := fun b hb => by
     rw [Mem.val_write_other _ _ _ _ _ _ hw (by omega)]
@@ -358,12 +368,13 @@ theorem ctor_int64_correct (tb : Nat) (tp : List Nat) (number : BitVec 64)
   have hthis' : m'.read (.loc tb tp) = some (.struct [v0, v1]) := by rw [Mem.read_of_val_eq (hA tb htb)]; exact hthis
   have hsgn : (if number.slt 0#64 = true then 1#8 else 0#8) = 0 ∨ (if number.slt 0#64 = true then 1#8 else 0#8) = 1 := by
     split <;> simp
-  have key : ∀ u : BitVec 64, signed (if number.slt 0#64 = true then 1#8 else 0#8) u.toNat = number.toInt →
+  have key : ∀ (E : Exn → Mem → Prop) (u : BitVec 64),
+      signed (if number.slt 0#64 = true then 1#8 else 0#8) u.toNat = number.toInt →
       wp (Cpp.yabil.bigint.BigInt.«ctor<unsigned long long>» (Ptr.loc tb tp) u (if number.slt 0#64 = true then 1#8 else 0#8))
         (fun _ m'' => (m''.val (m.next + 1)).isSome = true ∧ ((m''.deallocate (m.next + 1)).val m.next).isSome = true ∧
           CtorPost m tb tp number.toInt ((m''.deallocate (m.next + 1)).deallocate m.next))
-        (fun _ m'' => (m''.val m.next).isSome = true ∧ False) m' := by
-    intro u hu
+        E m' := by
+    intro E u hu
     refine wp_consequence (fun _ m'' h => ?_) (fun _ _ h => h.elim)
       (ctor_uint64_correct tb tp u _ hsgn m' hwf' v0 v1 hthis')
     obtain ⟨xs, sx, hbi, hwfx, hval, hwf'', hn'', hfr'', hfresh''⟩ := h
@@ -382,10 +393,10 @@ theorem ctor_int64_correct (tb : Nat) (tp : List Nat) (number : BitVec 64)
       have := hfresh'' d hd'' b' hb'; omega
   refine ⟨m', hw, _, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, fun hneg => ?_, fun hpos => ?_⟩
   · refine ⟨_, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _,
-      key _ ?_⟩
+      key _ _ ?_⟩
     have := signed_int (by decide) number; simp only [hneg, ite_true] at this ⊢; exact this
   · refine ⟨_, hrf, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _, _, hrn, _, Storable.ofVal_toVal _,
-      key _ ?_⟩
+      key _ _ ?_⟩
     have := signed_int (by decide) number; simp only [hpos, ite_false, Bool.false_eq_true] at this ⊢; exact this
 
 /-- `ctor_copy_correct` with the frame of the paths of `this`'s block outside `this` (another member of the object

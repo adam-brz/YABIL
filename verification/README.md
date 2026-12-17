@@ -9,8 +9,8 @@ Everything is checked twice, once for each limb type the library can be built wi
 (configuration `limb64`) and `uint32_t` (`limb32`). The same proofs serve both; they talk about a limb width `W`
 that is 64 or 32.
 
-Last run (cxxproof `9a71ee0`, macOS arm64, libc++): for each configuration, 772 theorems checked (axioms: only Lean's
-standard `propext`, `Classical.choice` and `Quot.sound`), 31514 differential-test outcomes agree and 0 disagree,
+Last run (cxxproof `74ec9de7`, macOS arm64, libc++): for each configuration, 774 theorems checked (axioms: only Lean's
+standard `propext`, `Classical.choice` and `Quot.sound`), 31406 differential-test outcomes agree and 0 disagree,
 SAW verified 18 functions and optimization levels; `cxxproof check verification` exited 0.
 
 ## The project
@@ -84,7 +84,7 @@ A function that throws has a theorem saying when and with which exception type.
 
 ## What is proved
 
-Each configuration checks 772 theorems; the table lists the 203 headline ones.
+Each configuration checks 774 theorems; the table lists the 203 headline ones.
 Each row is the headline theorem about one C++ function (or one case of it); the other theorems are
 the steps they share. The text of each theorem's doc says exactly what it states.
 
@@ -344,8 +344,9 @@ The theorems are about the C++ source. Two checks tie the model to the compiled 
   random inputs in the Lean model and as compiled code, and the outcomes are compared. A `BigInt` input is made
   from limbs and a sign (`make`), a `BigInt` result is compared by its text (`shown`, in `client.cpp`); the ranges
   in `cxxproof.yaml` keep the inputs inside each function's preconditions and small enough for the model to finish.
-  The last run: 31600 inputs of 122 functions, 31514 outcomes compared, 0 disagree, 86 inputs skipped because the
-  model has undefined behavior on them (`sub_unsigned` with `a < b`, outside its precondition `a ≥ b`), 0 inputs the
+  The last run: 31600 inputs of 122 functions, 31406 outcomes compared, 0 disagree, 194 inputs skipped because the
+  model has undefined behavior on them (101 of `sub_unsigned` with `a < b`, outside its precondition `a ≥ b`; 93 of
+  `add_carry`, `add_carry_simple`, `sub_borrow` and `sub_borrow_simple` with an invalid result pointer), 0 inputs the
   model did not finish. Not tested directly: constructors, destructors and lambdas (tested through their callers);
   the private `normalize`; functions that return a reference (`raw_data`, `increment_unsigned`,
   `decrement_unsigned`, `inplace_plain_add`) or a pair of pointers or references (`get_greater_lower_unsigned`,
@@ -380,13 +381,13 @@ lists every place each one is used):
 
 | Assumption | What it means here |
 |---|---|
-| `evaluation-order` | Call arguments and the operands of a built-in operator are evaluated left to right, as Clang does (C++ leaves the order unspecified). Used where two arguments allocate, e.g. `operator+`, `div_unsigned_recursive`, `math::gcd`. |
-| `vector-end` | Growing a `std::vector` within its capacity keeps a pointer to the old end valid in the model, which C++ invalidates. Every `resize`/`push_back` site was checked: none uses such a pointer afterwards. |
-| `constant-evaluation` | Clang's constant evaluation of `constexpr` expressions (the thresholds, `GlobalInstance`). |
-| `c-locale` | `<cctype>` and `std::stoull` work in the "C" locale: the program does not change the locale. |
+| `evaluation_order` | Call arguments and the operands of a built-in operator are evaluated left to right, as Clang does (C++ leaves the order unspecified). Used where two arguments allocate, e.g. `operator+`, `div_unsigned_recursive`, `math::gcd`. |
+| `vector_end` | Growing a `std::vector` within its capacity keeps a pointer to the old end valid in the model, which C++ invalidates. Every `resize`/`push_back` site was checked: none uses such a pointer afterwards. |
+| `constant_evaluation` | Clang's constant evaluation of `constexpr` expressions (the thresholds, `GlobalInstance`). |
+| `c_locale` | `<cctype>` and `std::stoull` work in the "C" locale: the program does not change the locale. |
 | `iec559` | `double` follows IEEE 754 (`math::log2` and `math::log`). |
-| `math-library` | `std::log2` of `double` comes from the implementation's math library: the `log2`/`log` theorems hold for every library that meets the hypotheses they state. |
-| `string-end` | A `std::string`'s iterators are pointers to its characters in the model, so dereferencing `end()` would read the terminating zero, which C++ leaves undefined. Used by `merge_converted_parts` (`insert` at `result.end()` of each part's `[begin, end)`) and `to_string_any` (`std::reverse(begin, end)`): neither dereferences `end()` or writes the terminating zero. |
+| `math_library` | `std::log2` of `double` comes from the implementation's math library: the `log2`/`log` theorems hold for every library that meets the hypotheses they state. |
+| `string_end` | A `std::string`'s iterators are pointers to its characters in the model, so dereferencing `end()` would read the terminating zero, which C++ leaves undefined. Used by `merge_converted_parts` (`insert` at `result.end()` of each part's `[begin, end)`) and `to_string_any` (`std::reverse(begin, end)`): neither dereferences `end()` or writes the terminating zero. |
 
 ## What is not proved
 

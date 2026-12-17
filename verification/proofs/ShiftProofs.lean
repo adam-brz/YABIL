@@ -957,10 +957,9 @@ theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
           cxx_vcgen [reverse_iterator.ne, reverse_iterator.eq, reverse_iterator.base, reverse_iterator.deref,
             reverse_iterator.increment, reverse_iterator.inc, Cpp.yabil.bigint.BigInt.«operator>>».lambda_1.«operator()»]
           simp only [Ptr.field_loc, List.nil_append]
-          have hbeq : ∀ a b : Nat, (dx.offset (a : Int) == dx.offset (b : Int)) = decide (a = b) := by
-            intro a b; rw [hdxe, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]; simp [Ptr.offset_elem]; omega
+          have hAc := vectorAt_arrayAt (hops _ hKc).1.1 (hops _ hKc).2.1 (by omega)
           refine ⟨_, h14, _, rfl, _, by rw [Mem.read_of_val_eq (hfix _ (Or.inl rfl))]; exact hr17, _, rfl, ?_⟩
-          rw [hbeq]
+          rw [wp_ptrEq_offset_arrayAt hAc _ _ (by omega) (by omega)]
           refine ⟨fun hdone => ?_, fun hcont => ?_⟩
           · -- The loop is done: `shifted` holds the shifted limbs.
             have hk : k = xs.length - shift.toNat / W := by simp at hdone; omega
@@ -1443,8 +1442,8 @@ theorem get_digit_correct (L tb : Nat) (tp : List Nat) (Z : List (BitVec W)) (mc
     (hL : mc.read (.loc L [0]) = some (.ptr (.loc tb tp)))
     (hv : vectorAt 64 mc (.loc tb (tp ++ [0])) (Z.map Storable.toVal)) (Q : BitVec W → Mem → Prop)
     (E : Exn → Mem → Prop) (hq : Q (Z.getD j.toNat 0#W) mc) :
-    wp (Cpp.yabil.bigint.BigInt.«operator>>=».lambda_1.«operator()<unsigned long long>» (.loc L []) j) Q E mc := by
-  cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator>>=».lambda_1.«operator()<unsigned long long>»]
+    wp (cxx_fn% yabil.bigint.BigInt.«operator>>=».lambda_1.«operator()» (.loc L []) j) Q E mc := by
+  cxx_vcgen [cxx_fn% yabil.bigint.BigInt.«operator>>=».lambda_1.«operator()»]
   simp only [Ptr.field_loc, List.nil_append]
   refine ⟨_, hL, _, rfl, ?_⟩
   simp only [Ptr.field_loc]

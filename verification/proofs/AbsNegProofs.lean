@@ -177,7 +177,7 @@ theorem ctor_span_correct (tb : Nat) (tp : List Nat) (sp da : Ptr) (xs : List (B
     hdE (i := 0) (by simp) (by rfl)
     (fun x h => by cases h) (fun hpos => arrayAt_take (harr' (by rw [hkl'] at hpos; omega)) k) (by rw [hkl']) (fun b hb => by simp [Ptr.block] at hb)
     (fun c _ hc => by
-      simp only [CxxTarget.stdImpl, CxxStd.libcxx, List.length_nil] at hc ⊢; rw [hkl'] at hc ⊢; omega) _ _ (fun M4 d4 hv4 hd4 hwf4 hn4 hfr4 hold4 hpath4 _ => ?_)
+      simp only [CxxTarget.stdImpl, CxxStd.libcxx, CxxStd.libstdcxxOf, List.length_nil] at hc ⊢; rw [hkl'] at hc ⊢; omega) _ _ (fun M4 d4 hv4 hd4 hwf4 hn4 hfr4 hold4 hpath4 _ => ?_)
   simp only [List.take_nil, List.drop_nil, List.nil_append, List.append_nil, Mem.allocate_next] at hv4 hn4 hfr4 hold4
   have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
   have hnull : ∀ b, b < D.next + 1 → (∀ d, vectorData (D.allocate (Storable.toVal Ptr.null)) (.loc tb (tp ++ [0])) d →

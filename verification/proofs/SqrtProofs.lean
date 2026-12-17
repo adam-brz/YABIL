@@ -72,7 +72,7 @@ theorem copy_assign_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat
     (fun d₀ hd₀ b hb => ⟨by
         simp only [Ptr.block, ne_eq, Option.some.injEq]; exact fun e => (hsep₀ d₀ hd₀ b hb).1 e.symm,
       (hsep₀ d₀ hd₀ b hb).2⟩)
-    (fun c _ hc => by simp only [CxxTarget.stdImpl, CxxStd.libcxx, List.length_map] at hc ⊢; omega) _ _
+    (fun c _ hc => by simp only [CxxTarget.stdImpl, CxxStd.libcxx, CxxStd.libstdcxxOf, List.length_map] at hc ⊢; omega) _ _
     (fun m' hv _ hwf' hn hfr hold hpath _ _ => ?_)
   have hfo : m'.val ob = m.val ob := hfr ob hob (Ne.symm htob) (hobo · ·)
   have hs' : m'.read (.loc ob (op ++ [1])) = some (.bv 8 sy) := by rw [Mem.read_of_val_eq hfo]; exact hy.2
@@ -155,8 +155,17 @@ theorem sqrt_loop_correct (nb : Nat) (np : List Nat)
         free t9
         free t7
         free t6)
-      Cpp.yabil.bigint.BigInt.«operator+» (Ptr.loc R []) t9 t7
-      Cpp.yabil.bigint.BigInt.«operator>>» t7 (1#64) t6
+      onThrow (Cpp.yabil.bigint.BigInt.«operator+» (Ptr.loc R []) t9 t7) (do
+        Cpp.yabil.bigint.BigInt.dtor t9
+        free t9
+        free t7
+        free t6)
+      onThrow (Cpp.yabil.bigint.BigInt.«operator>>» t7 (1#64) t6) (do
+        Cpp.yabil.bigint.BigInt.dtor t7
+        free t7
+        Cpp.yabil.bigint.BigInt.dtor t9
+        free t9
+        free t6)
       let _ ← Cpp.yabil.bigint.BigInt.«operator=(BigInt &&)» (Ptr.loc m.next []) t6
       Cpp.yabil.bigint.BigInt.dtor t6
       free t6

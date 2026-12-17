@@ -7,7 +7,7 @@ cmake:
   source_dir: ..
   # Debug keeps assert, as the proofs and the differential test expect.
   build_type: Debug
-  options:
+  cache_options:
     # The portable code: the AVX2/AVX-512 additions and the x86-64 intrinsics depend on the host.
     YABIL_ENABLE_NATIVE_OPTIMIZATIONS: "OFF"
     YABIL_HAS_X64_INTRINSICS: "OFF"
@@ -24,22 +24,22 @@ functions:
   - "yabil::verification::*"
 lean_module: Bigint
 allowed_assumptions:
-  - evaluation-order
+  - evaluation_order
   # Every resize/push_back site was checked: no iterator, pointer or span to an old end() is used
   # after the vector grows.
-  - vector-end
-  - constant-evaluation
-  - c-locale
+  - vector_end
+  - constant_evaluation
+  - c_locale
   # log2 and log compute with double.
   - iec559
-  - math-library
+  - math_library
   # merge_converted_parts (impl/StrConversion.cpp:69) inserts each part's [begin, end) at result.end(), and
   # to_string_any (:116) reverses [begin, end): neither dereferences end() nor writes the terminating zero.
-  - string-end
+  - string_end
 # The limb type, bigint_base_t, is a cache option of the library's build.
 configurations:
-  - {name: limb64, cmake_options: {YABIL_CONFIG_BIGINT_BASE_T: uint64_t}}
-  - {name: limb32, cmake_options: {YABIL_CONFIG_BIGINT_BASE_T: uint32_t}}
+  - {name: limb64, cmake_cache_options: {YABIL_CONFIG_BIGINT_BASE_T: uint64_t}}
+  - {name: limb32, cmake_cache_options: {YABIL_CONFIG_BIGINT_BASE_T: uint32_t}}
 difftest:
   # BigInt keeps its limbs private: the test makes each BigInt input from limbs and a sign, and
   # compares a BigInt result by its text.
@@ -50,9 +50,9 @@ difftest:
   # The model runs every input in Lean, far slower than the compiled code.
   timeout_seconds: 3600
   # root's Newton steps take a few seconds per input in the model.
-  case_timeout_ms: 10000
+  input_timeout_ms: 10000
   # The array loops: carries and borrows across many limbs need more inputs than the default 200.
-  cases:
+  inputs:
     - {function: "yabil::bigint::add_arrays", count: 2000}
     - {function: "yabil::bigint::sub_arrays", count: 2000}
     - {function: "yabil::bigint::arithmetic::add_arrays_with_carry", count: 2000}
@@ -121,6 +121,6 @@ difftest:
     - {function: "yabil::bigint::arithmetic::add_arrays_with_carry", parameter: b, max_of: a_size}
     - {function: "yabil::bigint::arithmetic::sub_arrays_with_borrow", parameter: b, max_of: a_size}
 saw:
-  # The array loops at each optimisation level, for arrays of up to 8 limbs.
-  opt_levels: [O1, O2, O3]
-  max_array_size: 8
+  # The array loops at each optimization level, for arrays of up to 8 limbs.
+  optimization_levels: [O1, O2, O3]
+  max_array_length: 8

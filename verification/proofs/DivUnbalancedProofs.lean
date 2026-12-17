@@ -136,8 +136,8 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
   refine ⟨fun _ => ?_, fun h => absurd hpos h⟩
   have hoff : ((ys.length : Int) - 1) = ((ys.length - 1 : Nat) : Int) := by omega
   simp only [hoff]
-  refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by omega), _, Storable.ofVal_toVal _, fun h => ?_, fun _ => ?_⟩
-  · rw [← hlast, countl_zero_top _ htop] at h; simp at h
+  refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by omega), _, Storable.ofVal_toVal _, ?_⟩
+  refine ⟨fun _ => ?_, fun h => by rw [← hlast, countl_zero_top _ htop] at h; simp at h⟩
   rw [wp_span_size hb, wp_span_size ha]
   have hxi : (BitVec.ofNat 64 xs.length).toInt = xs.length := toInt_ofNat_small (by omega)
   have hyi : (BitVec.ofNat 64 ys.length).toInt = ys.length := toInt_ofNat_small (by omega)
@@ -1144,8 +1144,8 @@ theorem div_unsigned_correct (sa da sb db : Ptr)
   refine ⟨fun _ => ?_, fun h => absurd hpos h⟩
   have hoff : ((ys.length : Int) - 1) = ((ys.length - 1 : Nat) : Int) := by omega
   simp only [hoff]
-  refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by omega), _, Storable.ofVal_toVal _, fun h => ?_, fun _ => ?_⟩
-  · rw [← hlast, countl_zero_top _ htop] at h; simp at h
+  refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by omega), _, Storable.ofVal_toVal _, ?_⟩
+  refine ⟨fun _ => ?_, fun h => by rw [← hlast, countl_zero_top _ htop] at h; simp at h⟩
   rw [wp_span_size ha]
   refine ⟨fun _ => ?_, fun _ => hbase⟩
   rw [wp_span_size hb]

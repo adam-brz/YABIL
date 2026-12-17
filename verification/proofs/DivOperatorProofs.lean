@@ -158,12 +158,14 @@ theorem div_correct (tb : Nat) (tp : List Nat) (ob : Nat)
 
 /-- **`BigInt(bigint_base_t number, Sign sign)`** (`BigIntImpl.h:15` with one limb per number), the constructor
 `operator%` calls for `BigInt(*this % d, sign)`: the canonical `BigInt` of `sign` applied to `number`. Named by its
-type, the instance is `ctor<unsigned long long>` with 64-bit limbs and `ctor<unsigned int>` with 32-bit limbs. -/
+caller and type, the instance is `ctor<uint64_t>` with 64-bit limbs and `ctor<unsigned int>` with 32-bit limbs. -/
 theorem ctor_digit_correct (tb : Nat) (tp : List Nat) (number : BitVec W) (s : BitVec 8) (hs : s = 0 ∨ s = 1)
     (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
-    wpOk ((cxx_fn% yabil.bigint.BigInt.ctor : Ptr → BitVec W → BitVec 8 → CxxM Unit) (.loc tb tp) number s)
+    wpOk ((cxx_fn% yabil.bigint.BigInt.ctor in Cpp.yabil.bigint.BigInt.«operator%(const BigInt &) const» :
+      Ptr → BitVec W → BitVec 8 → CxxM Unit) (.loc tb tp) number s)
       (fun _ m' => CtorPost m tb tp (signed s number.toNat) m') m := by
-  cxx_vcgen [cxx_fn% yabil.bigint.BigInt.ctor : Ptr → BitVec W → BitVec 8 → CxxM Unit, vector.ctor]
+  cxx_vcgen [cxx_fn% yabil.bigint.BigInt.ctor in Cpp.yabil.bigint.BigInt.«operator%(const BigInt &) const» :
+      Ptr → BitVec W → BitVec 8 → CxxM Unit, vector.ctor]
   simp only [Ptr.field_loc]
   obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
   obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
@@ -174,7 +176,9 @@ theorem ctor_digit_correct (tb : Nat) (tp : List Nat) (number : BitVec W) (s : B
     exact ctor_zero hwf2 hn2 he hs2 hf2
   · refine ⟨_, by simp only [Mem.read_loc, Mem.val_allocate, ↓reduceIte]; rfl, _, Storable.ofVal_toVal _, ?_⟩
     refine push_cell (building_init hwf2 hn2 htb he hs2 hf2) (by decide) _ _ (fun M1 hB1 => ?_)
-    exact normalize_building_eq hs hB1 (by simp [value])
+    -- The constructor's `try` around its body: the body returns normally.
+    simp only [← wp_exceptT_run, wp_exceptT_pure, wp_pure]
+    exact wp_of_wpOk (normalize_building_eq hs hB1 (by simp [value]))
 
 set_option maxRecDepth 8000 in
 set_option maxHeartbeats 4000000 in

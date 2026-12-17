@@ -107,15 +107,6 @@ theorem read_field0 {m : Mem} {b : Nat} {p : List Nat} {v : Val} {vs : List Val}
   have := Mem.read_field m (.loc b p) _ 0 h
   simpa [Ptr.field_loc] using this
 
-/-- `d.offset k` against the begin pointer `d` of a vector of `l`: equal exactly when `k = 0`. -/
-theorem offset_beq_begin {m : Mem} {p d : Ptr} {l : List (BitVec W)} (hv : vectorAt 64 m p (l.map Storable.toVal))
-    (hd : vectorData m p d) (k : Nat) (hk : k ≤ l.length) : (d.offset (k : Int) == d) = decide (k = 0) := by
-  by_cases hn : l.length = 0
-  · have : k = 0 := by omega
-    subst this; simp
-  · obtain ⟨b, pre, j, es, hde, -⟩ := vectorAt_arrayAt hv hd (Nat.pos_of_ne_zero hn)
-    rw [hde, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]; simp [Ptr.offset_elem]; omega
-
 /-- The test `it != v.crend()` of a loop over a const reverse iterator in the cell `c` (base `d.offset k`): a
 temporary `crend()` (base `v.begin()`) in a fresh cell, compared, freed. The result is `k ≠ 0`; the memory is kept
 (`Keeps`), and `next` grows by one. -/
@@ -143,12 +134,36 @@ theorem iter_test {β : Type} {V : Val} {pb : Nat} {pp : List Nat} {l : List (Bi
     rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inl (by omega)), Mem.read_of_val_eq (m := mc) (by simp [Mem.val_allocate, show c ≠ mc.next by omega])]
     exact hc
   refine ⟨_, hc2, _, rfl, _, read_field0 hr2, _, rfl, ?_⟩
-  rw [wp_free_loc]
+  -- The vector's array is not in the fresh cell `mc.next`, the only one written.
+  have hA2 : 0 < l.length → arrayAt M2 d l := fun hpos => by
+    have hA := vectorAt_arrayAt hv hd hpos
+    exact arrayAt_write_other_block (arrayAt_allocate hA hwf V) _ _ _ hw2
+      (fun hb => by have := arrayAt_blk_lt hA hwf _ hb; omega)
+  rw [wp_ptrEq_offset_base hA2 k hk, wp_free_loc]
   refine ⟨Mem.val_isSome_of_read hr2, ?_⟩
-  rw [offset_beq_begin hv hd k hk]
   have hb : (!decide (k = 0)) = decide (k ≠ 0) := by simp
   rw [hb]
   exact hK _ (by rw [Mem.deallocate_next, Mem.write_next _ _ _ _ hw2]; simp) (by cxx_kept)
+
+/-- `iter_test` as libstdc++'s headers have it: the temporary `crend()` is stored directly and `it != v.crend()` is
+`!(it == v.crend())`, so the comparison gives `k = 0`. -/
+theorem iter_test_eq {β : Type} {V : Val} {pb : Nat} {pp : List Nat} {l : List (BitVec W)} {d : Ptr} {c k : Nat}
+    {mc : Mem} (hwf : mc.wf) (hv : vectorAt 64 mc (.loc pb pp) (l.map Storable.toVal))
+    (hd : vectorData mc (.loc pb pp) d) (hk : k ≤ l.length) (hc : mc.read (.loc c [0]) = some (.ptr (d.offset k)))
+    (K : Bool → CxxM β) (Q : β → Mem → Prop) (E : Exn → Mem → Prop)
+    (hK : ∀ M : Mem, M.next = mc.next + 1 → Keeps mc M → wp (K (decide (k = 0))) Q E M) :
+    wp (do
+      let t ← alloc V
+      let t5 ← vector.begin_ 64 (.loc pb pp)
+      storeVal t (Val.struct [Val.ptr t5])
+      let t6 ← reverse_iterator.eq (.loc c []) t
+      free t
+      K t6) Q E mc := by
+  have hb : (!decide (k ≠ 0)) = decide (k = 0) := by simp
+  have h := iter_test (V := V) hwf hv hd hk hc (fun b => K (!b)) Q E (fun M hn hkp => by
+    show wp (K (!decide (k ≠ 0))) Q E M; rw [hb]; exact hK M hn hkp)
+  simp only [reverse_iterator.ctor, reverse_iterator.ne, bind_assoc, pure_bind, Bool.not_not] at h
+  exact h
 
 /-- **`x % other`** for a limb `other ≠ 0` (`BigInt::operator%(bigint_base_t) const`), on the object `this` whose limb
 vector holds `xs` (normalized or not): the remainder of the magnitude, `value xs % other`. The iterator cells it allocates
@@ -197,17 +212,19 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
     have hvc := vectorAt_frame hx hwf hfr
     have hdc : vectorData mc (.loc tb (tp ++ [0])) d :=
       vectorData_frame hd (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hfr _ htb)
-    refine iter_test hwfc hvc hdc (by simpa using hkl) hit _ _ _ (fun M hnM hkMc => ?_)
+    first
+      | refine iter_test hwfc hvc hdc (by simpa using hkl) hit _ _ _ (fun M hnM hkMc => ?_)
+      | refine iter_test_eq hwfc hvc hdc (by simpa using hkl) hit _ _ _ (fun M hnM hkMc => ?_)
     have hkM : Keeps m M := by cxx_kept
     have hMm := hkM.val
     by_cases hk0 : k = 0
     · subst hk0
-      simp only [ne_eq, not_true_eq_false, decide_false, ite_true]
+      simp only [ne_eq, not_true_eq_false, decide_false, decide_true, Bool.not_true, ite_true]
       cxx_vcgen
       have hlt : st.toNat < 2 ^ W := by rw [hst]; exact Nat.lt_trans (Nat.mod_lt _ hopos) other.isLt
       refine ⟨by cxx_kept, fun _ => ⟨by rw [hkMc.val _ (by omega)]; exact hcs, ?_, hkM.deallocate (Nat.le_refl _) (by omega)⟩⟩
       rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt hlt, hst, List.drop_zero]
-    · simp only [ne_eq, hk0, not_false_eq_true, decide_true]
+    · simp only [ne_eq, hk0, not_false_eq_true, decide_true, decide_false, Bool.not_false]
       cxx_vcgen [reverse_iterator.deref, reverse_iterator.increment, reverse_iterator.inc, reverse_iterator.base]
       simp only [Ptr.field_loc, List.nil_append]
       have hitM : M.read (.loc m.next [0]) = some (.ptr (d.offset (k : Int))) := by
@@ -256,16 +273,18 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
     have hvc := vectorAt_frame hx hwf hfr
     have hdc : vectorData mc (.loc tb (tp ++ [0])) d :=
       vectorData_frame hd (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hfr _ htb)
-    refine iter_test hwfc hvc hdc (by simpa using hkl) hit _ _ _ (fun M hnM hkMc => ?_)
+    first
+      | refine iter_test hwfc hvc hdc (by simpa using hkl) hit _ _ _ (fun M hnM hkMc => ?_)
+      | refine iter_test_eq hwfc hvc hdc (by simpa using hkl) hit _ _ _ (fun M hnM hkMc => ?_)
     have hkM : Keeps m M := by cxx_kept
     have hMm := hkM.val
     by_cases hk0 : k = 0
     · subst hk0
-      simp only [ne_eq, not_true_eq_false, decide_false, ite_true]
+      simp only [ne_eq, not_true_eq_false, decide_false, decide_true, Bool.not_true, ite_true]
       cxx_vcgen
       refine ⟨by cxx_kept, fun _ => ⟨by rw [hkMc.val _ (by omega)]; exact hcs, ?_, hkM.deallocate (Nat.le_refl _) (by omega)⟩⟩
       rw [hst, List.drop_zero]
-    · simp only [ne_eq, hk0, not_false_eq_true, decide_true]
+    · simp only [ne_eq, hk0, not_false_eq_true, decide_true, decide_false, Bool.not_false]
       cxx_vcgen [reverse_iterator.deref, reverse_iterator.increment, reverse_iterator.inc, reverse_iterator.base]
       simp only [Ptr.field_loc, List.nil_append]
       have hitM : M.read (.loc m.next [0]) = some (.ptr (d.offset (k : Int))) := by

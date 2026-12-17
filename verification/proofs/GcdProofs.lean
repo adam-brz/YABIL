@@ -244,10 +244,13 @@ theorem abs_assign_correct (nb : Nat) (xs : List (BitVec W)) (sx : BitVec 8) (M0
       rw [vectorData_unique hd₀ hdx1] at e; exact hbs dx hdx e),
     hfr1 b (by omega) (by omega), hA b hb]
 
-open Cpp.std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>» in
-/-- `pair(BigInt &, BigInt &&)` has the body of `pair(const BigInt &, BigInt &&)`. -/
-theorem pair_ctor_ref_eq : «ctor<yabil::bigint::BigInt &, yabil::bigint::BigInt, 0>» =
-    «ctor<const yabil::bigint::BigInt &, yabil::bigint::BigInt, 0>» := rfl
+/-- `pair(BigInt &, BigInt &&)` has the body of `pair(const BigInt &, BigInt &&)` (each named by its parameters,
+which both standard libraries spell alike). -/
+theorem pair_ctor_ref_eq :
+    (cxx_fn% std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».ctor
+      "(yabil::bigint::BigInt &, yabil::bigint::BigInt &&)") =
+    (cxx_fn% std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».ctor
+      "(const yabil::bigint::BigInt &, yabil::bigint::BigInt &&)") := rfl
 
 set_option maxRecDepth 8000 in
 set_option maxHeartbeats 20000000 in

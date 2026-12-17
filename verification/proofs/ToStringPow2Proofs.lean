@@ -177,6 +177,20 @@ def itIdx (I : Nat) (mc : Mem) : Nat :=
   | some (.struct [.ptr (.loc _ [k])]) => k
   | _ => 0
 
+/-- `&a[i] == &a[j]` for two positions of the array in block `b`, each an element or one past the last. -/
+theorem wp_ptrEq_elem {m : Mem} {b : Nat} {es : List Val} (hread : m.read (.loc b []) = some (.array es))
+    (i j : Nat) (hi : i ≤ es.length) (hj : j ≤ es.length) (Q : Bool → Mem → Prop) (E : Exn → Mem → Prop) :
+    wp (Cxx.ptrEq (.loc b [i]) (.loc b [j])) Q E m ↔ Q (decide (i = j)) m := by
+  by_cases hij : i = j
+  · subst hij; simp
+  · have h1 : ¬es.length < i := by omega
+    have h2 : ¬es.length < j := by omega
+    have hp : Path.part [i] [j] = ([], [i], [j]) := by simpa using Path.part_append_ne [] hij
+    unfold wp Cxx.ptrEq
+    simp only [Ptr.loc.injEq, true_and, List.cons.injEq, and_true, hij, ite_false, hread, ne_eq,
+      not_true_eq_false, hp, Val.get_nil, h1, h2, or_self, decide_false]
+    simp [Val.passesEndAt_nil]
+
 theorem itIdx_eq {I B k : Nat} {mc : Mem} (h : mc.read (.loc I []) = some (.struct [.ptr (.loc B [k])])) :
     itIdx I mc = k := by
   simp [itIdx, h]
@@ -215,7 +229,8 @@ theorem merge_loop (P : Nat) (pp : List Nat) (B : Nat) (sbs : List Nat) (ss : Li
     (hQ : ∀ M, ToString10Proofs.Building m rb rp (pre ++ ss.reverse.flatten) M → MergeInv m B ss rb rp pre I M →
       Q () M) :
     wp (forIn forever PUnit.unit fun _ _ => do
-      let __t5 ← alloc CppClass.std.reverse_iterator_ptr_const_std__string.indeterminate
+      -- The reverse iterator's indeterminate struct (its `CppClass` name depends on the standard library).
+      let __t5 ← alloc (.struct [Val.indeterminate])
       let __t6 ← vector.begin_ 64 (Ptr.loc P pp)
       reverse_iterator.ctor __t5 __t6
       let __t7 ← reverse_iterator.ne (Ptr.loc I []) __t5
@@ -262,7 +277,7 @@ theorem merge_loop (P : Nat) (pp : List Nat) (B : Nat) (sbs : List Nat) (ss : Li
   cases hB'
   cxx_vcgen
   -- `parts.rbegin()` in `__t5`
-  have hA : ∀ b, b < mc.next → (mc.allocate CppClass.std.reverse_iterator_ptr_const_std__string.indeterminate).val b =
+  have hA : ∀ b, b < mc.next → (mc.allocate (.struct [Val.indeterminate])).val b =
       mc.val b := alloc_val _ _
   have hBA := ToString10Proofs.building_frame hB0 (Mem.wf_allocate hwfc _) (by simp) hA
   obtain ⟨-, hdA, -⟩ := hvX _ hBA.2.2.1
@@ -275,6 +290,10 @@ theorem merge_loop (P : Nat) (pp : List Nat) (B : Nat) (sbs : List Nat) (ss : Li
   have hit1 : A1.read (.loc I []) = some (.struct [.ptr (.loc B [k])]) := by
     rw [Mem.read_of_val_eq (hf1' I hIn)]; exact hit
   rw [wp_reverse_iterator_ne hit1 hr1]
+  -- `it != parts.rend()` compares `&parts[k]` with `&parts[0]` in the live array of the parts.
+  have hB1 : A1.read (.loc B []) = some (.array (stringObjects 64 sbs ss)) := by
+    rw [Mem.read_loc, hf1' B (by omega), hfr0 _ hBm (Ne.symm hrB), hBarr]; rfl
+  rw [wp_ptrEq_elem hB1 k 0 (by rw [stringObjects_length hv.2.1]; exact hk) (Nat.zero_le _)]
   have hwfA1 := hwf1 (Mem.wf_allocate hwfc _)
   simp only [Mem.allocate_next] at hn1
   have hwfD : (A1.deallocate mc.next).wf := Mem.wf_deallocate hwfA1 (by omega)
@@ -377,6 +396,40 @@ theorem merge_loop (P : Nat) (pp : List Nat) (B : Nat) (sbs : List Nat) (ss : Li
       fun d c hd hc => by
       have := hst7 d c hd hc; omega⟩, by rw [itIdx_eq hr7, itIdx_eq hit]; omega⟩
 
+/-- `merge_loop` with `it != parts.rend()` compiled as `!(it == parts.rend())`, as libstdc++ emits it. -/
+theorem merge_loop_eq (P : Nat) (pp : List Nat) (B : Nat) (sbs : List Nat) (ss : List (List (BitVec 8))) (rb : Nat)
+    (rp : List Nat) (pre : List (BitVec 8)) (I : Nat) (m : Mem) (hwf : m.wf)
+    (hv : stringVectorAt 64 m (.loc P pp) sbs ss) (hd : vectorData m (.loc P pp) (.loc B [0]))
+    (hn : 0 < ss.length) (hrbm : rb < m.next) (hrP : rb ≠ P)
+    (hrB : rb ≠ B) (hrs : rb ∉ sbs) (hI : m.next ≤ I) (hlen : pre.length + ss.flatten.length < 2 ^ 63)
+    (mc : Mem) (h0 : MergeInv m B ss rb rp pre I mc) (Q : PUnit → Mem → Prop) (E : Exn → Mem → Prop)
+    (hQ : ∀ M, ToString10Proofs.Building m rb rp (pre ++ ss.reverse.flatten) M → MergeInv m B ss rb rp pre I M →
+      Q () M) :
+    wp (forIn forever PUnit.unit fun _ _ => do
+      let __t5 ← alloc (.struct [Val.indeterminate])
+      let __t6 ← vector.begin_ 64 (Ptr.loc P pp)
+      reverse_iterator.ctor __t5 __t6
+      let __t7 ← reverse_iterator.eq (Ptr.loc I []) __t5
+      free __t5
+      if (!__t7) = false then pure (ForInStep.done PUnit.unit)
+        else do
+          let __t9 ← string.end_ 64 (Ptr.loc rb rp)
+          let __t8 ← alloc (Storable.toVal __t9)
+          let __t10 ← load __t8
+          let __t11 ← reverse_iterator.deref (Ptr.loc I [])
+          checkObject __t11
+          let __t12 ← string.begin_ 64 __t11
+          let __t13 ← reverse_iterator.deref (Ptr.loc I [])
+          checkObject __t13
+          let __t14 ← string.end_ 64 __t13
+          let _ ← string.insert_range 64 (Ptr.loc rb rp) __t10 __t12 __t14
+          free __t8
+          let _ ← reverse_iterator.increment (Ptr.loc I [])
+          pure (ForInStep.yield PUnit.unit)) Q E mc := by
+  have h := merge_loop P pp B sbs ss rb rp pre I m hwf hv hd hn hrbm hrP hrB hrs hI hlen mc h0 Q E hQ
+  simp only [reverse_iterator.ne, bind_assoc, pure_bind] at h
+  exact h
+
 /-- **`merge_converted_parts(result_parts, K, sign)`** on a vector of strings `ss` into the string at `ret`: a `-` for a
 negative `sign`, then the parts from the last to the first. -/
 theorem merge_correct (P : Nat) (pp : List Nat) (sbs : List Nat) (ss : List (List (BitVec 8))) (k : BitVec 32)
@@ -418,7 +471,7 @@ theorem merge_correct (P : Nat) (pp : List Nat) (sbs : List Nat) (ss : List (Lis
     have hwfM := hP.2.2.2.1
     have hmM := hP.2.2.2.2
     have hvA := vec_of_frame hwf hv hd0 hrP hrB hrs
-      (M.allocate CppClass.std.reverse_iterator_ptr_const_std__string.indeterminate)
+      (M.allocate (.struct [Val.indeterminate]))
       (fun b hb hne => by rw [alloc_val _ _ b (by have := hP.2.2.2.2; omega)]; exact hP.2.2.1 b hb hne)
     refine wp_vector_end hvA.1.1 _ _ (fun d hd' => ?_)
     obtain rfl := vectorData_unique hd' hvA.2.1
@@ -429,10 +482,15 @@ theorem merge_correct (P : Nat) (pp : List Nat) (sbs : List Nat) (ss : List (Lis
       rw [hf1 b (by simp [Ptr.block]; omega), alloc_val _ _ b hb]
     simp only [Mem.allocate_next] at hn1
     have hBA := ToString10Proofs.building_frame hP (hwf1 (Mem.wf_allocate hwfM _)) (by omega) hf1'
-    refine merge_loop P pp B sbs ss rb rp (if sg = 1#8 then [45#8] else []) M.next m hwf hv hd0 hn hrbm hrP hrB hrs
-      hP.2.2.2.2
-      (by split <;> simp only [List.length_cons, List.length_nil] <;> omega) A1
-      ⟨ss.length, Nat.le_refl _, by simpa using hBA, hr1, by omega, fun d c hd hc => ?_⟩ _ _ (fun M' hB' hI' => ?_)
+    have hlen : (if sg = 1#8 then [45#8] else []).length + ss.flatten.length < 2 ^ 63 := by
+      split <;> simp only [List.length_cons, List.length_nil] <;> omega
+    first
+      | refine merge_loop P pp B sbs ss rb rp _ M.next m hwf hv hd0 hn hrbm hrP hrB hrs hP.2.2.2.2 hlen A1
+          ⟨ss.length, Nat.le_refl _, by simpa using hBA, hr1, by omega, fun d c hd hc => ?_⟩ _ _
+          (fun M' hB' hI' => ?_)
+      | refine merge_loop_eq P pp B sbs ss rb rp _ M.next m hwf hv hd0 hn hrbm hrP hrB hrs hP.2.2.2.2 hlen A1
+          ⟨ss.length, Nat.le_refl _, by simpa using hBA, hr1, by omega, fun d c hd hc => ?_⟩ _ _
+          (fun M' hB' hI' => ?_)
     · obtain ⟨b0, hb0, hv0⟩ := stringAt_data hP.1
       have hdM := (stringData_of_val (hf1' rb (by have := hP.2.2.2.2; omega))).mp hd
       rw [stringData_unique hdM hb0] at hc; simp [Ptr.block] at hc; subst hc
@@ -1048,7 +1106,7 @@ theorem to_string_2_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s
       have := congrArg BitVec.toNat e
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hxl64] at this
       exact hne (List.length_eq_zero_iff.mp (by simpa using this))
-    refine ⟨fun h => ha (by simpa using h), fun _ => ?_⟩
+    refine ⟨fun _ => ?_, fun h => ha (by simpa using h)⟩
     exact strip_merge nb np xs s rb rp old m hx hw hne hlx hold hrbm hnb (b := 2) (k := W) (by decide) (by decide)
       (by decide) (by decide) rfl _ (by decide) sbs mc hP hfrc _ _
   · have hjn : j.toNat < xs.length := by simpa [BitVec.ult, Nat.mod_eq_of_lt hxl64] using hcont
@@ -1226,7 +1284,7 @@ theorem to_string_16_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hxl64] at this
       exact hne (List.length_eq_zero_iff.mp (by simpa using this))
     simp only [List.length_map]
-    refine ⟨fun h => ha (by simpa using h), fun _ => ?_⟩
+    refine ⟨fun _ => ?_, fun h => ha (by simpa using h)⟩
     exact strip_merge nb np xs s rb rp old m hx hw hne hlx hold hrbm hnb (b := 16) (k := W / 4) (by decide)
       (by decide) (by decide) (by decide) (by decide) _ (by decide) sbs _ hPD hfrD _ _
   · simp only [hjn, decide_false, Bool.not_false]

@@ -200,8 +200,8 @@ theorem is_int64_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : 
     (Q : Bool → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ m' r, m'.wf → (∀ b, b < m.next → m'.val b = m.val b) → m.next ≤ m'.next →
       (r = true ↔ InI64 (toInt xs s)) → Q r m') :
-    wp (Cpp.yabil.bigint.BigInt.«is<long long>» (.loc tb tp)) Q E m := by
-  unfold Cpp.yabil.bigint.BigInt.«is<long long>»
+    wp (cxx_fn% yabil.bigint.BigInt.is "<long" (.loc tb tp)) Q E m := by
+  cxx_unfold
   rw [wp_bind]
   refine is_zero_correct tb tp xs m h.1 _ _ ?_
   by_cases h0 : xs = []
@@ -403,7 +403,8 @@ theorem pair_ctor_move_move_correct (rb : Nat) (rp : List Nat) (ub wb : Nat) (xs
     (hx : bigIntAt m ub [] xs sx) (hy : bigIntAt m wb [] ys sy) (hur : ub ≠ rb) (hwr : wb ≠ rb) (huw : ub ≠ wb)
     (hdx : ∀ d, vectorData m (.loc ub ([] ++ [0])) d → d.block ≠ some rb ∧ d.block ≠ some wb)
     (hdy : ∀ d, vectorData m (.loc wb ([] ++ [0])) d → d.block ≠ some rb ∧ d.block ≠ some ub) :
-    wpOk («ctor<yabil::bigint::BigInt, yabil::bigint::BigInt, 0>» (.loc rb rp) (.loc ub []) (.loc wb []))
+    wpOk ((cxx_fn% std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».ctor
+      "ctor<yabil::bigint::BigInt, yabil::bigint::BigInt") (.loc rb rp) (.loc ub []) (.loc wb []))
       (fun _ m' => bigIntAt m' rb (rp ++ [0]) xs sx ∧ bigIntAt m' rb (rp ++ [1]) ys sy ∧
         m'.read (.loc ub ([] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
         m'.read (.loc wb ([] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
@@ -411,7 +412,7 @@ theorem pair_ctor_move_move_correct (rb : Nat) (rp : List Nat) (ub wb : Nat) (xs
         (∀ d, vectorData m (.loc ub ([] ++ [0])) d → vectorData m' (.loc rb (rp ++ [0] ++ [0])) d) ∧
         (∀ d, vectorData m (.loc wb ([] ++ [0])) d → vectorData m' (.loc rb (rp ++ [1] ++ [0])) d) ∧
         (∀ b, b ≠ rb → b ≠ ub → b ≠ wb → m'.val b = m.val b) ∧ m'.wf ∧ m'.next = m.next) m := by
-  unfold «ctor<yabil::bigint::BigInt, yabil::bigint::BigInt, 0>»
+  cxx_unfold
   rw [wpOk, wp_noexceptGuard]
   simp only [wp_bind, Ptr.field_loc, wp_pure]
   have hdis : PathDisjoint (rp ++ [0]) (rp ++ [1]) := PathDisjoint.append_singleton (by decide)
@@ -535,14 +536,15 @@ theorem pair_ctor_copy_move_bigint_correct (rb : Nat) (rp : List Nat) (ab : Nat)
     (hx : bigIntAt m ab ap xs sx) (hy : bigIntAt m wb [] ys sy) (har : ab ≠ rb) (hwr : wb ≠ rb)
     (hdx : ∀ d, vectorData m (.loc ab (ap ++ [0])) d → d.block ≠ some rb)
     (hdy : ∀ d, vectorData m (.loc wb ([] ++ [0])) d → d.block ≠ some rb) :
-    wpOk («ctor<const yabil::bigint::BigInt &, yabil::bigint::BigInt, 0>» (.loc rb rp) (.loc ab ap) (.loc wb []))
+    wpOk ((cxx_fn% std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».ctor
+      "ctor<const yabil::bigint::BigInt &, yabil::bigint::BigInt") (.loc rb rp) (.loc ab ap) (.loc wb []))
       (fun _ m' => bigIntAt m' rb (rp ++ [0]) xs sx ∧ bigIntAt m' rb (rp ++ [1]) ys sy ∧
         m'.read (.loc wb ([] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
         m'.read (.loc wb ([] ++ [1])) = some (.bv 8 sy) ∧
         (∀ d, vectorData m' (.loc rb (rp ++ [0] ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b) ∧
         (∀ d, vectorData m (.loc wb ([] ++ [0])) d → vectorData m' (.loc rb (rp ++ [1] ++ [0])) d) ∧
         (∀ b, b < m.next → b ≠ rb → b ≠ wb → m'.val b = m.val b) ∧ m'.wf ∧ m.next ≤ m'.next) m := by
-  unfold «ctor<const yabil::bigint::BigInt &, yabil::bigint::BigInt, 0>»
+  cxx_unfold
   rw [wpOk]
   simp only [wp_bind, Ptr.field_loc, wp_pure]
   have hdis : PathDisjoint (rp ++ [0]) (rp ++ [1]) := PathDisjoint.append_singleton (by decide)
@@ -726,11 +728,11 @@ theorem divide_core (tb : Nat) (tp : List Nat) (ob : Nat)
     have hno := not_ovf_i64 _ _ hix hiy hov
     rw [sdiv_i64 _ _ hix hiy, srem_i64 _ _ hix hiy]
     refine ⟨hnz, hno, ?_⟩
-    refine wp_consequence (fun _ M2 h => ⟨hnz, hno, ?_⟩) (fun _ _ h => h)
+    refine wp_consequence (fun _ M2 h => ⟨hnz, hno, ?_⟩) (fun _ _ h => h.elim)
       (ctor_int64_correct M1.next [] _ _ (Mem.wf_allocate hwf1 _) _ _
         (by simp [Mem.read_loc, Mem.val_allocate, CppClass.yabil.bigint.BigInt.indeterminate]; exact ⟨rfl, rfl⟩))
     obtain ⟨qs, sq, hq2, hwq, htq, hwf2, hn2, hfr2, hfresh2⟩ := h
-    refine wp_consequence (fun _ M3 h => ?_) (fun _ _ h => h)
+    refine wp_consequence (fun _ M3 h => ?_) (fun _ _ h => h.elim)
       (ctor_int64_correct M2.next [] _ _ (Mem.wf_allocate hwf2 _) _ _
         (by simp [Mem.read_loc, Mem.val_allocate, CppClass.yabil.bigint.BigInt.indeterminate]; exact ⟨rfl, rfl⟩))
     obtain ⟨rs, sr, hr3, hwr, htr, hwf3, hn3, hfr3, hfresh3⟩ := h

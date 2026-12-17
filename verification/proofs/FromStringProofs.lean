@@ -215,6 +215,7 @@ theorem check_conversion_throws (c : BitVec 8) (base : BitVec 32) (hc : digitOk 
   obtain ⟨v1, hr1⟩ := hr 0 (by omega)
   simp only [Nat.add_zero] at hr1
   -- `std::string(1, c)` into `__t5`.
+  rw [wp_onThrow]
   refine wp_string_ctor_n_char hwf4 hr5 (1#64) (by decide) c _ _ (fun A hs5 hwfA hnA hfrA hdA _ _ => ?_)
   obtain ⟨s5, hd5, hs5l, hs5h⟩ := string_store hs5 hwfA hdA
   have hA : ∀ b, b < m.next + 5 → b ≠ m.next + 4 → A.val b = M4.val b := fun b hb hne =>
@@ -486,7 +487,7 @@ theorem extract_sign_and_check_digits_correct (str : Ptr) (cs : List (BitVec 8))
     viewData_allocate (viewAt_allocate h hwf _) (Mem.wf_allocate hwf _) (viewData_allocate h hwf hd _) _
   cxx_vcgen [Cpp.yabil.bigint.impl.anonymous.extract_sign_and_check_digits]
   cxx_step
-  refine ⟨fun h0 => by simp [BitVec.ult, Nat.mod_eq_of_lt hlt'] at h0, fun _ => ?_⟩
+  refine ⟨fun _ => ?_, fun h0 => by simp [BitVec.ult, Nat.mod_eq_of_lt hlt'] at h0⟩
   cxx_step
   · simp
   intro d1 hd1
@@ -680,7 +681,8 @@ conversion `cvt` of a window's value to a limb: `from_string_2_eq` and `from_str
 is this code. -/
 def fromStringPow2 (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (esz : Nat) (cvt : BitVec 64 → BitVec W)
     (str : Ptr) (__ret : Ptr) : CxxM Unit := do
-  let arg ← alloc CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate
+  -- `std::pair<std::string_view, Sign>` (its `CppClass` name depends on the standard library).
+  let arg ← alloc (.struct [CppClass.std.string_view_i8.indeterminate, Val.indeterminate])
   onThrow (Cpp.yabil.bigint.impl.anonymous.extract_sign_and_check_digits str bs arg) (free arg)
   try
     let data ← alloc vind
@@ -797,14 +799,14 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
   have hBn : bs.toNat = B := hB
   cxx_vcgen [fromStringPow2]
   -- `arg` in block `A = m.next`; `extract_sign_and_check_digits` fills it.
-  have hwfA := Mem.wf_allocate hwf CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate
+  have hwfA := Mem.wf_allocate hwf (.struct [CppClass.std.string_view_i8.indeterminate, Val.indeterminate])
   refine extract_sign_and_check_digits_correct str cs hne bs m.next [] _ hwfA (viewAt_allocate h hwf _)
     (convLits_of_val hl (alloc_val _ _ _ hcc) (alloc_val _ _ _ htn))
     ⟨_, by
-      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate]
+      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.string_view_i8.indeterminate]
       rfl⟩
     ⟨_, by
-      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate]
+      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.string_view_i8.indeterminate]
       rfl⟩
     (fun e he hb => by
       obtain rfl := viewData_unique he (viewData_allocate h hwf hd _)
@@ -1336,17 +1338,21 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
             let __t19 : BitVec 8 ← load __s
             Cpp.yabil.bigint.check_conversion __t19 __t18 base
             let __t20 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-            Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» __t20 base 0#8
-            let _ ← Cpp.yabil.bigint.BigInt.«operator*=» (Ptr.loc rb rp) __t20
+            onThrow (Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» __t20 base 0#8) (free __t20)
+            let _ ← onThrow (Cpp.yabil.bigint.BigInt.«operator*=» (Ptr.loc rb rp) __t20) do
+              Cpp.yabil.bigint.BigInt.dtor __t20
+              free __t20
             Cpp.yabil.bigint.BigInt.dtor __t20
             free __t20
-            let __t22 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-            Cpp.yabil.bigint.BigInt.«ctor<int>» __t22 __t18
-            let _ ← Cpp.yabil.bigint.BigInt.«operator+=» (Ptr.loc rb rp) __t22
-            Cpp.yabil.bigint.BigInt.dtor __t22
-            free __t22
-            let __t24 ← ptrAdd __s 1
-            pure (ForInStep.yield __t24)) Q E M := by
+            let __t24 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
+            onThrow (Cpp.yabil.bigint.BigInt.«ctor<int>» __t24 __t18) (free __t24)
+            let _ ← onThrow (Cpp.yabil.bigint.BigInt.«operator+=» (Ptr.loc rb rp) __t24) do
+              Cpp.yabil.bigint.BigInt.dtor __t24
+              free __t24
+            Cpp.yabil.bigint.BigInt.dtor __t24
+            free __t24
+            let __t28 ← ptrAdd __s 1
+            pure (ForInStep.yield __t28)) Q E M := by
   obtain ⟨sb, sp, rfl⟩ : ∃ sb sp, str = .loc sb sp := by
     obtain ⟨_, _, _, hr, _⟩ := h; cases str with | null => simp [Mem.read] at hr | loc b p => exact ⟨b, p, rfl⟩
   have hsb := hstr sb sp rfl
@@ -1415,7 +1421,7 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
   have hxst : ∀ d b, vectorData M' (.loc rb (rp ++ [0])) d → d.block = some b → lo ≤ b ∧ b < M'.next :=
     fun d b hd hb => ⟨hsx d b hd hb, vectorData_blk_lt hbx.1 hd hwf' b hb⟩
   -- `BigInt{base}` in block `X = M'.next`.
-  rw [wp_alloc]
+  rw [wp_alloc, wp_onThrow]
   obtain ⟨u0, u1, hu⟩ := alloc_bigint_read M'
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
     (ctor_unsigned_correct M'.next [] base 0#8 (.inl rfl) _ (Mem.wf_allocate hwf' _) u0 u1 hu)
@@ -1428,6 +1434,7 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
   have hly : ys.length ≤ 2 := length_le_of_value_lt_pow16 hwy.1
     (by rw [value_eq_of_toInt hty, show (16 : Nat) ^ 2 = 256 from rfl]; omega)
   -- `result *= BigInt{base}`.
+  rw [wp_onThrow]
   refine wp_consequence (fun _ M3 h3 => ?_) (fun _ _ h => h.elim)
     (mulAssign_correct rb rp M'.next [] xs ys sx sy M2 hwf2 hbx2.1 hby hwx.2.2 hwy.2.2 (by omega)
       (by omega))
@@ -1449,7 +1456,7 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
     hfr4 b h1 (fun d hd e => by
       have := hst2 d ((hby3.2 d).mp hd) b e; have := vectorData_blk_lt hby.1 ((hby3.2 d).mp hd) hwf2 b e; omega)
   -- `BigInt{converted}` in block `Y = M4.next`.
-  rw [wp_alloc]
+  rw [wp_alloc, wp_onThrow]
   obtain ⟨w0, w1, hw⟩ := alloc_bigint_read M4
   refine wp_consequence (fun _ M5 h5 => ?_) (fun _ _ h => h.elim)
     (ctor_int_correct M4.next [] (BitVec.ofInt 32 (digitOf cs[j])) _ (Mem.wf_allocate hwf4 _) w0 w1 hw)
@@ -1471,6 +1478,7 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
   have hlz : zs.length ≤ j + 1 := length_le_of_value_lt_pow16 hwz.1 (by
     rw [hVz, Nat.pow_succ]; exact Nat.mul_lt_mul_of_lt_of_le hV16 (by omega) (by omega))
   -- `result += BigInt{converted}`.
+  rw [wp_onThrow]
   refine wp_consequence (fun _ M6 h6 => ?_) (fun _ _ h => h.elim)
     (add_assign_correct rb rp M4.next [] zs vs sz sv M5 hwf5 hbz5.1 hbv hwz hwv (by omega) (by omega) (by omega)
       (fun d hd e => by have := hzst d rb ((hbz5.2 d).mp hd) e; omega)
@@ -1622,11 +1630,11 @@ def fromStringAny (vind : Val) (cvt : BitVec 32 → BitVec W) (str : Ptr) (base 
     CxxM Unit := do
   let __t1 ← CxxStd.string_view.size 64 str
   let mut __t3 : Unit := ()
-  if (Arith.toBool (Arith.ofBool 64 (!(BitVec.ult (0#64) __t1)))) then
+  if (BitVec.ult (0#64) __t1) then
+    __t3 := ()
+  else
     let __t4 : Unit ← ub "assertion failed (std::abort)"
     __t3 := __t4
-  else
-    __t3 := ()
   let __t5 ← CxxStd.string_view.front 64 str
   let __t6 : (BitVec 8) ← load __t5
   let first : (BitVec 8) := __t6
@@ -1661,31 +1669,41 @@ def fromStringAny (vind : Val) (cvt : BitVec 32 → BitVec W) (str : Ptr) (base 
         let __t19 : (BitVec 8) ← load it
         Cpp.yabil.bigint.check_conversion __t19 converted_1 base
         let __t20 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-        Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» __t20 base (0#8)
-        let __t21 ← Cpp.yabil.bigint.BigInt.«operator*=» result __t20
+        let __t21 : CxxM Unit := do
+          free __t20
+        (onThrow (Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» __t20 base (0#8)) __t21)
+        let __t23 : CxxM Unit := do
+          Cpp.yabil.bigint.BigInt.dtor __t20
+          free __t20
+        let __t22 ← (onThrow (Cpp.yabil.bigint.BigInt.«operator*=» result __t20) __t23)
         Cpp.yabil.bigint.BigInt.dtor __t20
         free __t20
-        let __t22 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-        Cpp.yabil.bigint.BigInt.«ctor<int>» __t22 converted_1
-        let __t23 ← Cpp.yabil.bigint.BigInt.«operator+=» result __t22
-        Cpp.yabil.bigint.BigInt.dtor __t22
-        free __t22
-        let __t24 ← ptrAdd it 1
-        it := __t24
-      let mut __t26 : Bool := false
+        let __t24 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
+        let __t25 : CxxM Unit := do
+          free __t24
+        (onThrow (Cpp.yabil.bigint.BigInt.«ctor<int>» __t24 converted_1) __t25)
+        let __t27 : CxxM Unit := do
+          Cpp.yabil.bigint.BigInt.dtor __t24
+          free __t24
+        let __t26 ← (onThrow (Cpp.yabil.bigint.BigInt.«operator+=» result __t24) __t27)
+        Cpp.yabil.bigint.BigInt.dtor __t24
+        free __t24
+        let __t28 ← ptrAdd it 1
+        it := __t28
+      let mut __t30 : Bool := false
       if hasSign then
-        let __t25 ← CxxStd.string_view.size 64 str
-        __t26 := (__t25 == (1#64))
-      if __t26 then
-        let __t27 ← alloc CppClass.std.invalid_argument.indeterminate
-        CxxStd.stdexcept.ctor_literal __t27 (Ptr.field Cpp.string_literal_494275C80F517F59 0)
-        throw (Exn.mk "std::invalid_argument" ["std::invalid_argument", "std::logic_error", "std::exception"] __t27)
+        let __t29 ← CxxStd.string_view.size 64 str
+        __t30 := (__t29 == (1#64))
+      if __t30 then
+        let __t31 ← alloc CppClass.std.invalid_argument.indeterminate
+        CxxStd.stdexcept.ctor_literal __t31 (Ptr.field Cpp.string_literal_494275C80F517F59 0)
+        throw (Exn.mk "std::invalid_argument" ["std::invalid_argument", "std::logic_error", "std::exception"] __t31)
       Cpp.yabil.bigint.BigInt.set_sign result
         (if hasSign then (if ((BitVec.signExtend 32 first) == (45#32)) then (1#8) else (0#8)) else (0#8))
       return ()
-    catch __t28 =>
+    catch __t32 =>
       Cpp.yabil.bigint.BigInt.dtor result
-      throw __t28
+      throw __t32
     pure ()
   finally
     CxxStd.vector.dtor 64 data
@@ -1734,7 +1752,7 @@ theorem fromStringAny_correct (vind : Val) (cvt : BitVec 32 → BitVec W)
       (ParseFailsAny base.toNat (c :: rest) m rb) m by
     cxx_vcgen
     simp only [hult]
-    exact ⟨fun h0 => by simp at h0, fun _ => hjp1⟩
+    exact ⟨fun _ => hjp1, fun h0 => by simp at h0⟩
   simp -zeta -failIfUnchanged only [jp1, Cxx.wp_bind]
   refine wp_string_view_front h (by simp) _ _ (fun d hd' => ?_)
   obtain rfl := viewData_unique hd' hd

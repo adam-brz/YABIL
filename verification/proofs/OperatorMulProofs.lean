@@ -270,7 +270,7 @@ theorem mulAssign_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     vectorData_frame hdx (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hA0 _ htb)
   have hdy0 : vectorData (m.allocate CppClass.yabil.bigint.BigInt.indeterminate) (.loc ob (op ++ [0])) dy :=
     vectorData_frame hdy (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hA0 _ hob)
-  refine wp_consequence (fun _ M1 h => ?_) (fun _ _ h => h)
+  refine wp_consequence (fun _ M1 h => ?_) (fun _ _ h => h.elim)
     (operator_mul_correct tb tp ob op m.next [] xs ys sx sy _ hwf0 (hkeep0 _ _ _ _ _ ⟨hvx, hsx⟩ hdx htb hdxl)
       (hkeep0 _ _ _ _ _ ⟨hvy, hsy⟩ hdy hob hdyl) hsx01 hsy01 hxl hyl _ _ hret (by omega) (by omega)
       (fun d hd e => by rw [vectorData_unique hd hdx0] at e; have := hdxl _ e; omega)

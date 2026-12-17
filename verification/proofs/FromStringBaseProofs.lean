@@ -40,14 +40,14 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
   have hcbr : cb ≠ rb := fun e => hsep _ hd (by simp [Ptr.block, e])
   cxx_vcgen [Cpp.yabil.bigint.impl.anonymous.from_string_8]
   -- `arg` in block `A = m.next`; `extract_sign_and_check_digits` fills it.
-  have hwfA := Mem.wf_allocate hwf CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate
+  have hwfA := Mem.wf_allocate hwf (.struct [CppClass.std.string_view_i8.indeterminate, Val.indeterminate])
   refine extract_sign_and_check_digits_correct str cs hne 8#32 m.next [] _ hwfA (viewAt_allocate h hwf _)
     (convLits_of_val hl (alloc_val _ _ _ hcc) (alloc_val _ _ _ htn))
     ⟨_, by
-      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate]
+      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.string_view_i8.indeterminate]
       rfl⟩
     ⟨_, by
-      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate]
+      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.string_view_i8.indeterminate]
       rfl⟩
     (fun e he hb => by
       obtain rfl := viewData_unique he (viewData_allocate h hwf hd _)
@@ -425,7 +425,7 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
 (`conversion_decimal_places_count`), and `cbv`, the value of a window's place (`conversion_base`);
 `from_string_10_eq` checks, by `rfl`, that it is `from_string_10`. -/
 def fromString10 (wsz cbv : BitVec 64) (str : Ptr) (__ret : Ptr) : CxxM Unit := do
-  let arg ← alloc CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate
+  let arg ← alloc (.struct [CppClass.std.string_view_i8.indeterminate, Val.indeterminate])
   let __t1 : CxxM Unit := do
     free arg
   (onThrow (Cpp.yabil.bigint.impl.anonymous.extract_sign_and_check_digits str (10#32) arg) __t1)
@@ -434,63 +434,82 @@ def fromString10 (wsz cbv : BitVec 64) (str : Ptr) (__ret : Ptr) : CxxM Unit := 
     Cpp.yabil.bigint.BigInt.«ctor()» result
     try
       let decimal_place ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-      Cpp.yabil.bigint.BigInt.«ctor<int>» decimal_place (1#32)
+      let __t2 : CxxM Unit := do
+        free decimal_place
+      (onThrow (Cpp.yabil.bigint.BigInt.«ctor<int>» decimal_place (1#32)) __t2)
       try
         let processed ← alloc (Storable.toVal ((0#64) : (BitVec 64)))
         try
-          let __t2 ← CxxStd.string_view.size 64 (Ptr.field arg 0)
-          let window_end ← alloc (Storable.toVal (__t2 : (BitVec 64)))
+          let __t3 ← CxxStd.string_view.size 64 (Ptr.field arg 0)
+          let window_end ← alloc (Storable.toVal (__t3 : (BitVec 64)))
           try
             for _ in forever do
-              let __t4 : (BitVec 64) ← load window_end
-              if !((BitVec.ult (0#64) __t4)) then break
               let __t5 : (BitVec 64) ← load window_end
-              let __t6 ← alloc (Storable.toVal (wsz : (BitVec 64)))
-              let __t7 ← CxxStd.algorithm.min_ (CxxStd.algorithm.lessU (w := 64)) window_end __t6
-              let __t8 : (BitVec 64) ← load __t7
-              let window_start : (BitVec 64) := (__t5 - __t8)
-              free __t6
-              let __t9 : (BitVec 64) ← load window_end
-              let window_len : (BitVec 64) := (__t9 - window_start)
+              if !((BitVec.ult (0#64) __t5)) then break
+              let __t6 : (BitVec 64) ← load window_end
+              let __t7 ← alloc (Storable.toVal (wsz : (BitVec 64)))
+              let __t8 ← CxxStd.algorithm.min_ (CxxStd.algorithm.lessU (w := 64)) window_end __t7
+              let __t9 : (BitVec 64) ← load __t8
+              let window_start : (BitVec 64) := (__t6 - __t9)
+              free __t7
+              let __t10 : (BitVec 64) ← load window_end
+              let window_len : (BitVec 64) := (__t10 - window_start)
               let number_chunk ← alloc CppClass.std.string_view_i8.indeterminate
-              let __t10 : CxxM Unit := do
+              let __t11 : CxxM Unit := do
                 free number_chunk
-              (onThrow (CxxStd.string_view.substr 64 number_chunk (Ptr.field arg 0) window_start window_len) __t10)
+              (onThrow (CxxStd.string_view.substr 64 number_chunk (Ptr.field arg 0) window_start window_len) __t11)
               try
-                let __t11 ← alloc CppClass.std.string_i8.indeterminate
-                CxxStd.string.ctor_view 64 __t11 number_chunk
-                let __t13 : CxxM Unit := do
-                  CxxStd.string.dtor 64 __t11
-                  free __t11
-                let __t12 ← (onThrow (CxxStd.string.to_unsigned 64 64 __t11 processed (10#32)) __t13)
-                let chunk_value : (BitVec 64) := __t12
-                CxxStd.string.dtor 64 __t11
-                free __t11
-                let __t14 : (BitVec 64) ← load processed
-                if (__t14 != window_len) then
-                  let __t15 ← alloc CppClass.std.invalid_argument.indeterminate
-                  CxxStd.stdexcept.ctor_literal __t15 (Ptr.field Cpp.string_literal_494275C80F517F59 0)
-                  throw (Exn.mk "std::invalid_argument" ["std::invalid_argument", "std::logic_error", "std::exception"] __t15)
-                let __t16 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
+                let __t12 ← alloc CppClass.std.string_i8.indeterminate
+                CxxStd.string.ctor_view 64 __t12 number_chunk
+                let __t14 : CxxM Unit := do
+                  CxxStd.string.dtor 64 __t12
+                  free __t12
+                let __t13 ← (onThrow (CxxStd.string.to_unsigned 64 64 __t12 processed (10#32)) __t14)
+                let chunk_value : (BitVec 64) := __t13
+                CxxStd.string.dtor 64 __t12
+                free __t12
+                let __t15 : (BitVec 64) ← load processed
+                if (__t15 != window_len) then
+                  let __t16 ← alloc CppClass.std.invalid_argument.indeterminate
+                  CxxStd.stdexcept.ctor_literal __t16 (Ptr.field Cpp.string_literal_494275C80F517F59 0)
+                  throw (Exn.mk "std::invalid_argument" ["std::invalid_argument", "std::logic_error", "std::exception"] __t16)
                 let __t17 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-                Cpp.yabil.bigint.BigInt.«ctor<unsigned long long>» __t17 chunk_value (0#8)
-                Cpp.yabil.bigint.BigInt.«operator*» __t17 decimal_place __t16
-                let __t18 ← Cpp.yabil.bigint.BigInt.«operator+=» result __t16
-                Cpp.yabil.bigint.BigInt.dtor __t16
-                free __t16
+                let __t18 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
+                let __t19 : CxxM Unit := do
+                  free __t18
+                  free __t17
+                (onThrow (Cpp.yabil.bigint.BigInt.«ctor<unsigned long long>» __t18 chunk_value (0#8)) __t19)
+                let __t20 : CxxM Unit := do
+                  Cpp.yabil.bigint.BigInt.dtor __t18
+                  free __t18
+                  free __t17
+                (onThrow (Cpp.yabil.bigint.BigInt.«operator*» __t18 decimal_place __t17) __t20)
+                let __t22 : CxxM Unit := do
+                  Cpp.yabil.bigint.BigInt.dtor __t17
+                  free __t17
+                  Cpp.yabil.bigint.BigInt.dtor __t18
+                  free __t18
+                let __t21 ← (onThrow (Cpp.yabil.bigint.BigInt.«operator+=» result __t17) __t22)
                 Cpp.yabil.bigint.BigInt.dtor __t17
                 free __t17
-                let __t19 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-                Cpp.yabil.bigint.BigInt.«ctor<unsigned long long>» __t19 cbv (0#8)
-                let __t20 ← Cpp.yabil.bigint.BigInt.«operator*=» decimal_place __t19
-                Cpp.yabil.bigint.BigInt.dtor __t19
-                free __t19
+                Cpp.yabil.bigint.BigInt.dtor __t18
+                free __t18
+                let __t23 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
+                let __t24 : CxxM Unit := do
+                  free __t23
+                (onThrow (Cpp.yabil.bigint.BigInt.«ctor<unsigned long long>» __t23 cbv (0#8)) __t24)
+                let __t26 : CxxM Unit := do
+                  Cpp.yabil.bigint.BigInt.dtor __t23
+                  free __t23
+                let __t25 ← (onThrow (Cpp.yabil.bigint.BigInt.«operator*=» decimal_place __t23) __t26)
+                Cpp.yabil.bigint.BigInt.dtor __t23
+                free __t23
                 store window_end (window_start : (BitVec 64))
                 pure ()
               finally
                 free number_chunk
-            let __t21 : (BitVec 8) ← load (Ptr.field arg 1)
-            Cpp.yabil.bigint.BigInt.set_sign result __t21
+            let __t27 : (BitVec 8) ← load (Ptr.field arg 1)
+            Cpp.yabil.bigint.BigInt.set_sign result __t27
             return ()
           finally
             free window_end
@@ -499,9 +518,9 @@ def fromString10 (wsz cbv : BitVec 64) (str : Ptr) (__ret : Ptr) : CxxM Unit := 
       finally
         Cpp.yabil.bigint.BigInt.dtor decimal_place
         free decimal_place
-    catch __t22 =>
+    catch __t28 =>
       Cpp.yabil.bigint.BigInt.dtor result
-      throw __t22
+      throw __t28
     pure ()
   finally
     free arg
@@ -528,14 +547,14 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
   have hcbr : cb ≠ rb := fun e => hsep _ hd (by simp [Ptr.block, e])
   cxx_vcgen [fromString10]
   -- `arg` in block `A = m.next`; `extract_sign_and_check_digits` fills it.
-  have hwfA := Mem.wf_allocate hwf CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate
+  have hwfA := Mem.wf_allocate hwf (.struct [CppClass.std.string_view_i8.indeterminate, Val.indeterminate])
   refine extract_sign_and_check_digits_correct str cs hne 10#32 m.next [] _ hwfA (viewAt_allocate h hwf _)
     (convLits_of_val hl (alloc_val _ _ _ hcc) (alloc_val _ _ _ htn))
     ⟨_, by
-      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate]
+      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.string_view_i8.indeterminate]
       rfl⟩
     ⟨_, by
-      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.«pair<std::string_view, yabil::bigint::Sign>».indeterminate]
+      simp [Mem.read_loc, Mem.val_allocate, CppClass.std.string_view_i8.indeterminate]
       rfl⟩
     (fun e he hb => by
       obtain rfl := viewData_unique he (viewData_allocate h hwf hd _)

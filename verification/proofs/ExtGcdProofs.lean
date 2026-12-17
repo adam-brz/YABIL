@@ -129,10 +129,19 @@ def bezoutStep (x y q : Ptr) : CxxM Unit := do
   let t4 ← alloc CppClass.std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».indeterminate
   let t6 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
   let t8 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-  Cpp.yabil.bigint.BigInt.«operator*» q y t8
-  Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» x t8 t6
-  Cpp.std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».«ctor<yabil::bigint::BigInt &, yabil::bigint::BigInt, 0>»
-    t4 y t6
+  onThrow (Cpp.yabil.bigint.BigInt.«operator*» q y t8) (do
+    free t8
+    free t6
+    free t4
+    free t3)
+  onThrow (Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» x t8 t6) (do
+    Cpp.yabil.bigint.BigInt.dtor t8
+    free t8
+    free t6
+    free t4
+    free t3)
+  cxx_fn% std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».ctor
+    "(yabil::bigint::BigInt &, yabil::bigint::BigInt &&)" t4 y t6
   let t9 : Ptr ← load (t3.field 0)
   let t10 : Ptr ← load (t3.field 1)
   let _ ← Cpp.yabil.bigint.BigInt.«operator=(BigInt &&)» t9 (t4.field 0)
@@ -154,8 +163,17 @@ theorem bezoutStep_seq {β : Type} (x y q : Ptr) (rest : CxxM β) :
       let t4 ← alloc CppClass.std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».indeterminate
       let t6 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t8 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-      Cpp.yabil.bigint.BigInt.«operator*» q y t8
-      Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» x t8 t6
+      onThrow (Cpp.yabil.bigint.BigInt.«operator*» q y t8) (do
+        free t8
+        free t6
+        free t4
+        free t3)
+      onThrow (Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» x t8 t6) (do
+        Cpp.yabil.bigint.BigInt.dtor t8
+        free t8
+        free t6
+        free t4
+        free t3)
       cxx_fn% std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».ctor
         "(yabil::bigint::BigInt &, yabil::bigint::BigInt &&)" t4 y t6
       let t9 : Ptr ← load (t3.field 0)
@@ -781,14 +799,16 @@ theorem pair_ctor_copies_correct (tb : Nat) (tp : List Nat) (ub : Nat) (up : Lis
     (hx : bigIntAt m ub up xs sx) (hy : bigIntAt m wb wq ys sy) (hut : ub ≠ tb) (hwt : wb ≠ tb)
     (hdx : ∀ d, vectorData m (.loc ub (up ++ [0])) d → d.block ≠ some tb)
     (hdy : ∀ d, vectorData m (.loc wb (wq ++ [0])) d → d.block ≠ some tb) :
-    wpOk («ctor<yabil::bigint::BigInt &, yabil::bigint::BigInt &, 0>» (.loc tb tp) (.loc ub up) (.loc wb wq))
+    wpOk ((cxx_fn% std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».ctor
+        "(yabil::bigint::BigInt &, yabil::bigint::BigInt &)")
+      (.loc tb tp) (.loc ub up) (.loc wb wq))
       (fun _ m' => bigIntAt m' tb (tp ++ [0]) xs sx ∧ bigIntAt m' tb (tp ++ [1]) ys sy ∧
         (∀ d, vectorData m' (.loc tb (tp ++ [0] ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b) ∧
         (∀ d, vectorData m' (.loc tb (tp ++ [1] ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b) ∧
         StorageApart m' (.loc tb (tp ++ [0] ++ [0])) (.loc tb (tp ++ [1] ++ [0])) ∧
         (∀ b, b < m.next → b ≠ tb → m'.val b = m.val b) ∧ m'.wf ∧ m.next ≤ m'.next ∧
         (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))) m := by
-  unfold «ctor<yabil::bigint::BigInt &, yabil::bigint::BigInt &, 0>»
+  cxx_unfold
   rw [wpOk]
   simp only [wp_bind, Ptr.field_loc, wp_pure]
   have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
@@ -869,7 +889,8 @@ theorem TripleAt.lo_le {lo lo' : Nat} {M : Mem} {tb : Nat} {tp : List Nat} {xs y
 
 open Cpp.std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>» in
 theorem pair_ctor_eq (t a : Ptr) :
-    ctor t a = «ctor<yabil::bigint::BigInt &, yabil::bigint::BigInt &, 0>» t (a.field 0) (a.field 1) := rfl
+    ctor t a = (cxx_fn% std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».ctor
+      "(yabil::bigint::BigInt &, yabil::bigint::BigInt &)") t (a.field 0) (a.field 1) := rfl
 
 theorem triple_ctor_eq (t a b : Ptr) :
     cxx_fn% std.«pair<yabil::bigint::BigInt, std::pair<yabil::bigint::BigInt, yabil::bigint::BigInt>>».ctor

@@ -28,7 +28,9 @@ theorem powmod_step (r b e M : Nat) :
 def mulModStep (x y md : Ptr) : CxxM Unit := do
   let t ← alloc CppClass.yabil.bigint.BigInt.indeterminate
   let u ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-  Cpp.yabil.bigint.BigInt.«operator*» x y u
+  onThrow (Cpp.yabil.bigint.BigInt.«operator*» x y u) (do
+    free u
+    free t)
   onThrow (Cpp.yabil.bigint.BigInt.«operator%(const BigInt &) const» u md t) (do
     Cpp.yabil.bigint.BigInt.dtor u
     free u
@@ -44,7 +46,9 @@ theorem mulModStep_seq {β : Type} (x y md : Ptr) (rest : CxxM β) :
     (do
       let t ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let u ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-      Cpp.yabil.bigint.BigInt.«operator*» x y u
+      onThrow (Cpp.yabil.bigint.BigInt.«operator*» x y u) (do
+        free u
+        free t)
       onThrow (Cpp.yabil.bigint.BigInt.«operator%(const BigInt &) const» u md t) (do
         Cpp.yabil.bigint.BigInt.dtor u
         free u

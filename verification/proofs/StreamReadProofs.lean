@@ -165,15 +165,19 @@ abbrev readLoop (ib : Nat) (ip : List Nat) (R L : Nat) : CxxM PUnit :=
         let __t20 ← Cpp.yabil.bigint.get_digit_value __t19
         Cpp.yabil.bigint.check_conversion (BitVec.signExtend 8 __t18) __t20 10#32
         let __t21 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-        Cpp.yabil.bigint.BigInt.«ctor<int>» __t21 10#32
-        let _ ← Cpp.yabil.bigint.BigInt.«operator*=» (Ptr.loc R []) __t21
+        onThrow (Cpp.yabil.bigint.BigInt.«ctor<int>» __t21 10#32) (free __t21)
+        let _ ← onThrow (Cpp.yabil.bigint.BigInt.«operator*=» (Ptr.loc R []) __t21) do
+          Cpp.yabil.bigint.BigInt.dtor __t21
+          free __t21
         Cpp.yabil.bigint.BigInt.dtor __t21
         free __t21
-        let __t23 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-        Cpp.yabil.bigint.BigInt.«ctor<int>» __t23 __t20
-        let _ ← Cpp.yabil.bigint.BigInt.«operator+=» (Ptr.loc R []) __t23
-        Cpp.yabil.bigint.BigInt.dtor __t23
-        free __t23
+        let __t25 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
+        onThrow (Cpp.yabil.bigint.BigInt.«ctor<int>» __t25 __t20) (free __t25)
+        let _ ← onThrow (Cpp.yabil.bigint.BigInt.«operator+=» (Ptr.loc R []) __t25) do
+          Cpp.yabil.bigint.BigInt.dtor __t25
+          free __t25
+        Cpp.yabil.bigint.BigInt.dtor __t25
+        free __t25
         pure (ForInStep.yield PUnit.unit)
 
 set_option maxHeartbeats 4000000 in
@@ -284,7 +288,7 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
       (m.next + 2 ≤ b ∧ b ≠ L) ∧ b < M2.next :=
     fun d b hd hb => ⟨hsx d b hd hb, vectorData_blk_lt hbx.1 hd hwf2 b hb⟩
   -- `BigInt(10)` in block `X = M2.next`.
-  rw [wp_alloc]
+  rw [wp_alloc, wp_onThrow]
   obtain ⟨u0, u1, hu⟩ := alloc_bigint_read M2
   refine wp_consequence (fun _ M3 h3 => ?_) (fun _ _ h => h.elim)
     (ctor_int_correct M2.next [] (10#32) _ (Mem.wf_allocate hwf2 _) u0 u1 hu)
@@ -297,6 +301,7 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
   have hly : ys.length ≤ 1 := length_le_of_value_lt_pow16 hwy.1
     (by rw [value_eq_of_toInt (v := 10) hty']; decide)
   -- `result *= BigInt(10)`.
+  rw [wp_onThrow]
   refine wp_consequence (fun _ M4 h4 => ?_) (fun _ _ h => h.elim)
     (mulAssign_correct R [] M2.next [] xs ys sx sy M3 hwf3 hbx3.1 hby hwx.2.2 hwy.2.2 (by omega) (by omega))
   obtain ⟨-, zs, sz, hbz, hwz, htz, hwf4, hn4, hfr4, hst4⟩ := h4
@@ -318,7 +323,7 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
     hfr5 b h1 (fun d hd e => by
       have := hst3 d ((hby4.2 d).mp hd) b e; have := vectorData_blk_lt hby.1 ((hby4.2 d).mp hd) hwf3 b e; omega)
   -- `BigInt(converted)` in block `Y = M5.next`.
-  rw [wp_alloc]
+  rw [wp_alloc, wp_onThrow]
   obtain ⟨w0, w1, hw⟩ := alloc_bigint_read M5
   refine wp_consequence (fun _ M6 h6 => ?_) (fun _ _ h => h.elim)
     (ctor_int_correct M5.next [] (BitVec.ofInt 32 (digitOf c)) _ (Mem.wf_allocate hwf5 _) w0 w1 hw)
@@ -339,6 +344,7 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
   have hlz : zs.length ≤ j + 2 := length_le_of_value_lt_pow16 hwz.1 (by
     rw [hVz, Nat.pow_succ]; exact Nat.mul_lt_mul_of_lt_of_le hV16 (by omega) (by omega))
   -- `result += BigInt(converted)`.
+  rw [wp_onThrow]
   refine wp_consequence (fun _ M7 h7 => ?_) (fun _ _ h => h.elim)
     (add_assign_correct R [] M5.next [] zs vs sz sv M6 hwf6 hbz6.1 hbv hwz hwv (by omega) (by omega) (by omega)
       (fun d hd e => by have := hzst d R ((hbz6.2 d).mp hd) e; omega)

@@ -51,19 +51,21 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
   simp only [wp_bind]
   refine wp_consequence (fun _ M0 h0 => ?_) (fun _ _ h => h) (ctor_unsigned_correct rb rp 1 0 (Or.inl rfl) m hwf v0 v1 hret)
   have h0' : FactInv m rb rp n 0#64 M0 := ⟨by simp, by simpa [signed, natFactorial] using h0⟩
+  -- The `try` around the loop: on a throw, `result` is destroyed.
+  simp only [wp_tryCatch, wp_earlyReturn, EarlyReturn.runK, wp_bind, wp_pure]
   refine wp_forever _ _ (FactInv m rb rp n) (fun i _ => n.toNat - i.toNat) _ _ M0 h0' (fun i M hI => ?_)
   obtain ⟨hin, xs, sx, hx, hwx, hvx, hwfM, hnM, hfrM, hfrsM⟩ := hI
   have hrb : rb < m.next := Mem.blk_lt_of_read hwf hret
   by_cases hlt : i.toNat < n.toNat
   · have hult : i.ult n = true := by simpa [BitVec.ult] using hlt
-    simp only [hult, Bool.not_true, Bool.false_eq_true, ite_false, wp_bind, wp_alloc]
+    simp only [hult, Bool.not_true, Bool.false_eq_true, ite_false, wp_bind, wp_alloc, wp_onThrow]
     have hi1 : (i + 1#64).toNat = i.toNat + 1 := by rw [BitVec.toNat_add]; simp; omega
     -- The temporary `BigInt(i + 1)` at `M.next`.
     have hAM : ∀ b, b < M.next → (M.allocate CppClass.yabil.bigint.BigInt.indeterminate).val b = M.val b := by
       intro b hb; simp [Mem.val_allocate, show b ≠ M.next by omega]
     obtain ⟨w0, w1, hT⟩ : ∃ w0 w1, (M.allocate CppClass.yabil.bigint.BigInt.indeterminate).read (.loc M.next []) =
         some (.struct [w0, w1]) := ⟨_, _, by simp [Mem.read_loc, CppClass.yabil.bigint.BigInt.indeterminate]; exact ⟨rfl, rfl⟩⟩
-    refine wp_consequence (fun _ M1 h1 => ?_) (fun _ _ h => h)
+    refine wp_consequence (fun _ M1 h1 => ?_) (fun _ _ h => h.elim)
       (ctor_uint64_correct M.next [] (i + 1#64) 0 (Or.inl rfl) _ (Mem.wf_allocate hwfM _) w0 w1 hT)
     obtain ⟨ys, sy, hy, hwy, hvy, hwf1, hn1, hfr1, hfrs1⟩ := h1
     simp only [Mem.allocate_next] at hn1 hfr1 hfrs1
@@ -84,7 +86,7 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
     have hyl : ys.length < 2 ^ 56 := by
       have := length_le_of_value_lt_two_pow ys hwy.1 1 (by rw [hvyv]; omega)
       omega
-    refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h)
+    refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
       (mulAssign_correct rb rp M.next [] xs ys sx sy M1 hwf1 hx1 hy hwx.2.2 hwy.2.2 hxl hyl)
     obtain ⟨-, zs, sz, hz, hwz, hvz, hwf2, hn2, hfr2, hfrs2⟩ := h2
     -- `~BigInt()` of the temporary and its free. Changed so far: `result` (`rb`) and its old storage (in

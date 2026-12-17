@@ -80,7 +80,9 @@ theorem any_loop_correct (m : Mem) (hwf : m.wf)
     wp (forIn forever PUnit.unit fun _ _ => do
       let arg ← alloc CppClass.std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».indeterminate
       let t3 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-      Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» t3 (BitVec.ofNat 32 b) 0#8
+      onThrow (Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» t3 (BitVec.ofNat 32 b) 0#8) do
+          free t3
+          free arg
       onThrow (Cpp.yabil.bigint.BigInt.divide (Ptr.loc N []) t3 arg) do
           Cpp.yabil.bigint.BigInt.dtor t3
           free t3

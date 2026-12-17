@@ -168,13 +168,16 @@ theorem normalize_building_eq {tb : Nat} {tp : List Nat} {m M : Mem} {L : List (
 
 /-- **`BigInt(double_width_t<bigint_base_t> number, Sign sign)`** (`BigIntImpl.h:15` with two limbs per number), the
 constructor `div_unsigned_basecase` calls for `BigInt(q_i)`: `reserve(2)`, then the loop pushes the low and the high
-limb, then `normalize()`. Named by its type, the instance is `ctor<unsigned __int128>` with 64-bit limbs and
-`ctor<unsigned long long>` with 32-bit limbs. -/
+limb, then `normalize()`. Named by its caller and type, the instance is `ctor<unsigned __int128>` with 64-bit limbs and
+`ctor<uint64_t>` with 32-bit limbs (`uint64_t` is `unsigned long` with libstdc++, where `ctor<unsigned long long>` is
+another instance of the same type). -/
 theorem ctor_dw_correct (tb : Nat) (tp : List Nat) (number : BitVec (2 * W)) (s : BitVec 8) (hs : s = 0 ∨ s = 1)
     (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
-    wpOk ((cxx_fn% yabil.bigint.BigInt.ctor : Ptr → BitVec (2 * W) → BitVec 8 → CxxM Unit) (.loc tb tp) number s)
+    wpOk ((cxx_fn% yabil.bigint.BigInt.ctor in Cpp.yabil.bigint.arithmetic.div_unsigned_basecase :
+      Ptr → BitVec (2 * W) → BitVec 8 → CxxM Unit) (.loc tb tp) number s)
       (fun _ m' => CtorPost m tb tp (signed s number.toNat) m') m := by
-  cxx_vcgen [cxx_fn% yabil.bigint.BigInt.ctor : Ptr → BitVec (2 * W) → BitVec 8 → CxxM Unit, vector.ctor]
+  cxx_vcgen [cxx_fn% yabil.bigint.BigInt.ctor in Cpp.yabil.bigint.arithmetic.div_unsigned_basecase :
+      Ptr → BitVec (2 * W) → BitVec 8 → CxxM Unit, vector.ctor]
   simp only [Ptr.field_loc]
   obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
   obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
@@ -211,8 +214,9 @@ theorem ctor_dw_correct (tb : Nat) (tp : List Nat) (number : BitVec (2 * W)) (s 
       Storable.ofVal_toVal _, ?_⟩
     refine push_cell hB1 (by simp; decide) _ _ (fun M2 hB2 => ?_)
     rw [wp_forever_step]
-    simp only [show (0#64 + 1#64 + 1#64).ult 2#64 = false from rfl, ite_true, wp_pure]
-    refine normalize_building_eq hs hB2 ?_
+    simp only [show (0#64 + 1#64 + 1#64).ult 2#64 = false from rfl, ite_true, wp_pure, ← wp_exceptT_run,
+      wp_exceptT_pure]
+    refine wp_of_wpOk (normalize_building_eq hs hB2 ?_)
     have hlt := number.isLt
     simp only [List.nil_append, List.singleton_append, value, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight,
       Nat.shiftRight_eq_div_pow, Nat.mul_zero, Nat.add_zero]
@@ -468,14 +472,18 @@ theorem pair_copies_correct (rb : Nat) (rp : List Nat) (u1 u2 : Ptr) (l1 l2 : Li
     have h2 := hfr2 d1 hd1 b hb1
     omega
 
-/-- `pair(const vector &, const vector &)` (`return {{}, std::vector(a.begin(), a.end())};`). -/
+/-- `pair(const vector &, const vector &)` (`return {{}, std::vector(a.begin(), a.end())};`): a template constructor
+with libc++, a plain one with libstdc++, so it is taken from the goal (`f`) and recognized by its body. -/
 theorem pair_ctor_check_correct (rb : Nat) (rp : List Nat) (u1 u2 : Ptr) (l1 l2 : List Val) (m : Mem) (hwf : m.wf)
     (v0 v1 : Val) (hret : m.read (.loc rb rp) = some (.struct [v0, v1]))
     (h1 : vectorAt 64 m u1 l1) (h2 : vectorAt 64 m u2 l2) (hu2 : u2.block ≠ some rb)
-    (hd2 : ∀ d, vectorData m u2 d → d.block ≠ some rb) :
-    wpOk ((cxx_fn% std.pair.ctor "__check_pair_construction<std::vector") (.loc rb rp) u1 u2)
-      (fun _ m' => PairPost m rb rp l1 l2 m') m := by
-  cxx_unfold
+    (hd2 : ∀ d, vectorData m u2 d → d.block ≠ some rb) {f : Ptr → Ptr → Ptr → CxxM Unit}
+    (hf : ∀ r a b, f r a b = (do
+      vector.ctor_copy 64 Val.indeterminate (r.field 0) a
+      vector.ctor_copy 64 Val.indeterminate (r.field 1) b
+      pure ()) := by intros; rfl) :
+    wpOk (f (.loc rb rp) u1 u2) (fun _ m' => PairPost m rb rp l1 l2 m') m := by
+  rw [hf]
   exact pair_copies_correct rb rp u1 u2 l1 l2 m hwf v0 v1 hret h1 h2 hu2 hd2
 
 /-- `pair(vector &, const vector &)` (`return {q, A.raw_data()};`). -/
@@ -526,8 +534,8 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
   refine ⟨fun _ => ?_, fun h => absurd hpos h⟩
   have hoff : ((ys.length : Int) - 1) = ((ys.length - 1 : Nat) : Int) := by omega
   simp only [hoff]
-  refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by omega), _, Storable.ofVal_toVal _, fun h => ?_, fun _ => ?_⟩
-  · rw [← hlast, countl_zero_top _ htop] at h; simp at h
+  refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by omega), _, Storable.ofVal_toVal _, ?_⟩
+  refine ⟨fun _ => ?_, fun h => by rw [← hlast, countl_zero_top _ htop] at h; simp at h⟩
   rw [wp_span_size hb, wp_span_size ha]
   have hxi : (BitVec.ofNat 64 xs.length).toInt = xs.length := toInt_ofNat_small (by omega)
   have hyi : (BitVec.ofNat 64 ys.length).toInt = ys.length := toInt_ofNat_small (by omega)

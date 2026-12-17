@@ -113,13 +113,16 @@ theorem safe_advance_correct (a da : Ptr) (xs : List (BitVec W)) (m : Mem) (hwf 
 /-- `utils::make_span(da + i, da + j)` for `i ≤ j ≤ size`: the span of the elements `i` to `j`
 (the empty span, with a null pointer, when `i = j`). Its two cells are freed again, and the memory is kept but for
 `ret`'s block (`KeepsExcept`). -/
-theorem make_span_correct (da : Ptr) (xs : List (BitVec W)) (m : Mem) (hwf : m.wf) (hA : arrayAt m da xs)
+theorem make_span_correct {f : Ptr → Ptr → Ptr → CxxM Unit}
+    (da : Ptr) (xs : List (BitVec W)) (m : Mem) (hwf : m.wf) (hA : arrayAt m da xs)
     (i j : Nat) (hij : i ≤ j) (hj : j ≤ xs.length) (hxl : xs.length < 2 ^ 63) (rb : Nat) (rp : List Nat)
     (old : Val) (hold : m.read (.loc rb rp) = some old) (hsep : da.block ≠ some rb)
     (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ m', spanAt 64 m' (.loc rb rp) (if i = j then .null else da.offset (i : Int)) ((xs.drop i).take (j - i)) →
-      m'.next = m.next + 2 → KeepsExcept (· = rb) m m' → Q () m') :
-    wp (cxx_fn% yabil.utils.make_span (da.offset (i : Int)) (da.offset (j : Int)) (.loc rb rp)) Q E m := by
+      m'.next = m.next + 2 → KeepsExcept (· = rb) m m' → Q () m')
+    (hf : f = (cxx_fn% yabil.utils.make_span in Cpp.yabil.bigint.arithmetic.mul_unsigned_karatsuba) := by rfl) :
+    wp (f (da.offset (i : Int)) (da.offset (j : Int)) (.loc rb rp)) Q E m := by
+  subst hf
   cxx_unfold
   cxx_vcgen
   have hA0 : ∀ (v : Val) (M : Mem) b, b < M.next → (M.allocate v).val b = M.val b := by
@@ -202,7 +205,8 @@ theorem low_half_correct (a da : Ptr) (xs : List (BitVec W)) (m : Mem) (hwf : m.
       KeepsExcept (· = rb) m m' → Q () m') :
     wp (span.begin_ 64 a) (fun p1 m1 => wp (span.begin_ 64 a) (fun p2 m2 =>
       wp (cxx_fn% yabil.utils.safe_advance "span" p2 k a) (fun p3 m3 =>
-        wp (cxx_fn% yabil.utils.make_span p1 p3 (.loc rb [])) Q E m3) E m2) E m1) E m := by
+        wp ((cxx_fn% yabil.utils.make_span in Cpp.yabil.bigint.arithmetic.mul_unsigned_karatsuba) p1 p3
+          (.loc rb [])) Q E m3) E m2) E m1) E m := by
   rw [wp_span_begin ha, wp_span_begin ha]
   refine safe_advance_correct a da xs m hwf ha hn hxl k hk _ _ (fun m1 hn1 hk1 => ?_)
   have hwf1 := hk1.wf
@@ -230,7 +234,8 @@ theorem high_half_correct (a da : Ptr) (xs : List (BitVec W)) (m : Mem) (hwf : m
       KeepsExcept (· = rb) m m' → Q () m') :
     wp (span.begin_ 64 a) (fun p1 m1 =>
       wp (cxx_fn% yabil.utils.safe_advance "span" p1 k a) (fun p2 m2 => wp (span.end_ 64 a) (fun p3 m3 =>
-        wp (cxx_fn% yabil.utils.make_span p2 p3 (.loc rb [])) Q E m3) E m2) E m1) E m := by
+        wp ((cxx_fn% yabil.utils.make_span in Cpp.yabil.bigint.arithmetic.mul_unsigned_karatsuba) p2 p3
+          (.loc rb [])) Q E m3) E m2) E m1) E m := by
   rw [wp_span_begin ha]
   refine safe_advance_correct a da xs m hwf ha hn hxl k hk _ _ (fun m1 hn1 hk1 => ?_)
   have hwf1 := hk1.wf
@@ -575,15 +580,15 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
       spanAt 64 M sa dsa us → spanAt 64 M sb dsb vs → max us.length vs.length < n →
       sa.block ≠ some t → sb.block ≠ some t → (0 < us.length → dsa.block ≠ some t) →
       (0 < vs.length → dsb.block ≠ some t) →
-      ∀ (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop),
+      ∀ (Q : Unit → Mem → Prop) (E E' E'' : Exn → Mem → Prop),
       (∀ M', (∃ zs, bigIntAt M' z [] zs 0 ∧ Normalized zs ∧ value zs = value us * value vs ∧
           ∀ d, vectorData M' (.loc z ([] ++ [0])) d → ∀ b', d.block = some b' → M.next ≤ b') →
         M'.read (.loc t []) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) →
         KeepsExcept (fun b => b = z ∨ b = t) M M' → Q () M') →
       wp (Cpp.yabil.bigint.arithmetic.mul_unsigned_karatsuba sa sb (.loc t []))
         (fun _ m1 => wp (Cpp.yabil.bigint.BigInt.«ctor(std::vector<bigint_base_t> &&, Sign)» (.loc z []) (.loc t []) 0#8)
-          (fun _ m2 => wp (vector.dtor 64 (.loc t [])) Q E m2) E m1) E M := by
-    intro M z t V sa sb dsa dsb us vs hwfM hz ht hzt hsa' hsb' hlt hsat hsbt hdsat hdsbt Q E hq
+          (fun _ m2 => wp (vector.dtor 64 (.loc t [])) Q E'' m2) E' m1) E M := by
+    intro M z t V sa sb dsa dsb us vs hwfM hz ht hzt hsa' hsb' hlt hsat hsbt hdsat hdsbt Q E E' E'' hq
     have hzb := Mem.blk_lt_of_read hwfM hz
     have htb := Mem.blk_lt_of_read hwfM ht
     refine wp_consequence (fun _ m1 h => ?_) (fun _ _ h => h.elim)
@@ -630,7 +635,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
     hz0r ht38r (by omega)
     (by cxx_kept) (by cxx_kept)
     (by omega) (by simp [Ptr.block]; omega) (by simp [Ptr.block]; omega)
-    (fun h e => by have := hdL1 h _ e; omega) (fun h e => by have := hdL2 h _ e; omega) _ _
+    (fun h e => by have := hdL1 h _ e; omega) (fun h e => by have := hdL2 h _ e; omega) _ _ _ _
     (fun mZ0 hz0 hraw0 hkZ0 => ?_)
   have hwfZ0 := hkZ0.wf
   have hnZ0 := hkZ0.next_le
@@ -694,7 +699,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
       have := KD0.next_le; omega)
     (fun _ e => by
       have := data_lt_of_keeps (by cxx_kept) hwfA2 hv2 hdS2 _ e
-      have := KD0.next_le; omega) _ _ (fun mZ1 hz1 hraw1 hkZ1 => ?_)
+      have := KD0.next_le; omega) _ _ _ _ (fun mZ1 hz1 hraw1 hkZ1 => ?_)
   have hwfZ1 := hkZ1.wf
   have hnZ1 := hkZ1.next_le
   obtain ⟨Z1, hbz1, hnz1, hZ1v, hfrz1⟩ := hz1
@@ -727,7 +732,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
     hz2r ht45r (by omega)
     (by cxx_kept) (by cxx_kept)
     (by simp only [List.length_drop]; omega) (by simp [Ptr.block]; omega) (by simp [Ptr.block]; omega)
-    (fun h e => by have := hdH1 h _ e; omega) (fun h e => by have := hdH2 h _ e; omega) _ _
+    (fun h e => by have := hdH1 h _ e; omega) (fun h e => by have := hdH2 h _ e; omega) _ _ _ _
     (fun mZ2 hz2 hraw2 hkZ2 => ?_)
   have hwfZ2 := hkZ2.wf
   have hnZ2 := hkZ2.next_le

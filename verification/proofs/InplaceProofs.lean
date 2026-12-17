@@ -63,7 +63,8 @@ theorem inplace_plain_add_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys
   have hlast' : xs[xs.length - 1]'(by omega) = 0 := by
     rw [List.getLast?_eq_some_getLast hne, List.getLast_eq_getElem] at hlast; exact Option.some.inj hlast
   simp only [List.length_map]
-  refine ⟨_, read_offset_arrayAt hA _ (by omega), _, Storable.ofVal_toVal _, fun h => by simp [hlast'] at h, fun _ => ?_⟩
+  refine ⟨_, read_offset_arrayAt hA _ (by omega), _, Storable.ofVal_toVal _, ?_⟩
+  refine ⟨fun _ => ?_, fun h => by simp [hlast'] at h⟩
   refine wp_vector_data hx _ _ (fun d1 hd1 => ?_)
   rw [← vectorData_unique hd hd1, wp_vector_size hx, wp_span_data hy, wp_span_size hy]
   refine wp_vector_data hx _ _ (fun d2 hd2 => ?_)
@@ -261,7 +262,7 @@ theorem inplace_plain_sub_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys
   refine ⟨_, hLM, _, Storable.ofVal_toVal _, ⟨_, hsL.1⟩, ?_⟩
   rw [wp_span_size hsL, hlL]
   simp only [List.length_map, beq_self_eq_true, Arith.toBool]
-  refine ⟨fun h => by simp at h, fun _ => ?_⟩
+  refine ⟨fun _ => ?_, fun h => by simp at h⟩
   refine ⟨_, hLM, _, Storable.ofVal_toVal _, ⟨_, hsL.1⟩, ?_⟩
   rw [wp_span_data hsL]
   refine ⟨_, hLM, _, Storable.ofVal_toVal _, ⟨_, hsL.1⟩, ?_⟩

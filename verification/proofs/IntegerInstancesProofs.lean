@@ -59,17 +59,22 @@ theorem ctor_one_limb (tb : Nat) (tp : List Nat) (z : Bool) (a : BitVec W) (n : 
     (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
     wpOk (do
       CxxStd.vector.ctor 64 (Ptr.field (.loc tb tp) 0)
-      store (Ptr.field (.loc tb tp) 1) (s : (BitVec 8))
-      if z then
-        store (Ptr.field (.loc tb tp) 1) ((0#8) : (BitVec 8))
-        return ()
-      let _data_item_count : (BitVec 32) := 0#32
-      let __t1 ← alloc (Storable.toVal (a : BitVec W))
-      let __t2 : BitVec W ← load __t1
-      CxxStd.vector.push_back 64 CxxTarget.stdImpl Val.indeterminate (Ptr.field (.loc tb tp) 0)
-        (Storable.toVal (__t2 : BitVec W))
-      free __t1
-      Cpp.yabil.bigint.BigInt.normalize (.loc tb tp)
+      try
+        store (Ptr.field (.loc tb tp) 1) (s : (BitVec 8))
+        if z then
+          store (Ptr.field (.loc tb tp) 1) ((0#8) : (BitVec 8))
+          return ()
+        let _data_item_count : (BitVec 32) := 0#32
+        let __t1 ← alloc (Storable.toVal (a : BitVec W))
+        let __t2 : BitVec W ← load __t1
+        CxxStd.vector.push_back 64 CxxTarget.stdImpl Val.indeterminate (Ptr.field (.loc tb tp) 0)
+          (Storable.toVal (__t2 : BitVec W))
+        free __t1
+        Cpp.yabil.bigint.BigInt.normalize (.loc tb tp)
+        pure ()
+      catch __t3 =>
+        CxxStd.vector.dtor 64 (Ptr.field (.loc tb tp) 0)
+        throw __t3
       pure ()) (fun _ m' => CtorPost m tb tp (signed s n) m') m := by
   subst hz
   cxx_vcgen [vector.ctor]
@@ -162,8 +167,14 @@ theorem ctor_signed_narrow (k : Nat) (hk : 0 < k ∧ k < 32) (tb : Nat) (tp : Li
         store (Ptr.field __t1 0) number
         let __t2 ← lam __t1
         let __t3 : (BitVec k) ← load number
-        f (.loc tb tp) __t2 (if (BitVec.slt (BitVec.signExtend 32 __t3) (0#32)) then (1#8) else (0#8))
+        onThrow (f (.loc tb tp) __t2 (if (BitVec.slt (BitVec.signExtend 32 __t3) (0#32)) then (1#8) else (0#8)))
+          (free __t1)
         free __t1
+        try
+          pure ()
+        catch __t5 =>
+          Cpp.yabil.bigint.BigInt.dtor (.loc tb tp)
+          throw __t5
         pure ()
       finally
         free number) (fun _ m' => CtorPost m tb tp number.toInt m') m := by
@@ -539,7 +550,7 @@ theorem is_uint64_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s :
     (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s) (hlen : W * xs.length < 2 ^ 64)
     (Q : Bool → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ r, (r = true ↔ InUnsigned 64 (toInt xs s)) → Q r m) :
-    wp (Cpp.yabil.bigint.BigInt.«is<unsigned long long>» (.loc tb tp)) Q E m :=
+    wp (cxx_fn% yabil.bigint.BigInt.is "unsigned long" (.loc tb tp)) Q E m :=
   is_unsigned_body 64 (by decide) tb tp xs s m h hwf hlen Q E hq
 
 /-- **`x.is<bool>()`**: whether the value of the canonical `x` is 0 or 1 (`numeric_limits<bool>::digits` is 1). -/

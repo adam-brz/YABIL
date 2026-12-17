@@ -326,8 +326,8 @@ limbs; the code differs per configuration, so the proof tries both). -/
 theorem to_uint64_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
     (h : bigIntAt m tb tp xs s) (Q : BitVec 64 → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : Q (BitVec.ofNat 64 (value xs)) m) :
-    wp (Cpp.yabil.bigint.BigInt.«to<unsigned long long>» (.loc tb tp)) Q E m := by
-  unfold Cpp.yabil.bigint.BigInt.«to<unsigned long long>»
+    wp (cxx_fn% yabil.bigint.BigInt.to "unsigned long" (.loc tb tp)) Q E m := by
+  cxx_unfold
   rw [wp_bind]
   refine is_zero_correct tb tp xs m h.1 _ _ ?_
   by_cases h0 : xs = []
@@ -458,12 +458,13 @@ theorem to_int32_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : 
   rw [wp_pure, signed_result xs s hwf.2.2]
   exact hq
 
-/-- **`x.to<long long>()`** (`int64_t`): `x` modulo `2^64`, as a two's complement `int64_t`. -/
+/-- **`x.to<int64_t>()`** (`long long` with libc++, `long` with libstdc++): `x` modulo `2^64`, as a two's
+complement `int64_t`. -/
 theorem to_int64_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
     (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s) (Q : BitVec 64 → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : Q (BitVec.ofInt 64 (toInt xs s)) m) :
-    wp (Cpp.yabil.bigint.BigInt.«to<long long>» (.loc tb tp)) Q E m := by
-  unfold Cpp.yabil.bigint.BigInt.«to<long long>»
+    wp (cxx_fn% yabil.bigint.BigInt.to "<long" (.loc tb tp)) Q E m := by
+  cxx_unfold
   rw [wp_bind]
   refine to_uint64_correct tb tp xs s m h _ _ ?_
   rw [wp_bind]

@@ -139,13 +139,16 @@ theorem sdiv2_toInt (x : BitVec 64) (hx : 0 ≤ x.toInt) : (x.sdiv 2#64).toInt =
   split <;> omega
 
 /-- `utils::make_span(da, da + j)` (`make_span_correct` from the first element). -/
-theorem make_span_begin_correct (da : Ptr) (xs : List (BitVec W)) (m : Mem) (hwf : m.wf) (hA : arrayAt m da xs)
+theorem make_span_begin_correct {f : Ptr → Ptr → Ptr → CxxM Unit}
+    (da : Ptr) (xs : List (BitVec W)) (m : Mem) (hwf : m.wf) (hA : arrayAt m da xs)
     (j : Nat) (hj : j ≤ xs.length) (hxl : xs.length < 2 ^ 63) (rb : Nat) (rp : List Nat)
     (old : Val) (hold : m.read (.loc rb rp) = some old) (hsep : da.block ≠ some rb)
     (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ m', spanAt 64 m' (.loc rb rp) (if j = 0 then .null else da) (xs.take j) →
-      m'.wf → m'.next = m.next + 2 → (∀ b, b < m.next → b ≠ rb → m'.val b = m.val b) → Q () m') :
-    wp (cxx_fn% yabil.utils.make_span da (da.offset (j : Int)) (.loc rb rp)) Q E m := by
+      m'.wf → m'.next = m.next + 2 → (∀ b, b < m.next → b ≠ rb → m'.val b = m.val b) → Q () m')
+    (hf : f = (cxx_fn% yabil.utils.make_span in Cpp.yabil.bigint.arithmetic.mul_unsigned_karatsuba) := by rfl) :
+    wp (f da (da.offset (j : Int)) (.loc rb rp)) Q E m := by
+  subst hf
   have h := make_span_correct da xs m hwf hA 0 j (Nat.zero_le _) hj hxl rb rp old hold hsep Q E
     (fun m' hs hn hk => hq m' (by simpa [eq_comm] using hs) hk.wf hn hk.val)
   simpa using h
@@ -155,12 +158,15 @@ theorem make_span_begin_correct (da : Ptr) (xs : List (BitVec W)) (m : Mem) (hwf
 open OperatorPlusProofs CtorProofs AbsNegProofs AddAssignProofs BigIntMembers
 
 /-- `utils::make_span(p, p)`: the empty span (null data pointer). Its two cells are freed again. -/
-theorem make_span_self_correct (p : Ptr) (m : Mem) (hwf : m.wf) (rb : Nat) (rp : List Nat)
+theorem make_span_self_correct {f : Ptr → Ptr → Ptr → CxxM Unit}
+    (p : Ptr) (m : Mem) (hwf : m.wf) (rb : Nat) (rp : List Nat)
     (old : Val) (hold : m.read (.loc rb rp) = some old)
     (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ m', spanAt 64 m' (.loc rb rp) .null ([] : List (BitVec W)) →
-      m'.wf → m'.next = m.next + 2 → (∀ b, b < m.next → b ≠ rb → m'.val b = m.val b) → Q () m') :
-    wp (cxx_fn% yabil.utils.make_span p p (.loc rb rp)) Q E m := by
+      m'.wf → m'.next = m.next + 2 → (∀ b, b < m.next → b ≠ rb → m'.val b = m.val b) → Q () m')
+    (hf : f = (cxx_fn% yabil.utils.make_span in Cpp.yabil.bigint.arithmetic.mul_unsigned_karatsuba) := by rfl) :
+    wp (f p p (.loc rb rp)) Q E m := by
+  subst hf
   cxx_unfold
   cxx_vcgen
   have hA0 : ∀ (v : Val) (M : Mem) b, b < M.next → (M.allocate v).val b = M.val b := by
@@ -321,13 +327,16 @@ theorem prod_lt (q d : List (BitVec W)) (k : Nat) :
         rw [← Nat.pow_add, ← Nat.pow_add, Nat.mul_add, Nat.mul_add, Nat.add_assoc]
 
 /-- `utils::make_span(v.begin(), v.begin() + j)` for a vector `v` (possibly empty, without storage). -/
-theorem vec_lo_span_correct (p d : Ptr) (zs : List (BitVec W)) (m : Mem) (hwf : m.wf)
+theorem vec_lo_span_correct {f : Ptr → Ptr → Ptr → CxxM Unit}
+    (p d : Ptr) (zs : List (BitVec W)) (m : Mem) (hwf : m.wf)
     (hv : vectorAt 64 m p (zs.map Storable.toVal)) (hd : vectorData m p d) (j : Nat) (hj : j ≤ zs.length)
     (hzl : zs.length < 2 ^ 63) (rb : Nat) (rp : List Nat) (old : Val) (hold : m.read (.loc rb rp) = some old)
     (hsep : d.block ≠ some rb) (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ m', spanAt 64 m' (.loc rb rp) (if j = 0 then .null else d) (zs.take j) →
-      m'.wf → m'.next = m.next + 2 → (∀ b, b < m.next → b ≠ rb → m'.val b = m.val b) → Q () m') :
-    wp (cxx_fn% yabil.utils.make_span d (d.offset (j : Int)) (.loc rb rp)) Q E m := by
+      m'.wf → m'.next = m.next + 2 → (∀ b, b < m.next → b ≠ rb → m'.val b = m.val b) → Q () m')
+    (hf : f = (cxx_fn% yabil.utils.make_span in Cpp.yabil.bigint.arithmetic.mul_unsigned_karatsuba) := by rfl) :
+    wp (f d (d.offset (j : Int)) (.loc rb rp)) Q E m := by
+  subst hf
   by_cases hn : 0 < zs.length
   · exact make_span_begin_correct d zs m hwf (vectorAt_arrayAt hv hd hn) j hj hzl rb rp old hold hsep Q E hq
   · have hj0 : j = 0 := by omega
@@ -336,13 +345,16 @@ theorem vec_lo_span_correct (p d : Ptr) (zs : List (BitVec W)) (m : Mem) (hwf : 
     exact make_span_self_correct d m hwf rb rp old hold Q E (fun m' hs hw hn' hf => hq m' (by simpa using hs) hw hn' hf)
 
 /-- `utils::make_span(v.begin() + j, v.end())` for a vector `v` (possibly empty, without storage). -/
-theorem vec_hi_span_correct (p d : Ptr) (zs : List (BitVec W)) (m : Mem) (hwf : m.wf)
+theorem vec_hi_span_correct {f : Ptr → Ptr → Ptr → CxxM Unit}
+    (p d : Ptr) (zs : List (BitVec W)) (m : Mem) (hwf : m.wf)
     (hv : vectorAt 64 m p (zs.map Storable.toVal)) (hd : vectorData m p d) (j : Nat) (hj : j ≤ zs.length)
     (hzl : zs.length < 2 ^ 63) (rb : Nat) (rp : List Nat) (old : Val) (hold : m.read (.loc rb rp) = some old)
     (hsep : d.block ≠ some rb) (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ m', spanAt 64 m' (.loc rb rp) (if j = zs.length then .null else d.offset (j : Int)) (zs.drop j) →
-      m'.wf → m'.next = m.next + 2 → (∀ b, b < m.next → b ≠ rb → m'.val b = m.val b) → Q () m') :
-    wp (cxx_fn% yabil.utils.make_span (d.offset (j : Int)) (d.offset (zs.length : Int)) (.loc rb rp)) Q E m := by
+      m'.wf → m'.next = m.next + 2 → (∀ b, b < m.next → b ≠ rb → m'.val b = m.val b) → Q () m')
+    (hf : f = (cxx_fn% yabil.utils.make_span in Cpp.yabil.bigint.arithmetic.mul_unsigned_karatsuba) := by rfl) :
+    wp (f (d.offset (j : Int)) (d.offset (zs.length : Int)) (.loc rb rp)) Q E m := by
+  subst hf
   by_cases hn : 0 < zs.length
   · exact make_span_correct d zs m hwf (vectorAt_arrayAt hv hd hn) j zs.length hj (Nat.le_refl _) hzl rb rp old hold
       hsep Q E (fun m' hs hn' hk => hq m' (by rwa [List.take_of_length_le (by simp)] at hs) hk.wf hn' hk.val)
@@ -450,8 +462,8 @@ theorem div_unsigned_recursive_correct (N : Nat) :
   refine ⟨fun _ => ?_, fun h => absurd hpos h⟩
   have hoff : ((ys.length : Int) - 1) = ((ys.length - 1 : Nat) : Int) := by omega
   simp only [hoff]
-  refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by omega), _, Storable.ofVal_toVal _, fun h => ?_, fun _ => ?_⟩
-  · rw [← hlast, countl_zero_top _ htop] at h; simp at h
+  refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by omega), _, Storable.ofVal_toVal _, ?_⟩
+  refine ⟨fun _ => ?_, fun h => by rw [← hlast, countl_zero_top _ htop] at h; simp at h⟩
   rw [wp_span_size ha, wp_span_size hb]
   have hule : (BitVec.ofNat 64 xs.length).ule (2#64 * BitVec.ofNat 64 ys.length) = true := by
     simp only [BitVec.ule, decide_eq_true_eq, BitVec.toNat_mul, toNat_ofNat_lt (show xs.length < 2 ^ 64 by omega),
@@ -459,7 +471,7 @@ theorem div_unsigned_recursive_correct (N : Nat) :
     have : (2#64).toNat = 2 := rfl
     rw [this, Nat.mod_eq_of_lt (by omega)]; omega
   simp only [hule]
-  refine ⟨fun h => by simp at h, fun _ => ?_⟩
+  refine ⟨fun _ => ?_, fun h => by simp at h⟩
   rw [wp_span_size hb, wp_span_size ha]
   have hxi : (BitVec.ofNat 64 xs.length).toInt = xs.length := toInt_ofNat_small (by omega)
   have hyi : (BitVec.ofNat 64 ys.length).toInt = ys.length := toInt_ofNat_small (by omega)

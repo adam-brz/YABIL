@@ -140,12 +140,30 @@ theorem root_loop_correct (nb : Nat) (np : List Nat) (kb : Nat)
       let t7 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t8 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t9 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-      Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» (Ptr.loc kb kp) (Ptr.loc O []) t9
-      Cpp.yabil.bigint.BigInt.«operator*» t9 (Ptr.loc rb rp) t8
+      onThrow (Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» (Ptr.loc kb kp) (Ptr.loc O []) t9) do
+        free t9
+        free t8
+        free t7
+        free t6
+      onThrow (Cpp.yabil.bigint.BigInt.«operator*» t9 (Ptr.loc rb rp) t8) do
+        Cpp.yabil.bigint.BigInt.dtor t9
+        free t9
+        free t8
+        free t7
+        free t6
       let t11 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t13 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t15 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-      Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» (Ptr.loc kb kp) (Ptr.loc O []) t15
+      onThrow (Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» (Ptr.loc kb kp) (Ptr.loc O []) t15) do
+        free t15
+        free t13
+        free t11
+        Cpp.yabil.bigint.BigInt.dtor t8
+        free t8
+        Cpp.yabil.bigint.BigInt.dtor t9
+        free t9
+        free t7
+        free t6
       onThrow ((cxx_fn% yabil.math.pow : Ptr → Ptr → Ptr → CxxM Unit) (Ptr.loc rb rp) t15 t13) do
         Cpp.yabil.bigint.BigInt.dtor t15
         free t15
@@ -169,7 +187,19 @@ theorem root_loop_correct (nb : Nat) (np : List Nat) (kb : Nat)
         free t9
         free t7
         free t6
-      Cpp.yabil.bigint.BigInt.«operator+» t8 t11 t7
+      onThrow (Cpp.yabil.bigint.BigInt.«operator+» t8 t11 t7) do
+        Cpp.yabil.bigint.BigInt.dtor t11
+        free t11
+        Cpp.yabil.bigint.BigInt.dtor t13
+        free t13
+        Cpp.yabil.bigint.BigInt.dtor t15
+        free t15
+        Cpp.yabil.bigint.BigInt.dtor t8
+        free t8
+        Cpp.yabil.bigint.BigInt.dtor t9
+        free t9
+        free t7
+        free t6
       onThrow (Cpp.yabil.bigint.BigInt.«operator/» t7 (Ptr.loc kb kp) t6) do
         Cpp.yabil.bigint.BigInt.dtor t7
         free t7
@@ -755,12 +785,30 @@ theorem root_loop_throws (nb : Nat) (np : List Nat) (kb : Nat)
       let t7 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t8 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t9 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-      Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» (Ptr.loc kb kp) (Ptr.loc O []) t9
-      Cpp.yabil.bigint.BigInt.«operator*» t9 (Ptr.loc rb rp) t8
+      onThrow (Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» (Ptr.loc kb kp) (Ptr.loc O []) t9) do
+        free t9
+        free t8
+        free t7
+        free t6
+      onThrow (Cpp.yabil.bigint.BigInt.«operator*» t9 (Ptr.loc rb rp) t8) do
+        Cpp.yabil.bigint.BigInt.dtor t9
+        free t9
+        free t8
+        free t7
+        free t6
       let t11 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t13 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t15 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
-      Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» (Ptr.loc kb kp) (Ptr.loc O []) t15
+      onThrow (Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const» (Ptr.loc kb kp) (Ptr.loc O []) t15) do
+        free t15
+        free t13
+        free t11
+        Cpp.yabil.bigint.BigInt.dtor t8
+        free t8
+        Cpp.yabil.bigint.BigInt.dtor t9
+        free t9
+        free t7
+        free t6
       onThrow ((cxx_fn% yabil.math.pow : Ptr → Ptr → Ptr → CxxM Unit) (Ptr.loc rb rp) t15 t13) do
         Cpp.yabil.bigint.BigInt.dtor t15
         free t15
@@ -784,7 +832,19 @@ theorem root_loop_throws (nb : Nat) (np : List Nat) (kb : Nat)
         free t9
         free t7
         free t6
-      Cpp.yabil.bigint.BigInt.«operator+» t8 t11 t7
+      onThrow (Cpp.yabil.bigint.BigInt.«operator+» t8 t11 t7) do
+        Cpp.yabil.bigint.BigInt.dtor t11
+        free t11
+        Cpp.yabil.bigint.BigInt.dtor t13
+        free t13
+        Cpp.yabil.bigint.BigInt.dtor t15
+        free t15
+        Cpp.yabil.bigint.BigInt.dtor t8
+        free t8
+        Cpp.yabil.bigint.BigInt.dtor t9
+        free t9
+        free t7
+        free t6
       onThrow (Cpp.yabil.bigint.BigInt.«operator/» t7 (Ptr.loc kb kp) t6) do
         Cpp.yabil.bigint.BigInt.dtor t7
         free t7

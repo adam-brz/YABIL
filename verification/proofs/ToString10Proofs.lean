@@ -747,13 +747,16 @@ theorem to_string_10_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (
     have hwfM := hB.2.2.2.1
     obtain ⟨hvM, heM⟩ := vec_keep hvp he (hB.2.2.1 _ (by omega) (by omega))
       (fun b hb => hB.2.2.1 _ (heb b hb).2 (by have := (heb b hb).1; omega))
-    refine iter_test hwfM hvM heM (show ps.length - 1 - j ≤ ps.length by omega) hR _ _ _
-      (fun M1 hn1 hk1M => ?_)
+    first
+      | refine iter_test hwfM hvM heM (show ps.length - 1 - j ≤ ps.length by omega) hR _ _ _
+          (fun M1 hn1 hk1M => ?_)
+      | refine iter_test_eq hwfM hvM heM (show ps.length - 1 - j ≤ ps.length by omega) hR _ _ _
+          (fun M1 hn1 hk1M => ?_)
     have hwf1 := hk1M.wf
     have hfr1 := hk1M.val
     by_cases hk0 : ps.length - 1 - j = 0
     · rw [hk0]
-      simp only [ne_eq, not_true_eq_false, decide_false, ite_true, wp_pure]
+      simp only [ne_eq, not_true_eq_false, decide_false, decide_true, Bool.not_true, ite_true, wp_pure]
       have hj' : j = ps.length - 1 := by omega
       have hmcM := hB.2.2.2.2
       refine ⟨by rw [hfr1 _ (by omega)]; exact Mem.val_isSome_of_read hR, ?_, ?_⟩
@@ -827,7 +830,8 @@ theorem to_string_10_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (
           hF2 b (by omega) hbr (by omega) (by omega) (fun x hx h => by have := (heb x hx).1; omega), hfrm b hb]
       · simp only [hnF3, hnF1, Mem.deallocate_next, hn1]; omega
       · simp only [hnF3, hnF1, Mem.deallocate_next, hn1]; omega
-    · simp only [hk0, ne_eq, not_false_eq_true, decide_true, Bool.true_eq_false, ↓reduceIte]
+    · simp only [hk0, ne_eq, not_false_eq_true, decide_true, decide_false, Bool.not_false, Bool.true_eq_false,
+        ↓reduceIte]
       have hMM1 : ∀ b, b < M.next → M1.val b = M.val b := fun b hb => hfr1 b (by omega)
       rw [wp_bind, wp_alloc, wp_bind, wp_alloc, wp_bind, reverse_iterator.deref, wp_bind, reverse_iterator.base,
         wp_load]
@@ -929,12 +933,14 @@ theorem to_string_10_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (
     · simp [Mem.read_loc, Mem.val_allocate]
     · rw [Mem.val_write_other _ _ _ _ _ _ hw4 (by omega)]; simp [Mem.val_allocate]
   rintro _ mi ⟨k, qs, c, hkl, hqsl, hvi, hdi, hci, hcB, hinv, hit, hits, hfri, hwfi, hni⟩
-  refine iter_test hwfi hvi hdi (by simp; omega) hit _ _ _ (fun M hnM hkMi => ?_)
+  first
+    | refine iter_test hwfi hvi hdi (by simp; omega) hit _ _ _ (fun M hnM hkMi => ?_)
+    | refine iter_test_eq hwfi hvi hdi (by simp; omega) hit _ _ _ (fun M hnM hkMi => ?_)
   have hwfM := hkMi.wf
   have hfrM := hkMi.val
   by_cases hk0 : k = 0
   · subst hk0
-    simp only [ne_eq, not_true_eq_false, decide_false, ite_true]
+    simp only [ne_eq, not_true_eq_false, decide_false, decide_true, Bool.not_true, ite_true]
     cxx_vcgen
     simp only [List.take_zero, List.nil_append, List.drop_zero, Nat.sub_zero] at hvi hinv hqsl
     have hMi : ∀ b, b < mi.next → M.val b = mi.val b := fun b hb => hfrM b (by omega)
@@ -1064,7 +1070,7 @@ theorem to_string_10_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (
         (fun h => (hsepp e _ he h).2.2 rfl)]
       exact hz
     · rw [mu_eq hvd10, mu_eq hvd]; exact hlt9
-  simp only [ne_eq, hk0, not_false_eq_true, decide_true]
+  simp only [ne_eq, hk0, not_false_eq_true, decide_true, decide_false, Bool.not_false]
   cxx_vcgen [reverse_iterator.deref, reverse_iterator.increment, reverse_iterator.inc, reverse_iterator.base]
   simp only [Ptr.field_loc, List.nil_append]
   have hMi : ∀ b, b < mi.next → M.val b = mi.val b := fun b hb => hfrM b (by omega)

@@ -51,7 +51,7 @@ theorem sub_unsigned_correct (a b da db : Ptr) (xs ys : List (BitVec W)) (rb : N
   have hdb_lt : 0 < ys.length → ∀ b', db.block = some b' → b' < m.next :=
     fun hpos b' hb' => arrayAt_blk_lt (hb.2.2 hpos) hwf b' hb'
   obtain ⟨dk, hdk, hdkf⟩ := exists_block_ge hdfresh
-  refine wp_consequence (fun _ m2 h => ?_) (fun _ _ h => h)
+  refine wp_consequence (fun _ m2 h => ?_) (fun _ _ h => h.elim)
     (sub_arrays_correct da db d xs ys (List.replicate xs.length 0#W) _ _ m1 hwf1 ha1.2.2 hb1.2.2
       (fun hpos => vectorAt_arrayAt hv1 hd (by simpa using hpos)) hxn.symm hyn.symm (by simp; omega)
       (by omega) hle
@@ -427,7 +427,7 @@ theorem ctor_vector_sign_paths (tb : Nat) (tp : List Nat) (ob : Nat) (op : List 
   have hv2 := vectorAt_write_disjoint hv1 hw2 hdis
   have he2 : m2.read (.loc ob op) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
     rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inl htob), he1]
-  refine wp_consequence (fun _ m3 h => ?_) (fun _ _ h => h)
+  refine wp_consequence (fun _ m3 h => ?_) (fun _ _ h => h.elim)
     (normalize_correct tb tp xs s m2 (Mem.wf_write hwf1 hw2) hv2 (Mem.read_write_same _ _ _ _ _ hw2))
   obtain ⟨ys, hv3, hs3, hval, hnorm, _, hk3, hvd3⟩ := h
   obtain ⟨d0, hd0⟩ := vectorAt_data hraw
