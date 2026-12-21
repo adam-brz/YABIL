@@ -25,7 +25,7 @@ theorem testBit_val (l : List (BitVec W)) (i : Nat) :
     · rw [ite_eq_left hi, Nat.div_eq_of_lt hi, Nat.mod_eq_of_lt hi, List.getD_cons_zero]
       rfl
     · rw [ite_eq_right hi, ih]
-      have hiW : i = (i - W) + W := by omega
+      have hiW : i = (i - W) + W := by cxx_omega
       have hd : i / W = (i - W) / W + 1 := by rw [hiW, Nat.add_div_right _ W_pos]; simp
       have hm : i % W = (i - W) % W := by rw [hiW, Nat.add_mod_right]; simp
       rw [hd, hm, List.getD_cons_succ]
@@ -42,7 +42,7 @@ theorem toBool_shr_and_one (x : BitVec W) (k : Nat) : Arith.toBool (x >>> k &&& 
   rcases Nat.mod_two_eq_zero_or_one (x.toNat / 2 ^ k) with h | h
   · have hy : y = 0#W := BitVec.eq_of_toNat_eq (by rw [e1, h]; rfl)
     simp [Arith.toBool, hy, h]
-  · have hy : y ≠ 0#W := fun e => by rw [e] at e1; simp at e1; omega
+  · have hy : y ≠ 0#W := fun e => by rw [e] at e1; simp at e1; cxx_omega
     simp [Arith.toBool, hy, h]
 
 /-- **`x.get_bit(n)`**: bit `n` of the magnitude. -/
@@ -87,12 +87,12 @@ theorem get_bit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : B
     simp only [hle, Bool.false_eq_true, ite_false]
     refine ⟨hW0, hW0, ?_⟩
     rw [wp_bind]
-    refine wp_vector_index hv _ (by rw [hdiv]; simp; omega) _ _ (fun d hd => ?_)
-    have hil : n.toNat / W < xs.length := by omega
+    refine wp_vector_index hv _ (by rw [hdiv]; simp; cxx_omega) _ _ (fun d hd => ?_)
+    have hil : n.toNat / W < xs.length := by cxx_omega
     have hA := vectorAt_arrayAt hv hd
     rw [wp_bind, wp_load]
     refine ⟨Storable.toVal (xs[n.toNat / W]), ?_, xs[n.toNat / W], Storable.ofVal_toVal _, ?_⟩
-    · rw [hdiv]; exact read_offset_arrayAt (hA (by omega)) _ hil
+    · rw [hdiv]; exact read_offset_arrayAt (hA (by cxx_omega)) _ hil
     · simp only [wp_bind, Arith.ushr, wp_shiftAmount, wp_pure]
       refine ⟨by simp, by rw [hmod]; exact Nat.mod_lt _ W_pos, ?_⟩
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hil, Option.getD_some] at hq
@@ -109,11 +109,11 @@ theorem value_eq_zero_iff' {w : Nat} (xs : List (BitVec w)) : value xs = 0 ↔ �
     have hp := Nat.two_pow_pos w
     constructor
     · intro h
-      have h1 : x.toNat = 0 := by omega
+      have h1 : x.toNat = 0 := by cxx_omega
       have h2 : value xs = 0 := by
         rcases Nat.eq_zero_or_pos (value xs) with h' | h'
         · exact h'
-        · have := Nat.mul_pos hp h'; omega
+        · have := Nat.mul_pos hp h'; cxx_omega
       exact ⟨BitVec.eq_of_toNat_eq (by simpa using h1), ih.mp h2⟩
     · rintro ⟨rfl, h⟩
       simp [ih.mpr h]
@@ -126,7 +126,7 @@ theorem bitCount_eq_zero_iff {w : Nat} (hw : w < 2 ^ 32) (xs : List (BitVec w)) 
   | cons x xs ih =>
     simp only [bitCount, List.map_cons, List.sum_cons, List.mem_cons, forall_eq_or_imp] at ih ⊢
     rw [← ih, ← bit.popcount_eq_zero_iff x hw]
-    omega
+    cxx_omega
 
 /-- The limbs hold a power of two exactly when one bit is set in all of them. -/
 theorem bitCount_eq_one_iff {w : Nat} (hw : w < 2 ^ 32) (xs : List (BitVec w)) :
@@ -142,10 +142,10 @@ theorem bitCount_eq_one_iff {w : Nat} (hw : w < 2 ^ 32) (xs : List (BitVec w)) :
     · intro h
       rcases Nat.eq_zero_or_pos (bit.popcount x).toNat with h0 | h0
       · have hx0 := (bit.popcount_eq_zero_iff x hw).mp h0
-        obtain ⟨k, hk⟩ := ih.mp (by omega)
+        obtain ⟨k, hk⟩ := ih.mp (by cxx_omega)
         exact ⟨w + k, by rw [hx0, hk, Nat.pow_add]; simp⟩
-      · obtain ⟨j, _, hj⟩ := (bit.popcount_eq_one_iff x hw).mp (by omega)
-        have hv := (bitCount_eq_zero_iff hw xs).mp (by omega)
+      · obtain ⟨j, _, hj⟩ := (bit.popcount_eq_one_iff x hw).mp (by cxx_omega)
+        have hv := (bitCount_eq_zero_iff hw xs).mp (by cxx_omega)
         exact ⟨j, by rw [hj, hv]; simp⟩
     · rintro ⟨k, hk⟩
       by_cases hkw : k < w
@@ -154,13 +154,13 @@ theorem bitCount_eq_one_iff {w : Nat} (hw : w < 2 ^ 32) (xs : List (BitVec w)) :
         have hv : value xs = 0 := by
           rcases Nat.eq_zero_or_pos (value xs) with h' | h'
           · exact h'
-          · have := Nat.le_mul_of_pos_right (2 ^ w) h'; omega
+          · have := Nat.le_mul_of_pos_right (2 ^ w) h'; cxx_omega
         have hxk : x.toNat = 2 ^ k := by rw [hv] at hk; simpa using hk
         have h1 := (bit.popcount_eq_one_iff x hw).mpr ⟨k, hkw, hxk⟩
         have h2 := (bitCount_eq_zero_iff hw xs).mpr hv
-        omega
+        cxx_omega
       · -- `x` is zero and the upper limbs hold `2^(k-w)`.
-        have hk' : 2 ^ k = 2 ^ w * 2 ^ (k - w) := by rw [← Nat.pow_add]; congr 1; omega
+        have hk' : 2 ^ k = 2 ^ w * 2 ^ (k - w) := by rw [← Nat.pow_add]; congr 1; cxx_omega
         have hmod := congrArg (· % 2 ^ w) hk
         simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, hk', Nat.mul_mod_right] at hmod
         have hx0 : x = 0 := BitVec.eq_of_toNat_eq (by simpa using hmod)
@@ -169,7 +169,7 @@ theorem bitCount_eq_one_iff {w : Nat} (hw : w < 2 ^ 32) (xs : List (BitVec w)) :
           exact Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos w) hk
         have h1 : (bit.popcount x).toNat = 0 := (bit.popcount_eq_zero_iff x hw).mpr hx0
         have h2 := ih.mpr ⟨_, hv⟩
-        omega
+        cxx_omega
 
 theorem bitCount_take_succ {w : Nat} (xs : List (BitVec w)) (i : Nat) (hi : i < xs.length) :
     bitCount (xs.take (i + 1)) = bitCount (xs.take i) + (bit.popcount xs[i]).toNat := by
@@ -181,7 +181,7 @@ theorem bitCount_take_le {w : Nat} (xs : List (BitVec w)) (i : Nat) : bitCount (
   have := congrArg (fun l => (l.map fun x => (bit.popcount x).toNat).sum) (List.take_append_drop i xs)
   simp only [List.map_append, List.sum_append] at this
   unfold bitCount
-  omega
+  cxx_omega
 
 /-- **`x.is_power_of_2()`**: whether the magnitude is a power of two. -/
 theorem is_power_of_2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
@@ -206,7 +206,7 @@ theorem is_power_of_2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) 
   generalize hM2 : (m.allocate (Storable.toVal d)).allocate (Storable.toVal (d.offset (xs.length : Int))) = M2
   have hM2n : M2.next = m.next + 2 := by rw [← hM2]; simp
   have hM2v : ∀ b, b < m.next → M2.val b = m.val b := fun b hb => by
-    rw [← hM2, Mem.val_allocate, Mem.val_allocate, ite_eq_right_iff.mpr (fun e => by simp at e; omega), ite_eq_right_iff.mpr (fun e => by omega)]
+    rw [← hM2, Mem.val_allocate, Mem.val_allocate, ite_eq_right_iff.mpr (fun e => by simp at e; cxx_omega), ite_eq_right_iff.mpr (fun e => by cxx_omega)]
   have hM2wf : M2.wf := by rw [← hM2]; exact Mem.wf_allocate (Mem.wf_allocate hmwf _) _
   have hM2b : M2.read (.loc m.next []) = some (Storable.toVal d) := by
     rw [← hM2]; simp [Mem.read_loc, Mem.val_allocate]
@@ -219,16 +219,16 @@ theorem is_power_of_2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) 
       rw [bit.popcount_toNat x hW32]
       exact Nat.le_trans (List.length_filter_le _ _) (by simp)
     refine ⟨?_, hle⟩
-    rw [BitVec.signExtend_eq_setWidth_of_msb_false (BitVec.msb_eq_false_iff_two_mul_lt.mpr (by omega)),
+    rw [BitVec.signExtend_eq_setWidth_of_msb_false (BitVec.msb_eq_false_iff_two_mul_lt.mpr (by cxx_omega)),
       BitVec.toNat_setWidth]
-    exact Nat.mod_eq_of_lt (by omega)
+    exact Nat.mod_eq_of_lt (by cxx_omega)
   have hbeq : ∀ i, i ≤ xs.length → (d.offset (i : Int) == d.offset (xs.length : Int)) = decide (i = xs.length) := by
     intro i hi
     by_cases hn : xs.length = 0
-    · have : i = 0 := by omega
+    · have : i = 0 := by cxx_omega
       subst this; rw [hn]; simp
-    · obtain ⟨b, pre, j, es, hde, -⟩ := vectorAt_arrayAt hv hd (by omega)
-      rw [hde, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]; simp [Ptr.offset_elem]; omega
+    · obtain ⟨b, pre, j, es, hde, -⟩ := vectorAt_arrayAt hv hd (by cxx_omega)
+      rw [hde, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]; simp [Ptr.offset_elem]; cxx_omega
   have hfrA : ∀ mc : Mem, (∀ b, b < m.next → mc.val b = m.val b) → 0 < xs.length → arrayAt mc d xs := by
     intro mc hfr hn
     exact vectorAt_arrayAt (vectorAt_frame hv hmwf hfr) (vectorData_frame hd (fun b hb => by
@@ -241,7 +241,7 @@ theorem is_power_of_2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) 
     (fun _ mc => match mc.read (.loc m.next []) with
       | some (.ptr p) => (d.lastIndex + xs.length) - p.lastIndex
       | _ => 0)
-  · exact ⟨0, by omega, rfl, by simp [bitCount], by simp, by simpa using hM2b, hM2e, hM2v, hM2wf, hM2n⟩
+  · exact ⟨0, by cxx_omega, rfl, by simp [bitCount], by simp, by simpa using hM2b, hM2e, hM2v, hM2wf, hM2n⟩
   rintro ⟨o, c⟩ mc ⟨i, hin, ho, hc, hc1, hrb, hre, hfr, hwf, hnx⟩
   simp only at ho hc hc1
   subst ho
@@ -251,11 +251,11 @@ theorem is_power_of_2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) 
   have hs0 : (mc.val m.next).isSome = true := Mem.val_isSome_of_read hrb
   have hs1 : (mc.val (m.next + 1)).isSome = true := Mem.val_isSome_of_read hre
   have hs0' : ((mc.deallocate (m.next + 1)).val m.next).isSome = true := by
-    rw [Mem.val_deallocate, ite_eq_right_iff.mpr (fun e => absurd e (by omega))]; exact hs0
+    rw [Mem.val_deallocate, ite_eq_right_iff.mpr (fun e => absurd e (by cxx_omega))]; exact hs0
   have hfr' : ∀ b, b < m.next → ((mc.deallocate (m.next + 1)).deallocate m.next).val b = m.val b := by
-    intro b hb; rw [Mem.val_deallocate, Mem.val_deallocate, ite_eq_right_iff.mpr (fun e => absurd e (by omega)), ite_eq_right_iff.mpr (fun e => absurd e (by omega))]; exact hfr b hb
+    intro b hb; rw [Mem.val_deallocate, Mem.val_deallocate, ite_eq_right_iff.mpr (fun e => absurd e (by cxx_omega)), ite_eq_right_iff.mpr (fun e => absurd e (by cxx_omega))]; exact hfr b hb
   have hwf' : ((mc.deallocate (m.next + 1)).deallocate m.next).wf :=
-    Mem.wf_deallocate (Mem.wf_deallocate hwf (by omega)) (by simp; omega)
+    Mem.wf_deallocate (Mem.wf_deallocate hwf (by cxx_omega)) (by simp; cxx_omega)
   by_cases hi : i = xs.length
   · subst hi
     simp only [decide_true, Bool.not_true, ite_true]
@@ -265,15 +265,15 @@ theorem is_power_of_2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) 
       rw [List.take_of_length_le (Nat.le_refl _)] at hc
       rw [← hc, beq_iff_eq, BitVec.toNat_eq]
       simp
-    exact And.intro hs1 (And.intro hs0' (hq _ _ hwf' hfr' (by simp; omega) hiff))
-  · have hil : i < xs.length := by omega
-    have hA := hfrA mc hfr (by omega)
+    exact And.intro hs1 (And.intro hs0' (hq _ _ hwf' hfr' (by simp; cxx_omega) hiff))
+  · have hil : i < xs.length := by cxx_omega
+    have hA := hfrA mc hfr (by cxx_omega)
     simp only [hi, decide_false, Bool.not_false, Bool.true_eq_false, ite_false, wp_bind, wp_load, wp_checkObject]
     refine ⟨_, hrb, _, Storable.ofVal_toVal _, ⟨_, read_offset_arrayAt hA i hil⟩, _, read_offset_arrayAt hA i hil, _,
       Storable.ofVal_toVal _, ?_⟩
     obtain ⟨hse, hple⟩ := hpc xs[i]
     have hsum : (c + BitVec.signExtend 64 (bit.popcount xs[i])).toNat = c.toNat + (bit.popcount xs[i]).toNat := by
-      rw [BitVec.toNat_add, hse]; exact Nat.mod_eq_of_lt (by omega)
+      rw [BitVec.toNat_add, hse]; exact Nat.mod_eq_of_lt (by cxx_omega)
     have hult : (1#64).ult (c + BitVec.signExtend 64 (bit.popcount xs[i])) =
         decide (1 < c.toNat + (bit.popcount xs[i]).toNat) := by
       rw [BitVec.ult, hsum]; simp
@@ -282,31 +282,31 @@ theorem is_power_of_2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) 
     by_cases h1 : 1 < c.toNat + (bit.popcount xs[i]).toNat
     · simp only [h1, decide_true, ite_true]
       cxx_vcgen
-      refine ⟨hs1, hs0', hq _ _ hwf' hfr' (by simp; omega) ⟨fun h => absurd h (by simp), fun hk => ?_⟩⟩
+      refine ⟨hs1, hs0', hq _ _ hwf' hfr' (by simp; cxx_omega) ⟨fun h => absurd h (by simp), fun hk => ?_⟩⟩
       have h1' := (bitCount_eq_one_iff hW32 xs).mpr hk
       have := bitCount_take_le xs (i + 1)
-      omega
+      cxx_omega
     · simp only [h1, decide_false, Bool.false_eq_true, ite_false, wp_bind, wp_load]
       refine ⟨_, hrb, _, Storable.ofVal_toVal _, ?_⟩
-      rw [wp_ptrAdd_offset_arrayAt hA i 1 (by omega) (by omega)]
+      rw [wp_ptrAdd_offset_arrayAt hA i 1 (by cxx_omega) (by cxx_omega)]
       simp only [wp_store, wp_pure]
       obtain ⟨m', hw⟩ := Mem.write_exists mc m.next [] (Storable.toVal (d.offset ((i : Int) + 1))) _ hrb
       obtain ⟨b, pre, j, es, hde, -⟩ := hA
       have hoff : ∀ k : Nat, d.offset (k : Int) = .loc b (pre ++ [j + k]) := by
         intro k; rw [hde, Ptr.offset_elem]; congr
-      have hi1 : ((i : Int) + 1) = ((i + 1 : Nat) : Int) := by omega
+      have hi1 : ((i : Int) + 1) = ((i + 1 : Nat) : Int) := by cxx_omega
       rw [hi1] at hw
-      refine ⟨m', hw, ⟨i + 1, by omega, trivial, by rw [hsum, hbc, hc], by omega,
+      refine ⟨m', hw, ⟨i + 1, by cxx_omega, trivial, by rw [hsum, hbc, hc], by cxx_omega,
         Mem.read_write_same _ _ _ _ _ hw, ?_, fun b' hb' => ?_, Mem.wf_write hwf hw,
         by rw [Mem.write_next _ _ _ _ hw]; exact hnx⟩, ?_⟩
-      · rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inl (by omega))]; exact hre
-      · rw [Mem.val_write_other _ _ _ _ _ _ hw (by omega)]; exact hfr b' hb'
+      · rw [Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inl (by cxx_omega))]; exact hre
+      · rw [Mem.val_write_other _ _ _ _ _ _ hw (by cxx_omega)]; exact hfr b' hb'
       · rw [Mem.read_write_same _ _ _ _ _ hw, hrb]
         show (d.lastIndex + xs.length - (d.offset ((i + 1 : Nat) : Int)).lastIndex) <
           (d.lastIndex + xs.length - (d.offset (i : Int)).lastIndex)
         rw [hoff, hoff, hde]
         simp [Ptr.lastIndex]
-        omega
+        cxx_omega
 
 /-- Two 32-bit limbs put together, as `to<uint64_t>` does for 32-bit limbs. -/
 theorem or_two (a b : BitVec 32) : (0#64 ||| BitVec.setWidth 64 a <<< 0 ||| BitVec.setWidth 64 b <<< 32) = b ++ a := by
@@ -319,7 +319,7 @@ theorem or_one (a : BitVec 32) : (0#64 ||| BitVec.setWidth 64 a <<< 0) = BitVec.
 
 theorem toNat_append_32 (a b : BitVec 32) : (b ++ a).toNat = a.toNat + 2 ^ 32 * b.toNat := by
   rw [BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt a.isLt, Nat.shiftLeft_eq]
-  omega
+  cxx_omega
 
 /-- **`x.to<uint64_t>()`**: the magnitude modulo `2^64` (one limb for 64-bit limbs, two for 32-bit
 limbs; the code differs per configuration, so the proof tries both). -/
@@ -378,7 +378,7 @@ theorem to_uint64_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s :
       | cons y r =>
         have h1 : 1 < (x :: y :: r).length := by simp
         simp only [show (0#64 + 1#64).toNat = 1 from rfl, show (2#64).toNat = 2 from rfl, List.length_cons,
-          show 1 < r.length + 1 + 1 by omega, decide_true, show decide (1 < 2) = true from rfl, Bool.and_true,
+          show 1 < r.length + 1 + 1 by cxx_omega, decide_true, show decide (1 < 2) = true from rfl, Bool.and_true,
           Bool.true_eq_false, ite_false]
         rw [wp_bind]
         refine wp_vector_index h.1 (0#64 + 1#64) (by simp) _ _ (fun d' hd' => ?_)
@@ -401,8 +401,8 @@ theorem to_uint64_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s :
           have hy := y.isLt
           simp only [W, CppType.yabil.bigint.bigint_base_t.width] at hx hy ⊢
           rw [show x.toNat + 2 ^ 32 * (y.toNat + 2 ^ 32 * value r) = (x.toNat + 2 ^ 32 * y.toNat) + 2 ^ 64 * value r by
-            rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.pow_add]; omega]
-          rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
+            rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.pow_add]; cxx_omega]
+          rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by cxx_omega)]
         rw [hv] at hq; exact hq
 
 /-- **`x.to<unsigned int>()`**: the magnitude modulo `2^32` (the low limb, truncated with 64-bit limbs). -/
@@ -439,7 +439,7 @@ theorem signed_result {w : Nat} (xs : List (BitVec W)) (s : BitVec 8) (hs : s = 
     (if decide (toInt xs s < 0) = true then -BitVec.ofNat w (value xs) else BitVec.ofNat w (value xs)) =
       BitVec.ofInt w (toInt xs s) := by
   rcases hs with rfl | rfl
-  · have : ¬ ((value xs : Int) < 0) := by omega
+  · have : ¬ ((value xs : Int) < 0) := by cxx_omega
     simp [toInt, this]
   · by_cases hv : value xs = 0
     · simp [toInt, hv]
@@ -480,7 +480,7 @@ theorem is_zero_iff_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s
   refine is_zero_correct tb tp xs m h.1 _ _ ?_
   have : (xs = []) ↔ toInt xs s = 0 := by
     rw [eq_nil_iff_val_eq_zero xs hwf.1]
-    rcases hwf.2.2 with rfl | rfl <;> simp [toInt] <;> omega
+    rcases hwf.2.2 with rfl | rfl <;> simp [toInt] <;> cxx_omega
   simpa only [decide_eq_decide.mpr this] using hq
 
 /-- **`explicit operator bool()`**: whether the canonical `BigInt` is non-zero. -/

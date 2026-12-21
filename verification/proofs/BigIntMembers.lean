@@ -46,7 +46,7 @@ theorem is_negative_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s
     · by_cases h0 : xs = []
       · exact absurd (hwf.2.1 h0) (by decide)
       · have hv : value xs ≠ 0 := fun e => h0 ((eq_nil_iff_val_eq_zero xs hwf.1).mpr e)
-        simp [toInt]; omega
+        simp [toInt]; cxx_omega
   simpa [wp_pure, he] using hq
 
 /-- `toInt` is positive exactly when the number is not negative and not zero. -/
@@ -54,10 +54,10 @@ theorem toInt_pos_iff (xs : List (BitVec W)) (s : BitVec 8) (hwf : WellFormed xs
     0 < toInt xs s ↔ ¬(toInt xs s < 0 ∨ xs = []) := by
   have hz : xs = [] ↔ value xs = 0 := eq_nil_iff_val_eq_zero xs hwf.1
   rcases hwf.2.2 with rfl | rfl
-  · simp [toInt, hz]; omega
+  · simp [toInt, hz]; cxx_omega
   · by_cases h0 : xs = []
     · exact absurd (hwf.2.1 h0) (by decide)
     · have : value xs ≠ 0 := fun e => h0 (hz.mpr e)
-      simp [toInt, h0]; omega
+      simp [toInt, h0]; cxx_omega
 
 end BigIntMembers

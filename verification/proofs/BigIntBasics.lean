@@ -28,7 +28,7 @@ theorem value_append {w : Nat} (p q : List (BitVec w)) : value (p ++ q) = value 
   | cons x p ih =>
     simp only [List.cons_append, value, ih, List.length_cons]
     rw [Nat.mul_succ, Nat.pow_add, Nat.mul_add, ← Nat.mul_assoc, Nat.mul_comm (2 ^ w) (2 ^ (w * p.length))]
-    omega
+    cxx_omega
 
 theorem value_eq_zero_of_all_zero {w : Nat} (l : List (BitVec w)) (h : ∀ x ∈ l, x = 0) : value l = 0 := by
   induction l with
@@ -57,7 +57,7 @@ theorem pow_le_val (l : List (BitVec W)) (hn : Normalized l) (hne : l ≠ []) :
   conv => rhs; rw [← hl]
   rw [value_append, value_singleton, hlen]
   have := Nat.le_mul_of_pos_right (2 ^ (W * (l.length - 1))) hpos
-  omega
+  cxx_omega
 
 /-- A shorter array is worth less than a longer normalized one. -/
 theorem value_lt_of_length_lt (a b : List (BitVec W)) (hb : Normalized b) (h : a.length < b.length) :
@@ -66,8 +66,8 @@ theorem value_lt_of_length_lt (a b : List (BitVec W)) (hb : Normalized b) (h : a
   have h1 := value_lt a
   have h2 := pow_le_val b hb hne
   have h3 : 2 ^ (W * a.length) ≤ 2 ^ (W * (b.length - 1)) :=
-    Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ (by omega))
-  omega
+    Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ (by cxx_omega))
+  cxx_omega
 
 theorem value_reverse_cons (x : BitVec W) (xs : List (BitVec W)) :
     value (x :: xs).reverse = value xs.reverse + 2 ^ (W * xs.length) * x.toNat := by
@@ -80,15 +80,15 @@ theorem lt_iff_msd {P s t x y : Nat} (hs : s < P) (ht : t < P) :
   · intro h
     rcases Nat.lt_trichotomy x y with hxy | hxy | hxy
     · exact Or.inl hxy
-    · subst hxy; exact Or.inr ⟨rfl, by omega⟩
+    · subst hxy; exact Or.inr ⟨rfl, by cxx_omega⟩
     · have : P * (y + 1) ≤ P * x := Nat.mul_le_mul_left _ hxy
       rw [Nat.mul_succ] at this
-      omega
+      cxx_omega
   · rintro (hxy | ⟨rfl, hst⟩)
     · have : P * (x + 1) ≤ P * y := Nat.mul_le_mul_left _ hxy
       rw [Nat.mul_succ] at this
-      omega
-    · omega
+      cxx_omega
+    · cxx_omega
 
 /-- `std::lexicographical_compare` with `<` on the reversed (most significant first) limbs of two
 arrays of equal length is `<` on their values. -/
@@ -114,8 +114,8 @@ theorem lex_iff_val_lt (p q : List (BitVec W)) (h : p.length = q.length) :
       by_cases hxy : x.toNat < y.toNat
       · simp [hxy]
       · by_cases hyx : y.toNat < x.toNat
-        · simp [hxy, hyx]; omega
-        · have : x = y := BitVec.toNat_inj.mp (by omega)
+        · simp [hxy, hyx]; cxx_omega
+        · have : x = y := BitVec.toNat_inj.mp (by cxx_omega)
           subst this
           simp
 
@@ -137,8 +137,8 @@ theorem absLowerB_iff (a b : List (BitVec W)) (ha : Normalized a) (hb : Normaliz
   · have := value_lt_of_length_lt b a ha h
     simp only [decide_eq_true_eq, Bool.or_eq_true, Bool.and_eq_true]
     constructor
-    · rintro (h' | ⟨h', _⟩) <;> omega
-    · intro h'; omega
+    · rintro (h' | ⟨h', _⟩) <;> cxx_omega
+    · intro h'; cxx_omega
 
 /-- **`impl::abs_lower(a, b)`** for spans `a` and `b`: returns `absLowerB`. The memory it allocates
 (four reverse iterators) is freed; no existing block changes. -/
@@ -161,7 +161,7 @@ theorem impl_abs_lower_correct (a b da db : Ptr) (xs ys : List (BitVec W)) (m : 
   rcases Nat.lt_or_ge xs.length ys.length with hlt | hge
   · simp only [hlt, decide_true, Bool.true_eq_false, false_implies, true_and, true_implies]
     simp [absLowerB, hlt, Keeps.refl hwf]
-  · simp only [show ¬ xs.length < ys.length by omega, decide_false, true_implies, Bool.false_eq_true,
+  · simp only [show ¬ xs.length < ys.length by cxx_omega, decide_false, true_implies, Bool.false_eq_true,
       false_implies, and_true]
     rw [wp_span_size ha, wp_span_size hb, heq]
     by_cases he : xs.length = ys.length
@@ -186,29 +186,29 @@ theorem impl_abs_lower_correct (a b da db : Ptr) (xs ys : List (BitVec W)) (m : 
       · have := arrayAt_blk_lt (ha.2.2 hpos) hwf b hb; cxx_frame
       · have := arrayAt_blk_lt (hb.2.2 hpos) hwf b hb'; cxx_frame
       · cxx_vcgen [CxxStd.algorithm.lessU]
-        refine ⟨_, read_offset_arrayAt (arrayAt_congr (ha.2.2 (by omega)) (fun b hb => ?_)) i hi, xs[i], by simp, _,
-          read_offset_arrayAt (arrayAt_congr (hb.2.2 (by omega)) (fun b hb' => ?_)) j hj, ys[j], by simp, rfl⟩
-        · have := arrayAt_blk_lt (ha.2.2 (by omega)) hwf b hb; cxx_frame
-        · have := arrayAt_blk_lt (hb.2.2 (by omega)) hwf b hb'; cxx_frame
+        refine ⟨_, read_offset_arrayAt (arrayAt_congr (ha.2.2 (by cxx_omega)) (fun b hb => ?_)) i hi, xs[i], by simp, _,
+          read_offset_arrayAt (arrayAt_congr (hb.2.2 (by cxx_omega)) (fun b hb' => ?_)) j hj, ys[j], by simp, rfl⟩
+        · have := arrayAt_blk_lt (ha.2.2 (by cxx_omega)) hwf b hb; cxx_frame
+        · have := arrayAt_blk_lt (hb.2.2 (by cxx_omega)) hwf b hb'; cxx_frame
       · cxx_vcgen [CxxStd.algorithm.lessU]
-        refine ⟨_, read_offset_arrayAt (arrayAt_congr (hb.2.2 (by omega)) (fun b hb' => ?_)) j hj, ys[j], by simp, _,
-          read_offset_arrayAt (arrayAt_congr (ha.2.2 (by omega)) (fun b hb => ?_)) i hi, xs[i], by simp, rfl⟩
-        · have := arrayAt_blk_lt (hb.2.2 (by omega)) hwf b hb'; cxx_frame
-        · have := arrayAt_blk_lt (ha.2.2 (by omega)) hwf b hb; cxx_frame
+        refine ⟨_, read_offset_arrayAt (arrayAt_congr (hb.2.2 (by cxx_omega)) (fun b hb' => ?_)) j hj, ys[j], by simp, _,
+          read_offset_arrayAt (arrayAt_congr (ha.2.2 (by cxx_omega)) (fun b hb => ?_)) i hi, xs[i], by simp, rfl⟩
+        · have := arrayAt_blk_lt (hb.2.2 (by cxx_omega)) hwf b hb'; cxx_frame
+        · have := arrayAt_blk_lt (ha.2.2 (by cxx_omega)) hwf b hb; cxx_frame
       · refine ok_checkStrictWeakOrderAt_lessU_rev da db xs ys _
           (fun hpos => arrayAt_congr (ha.2.2 hpos) (fun b hb => ?_))
           (fun hpos => arrayAt_congr (hb.2.2 hpos) (fun b hb' => ?_))
         · have := arrayAt_blk_lt (ha.2.2 hpos) hwf b hb; cxx_frame
         · have := arrayAt_blk_lt (hb.2.2 hpos) hwf b hb'; cxx_frame
-      · refine ⟨by simp, by simp, by simp, by simp, by simp [absLowerB, he], by cxx_wf, by simp; omega,
+      · refine ⟨by simp, by simp, by simp, by simp, by simp [absLowerB, he], by cxx_wf, by simp; cxx_omega,
           fun b' hb' => ?_, fun _ _ => rfl, rfl, rfl, rfl⟩
-        have h0 : b' ≠ m.next := by omega
-        have h1' : b' ≠ m.next + 1 := by omega
-        have h2' : b' ≠ m.next + 1 + 1 := by omega
-        have h3 : b' ≠ m.next + 1 + 1 + 1 := by omega
+        have h0 : b' ≠ m.next := by cxx_omega
+        have h1' : b' ≠ m.next + 1 := by cxx_omega
+        have h2' : b' ≠ m.next + 1 + 1 := by cxx_omega
+        have h3 : b' ≠ m.next + 1 + 1 + 1 := by cxx_omega
         simp [h0, h1', h2', h3, Mem.val_setVal, Mem.val_allocate]
     · simp only [he, decide_false, Bool.false_eq_true, false_implies, true_implies, true_and]
-      simp [absLowerB, he, show ¬ xs.length < ys.length by omega, Keeps.refl hwf]
+      simp [absLowerB, he, show ¬ xs.length < ys.length by cxx_omega, Keeps.refl hwf]
 
 /-- The body of `BigInt::abs_lower` and `BigInt::abs_greater`: make spans of the two objects'
 limb vectors (`S`, the span class value, in fresh blocks), call `f` on them, free the spans. -/
@@ -234,40 +234,46 @@ theorem spans_call_correct (S : Val)
   obtain ⟨dy, hdy⟩ := vectorAt_data hy
   have hdxl := vectorData_blk_lt hx hdx hwf
   have hdyl := vectorData_blk_lt hy hdy hwf
-  have htb : tb < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx hwf; simp at he; omega
-  have hob : ob < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hy hwf; simp at he; omega
-  refine wp_span_ctor_vector m.next [] _ xs _ (Mem.wf_allocate hwf _) (vectorAt_allocate hx hwf _) _
+  have htb : tb < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx hwf; simp at he; cxx_omega
+  have hob : ob < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hy hwf; simp at he; cxx_omega
+  refine wp_span_ctor_vector m.next [] _ xs _ (vectorAt_allocate hx hwf _) _
     (by simp [Mem.read_loc]; rfl) (fun d hd e => ?_) _ _ ?_
   · rw [vectorData_unique hd (vectorData_allocate hx hwf hdx _)] at e
-    have := hdxl _ e; omega
-  intro m1 d1 hs1 hd1 hf1 hwf1 hn1 _ _
+    have := hdxl _ e; cxx_omega
+  intro m1 d1 hs1 hd1 hc1
+  have hf1 := hc1.val_ne
+  have hwf1 := hc1.wf (Mem.wf_allocate hwf _)
+  have hn1 := hc1.next_eq
   have k1 : Keeps m m1 := by cxx_kept
   have hf1' : ∀ b, b < m.next → m1.val b = m.val b := fun b hb => by
-    rw [hf1 b (by omega)]; simp [Mem.val_allocate, show b ≠ m.next by omega]
+    rw [hf1 b (by cxx_omega)]; simp [Mem.val_allocate, show b ≠ m.next by cxx_omega]
   have hy1 := vectorAt_frame hy hwf hf1'
   have hdy1 := vectorData_frame hdy (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hf1' _ hob)
   simp only [Mem.allocate_next] at hn1
-  refine wp_span_ctor_vector m1.next [] _ ys _ (Mem.wf_allocate hwf1 _) (vectorAt_allocate hy1 hwf1 _) _
+  refine wp_span_ctor_vector m1.next [] _ ys _ (vectorAt_allocate hy1 hwf1 _) _
     (by simp [Mem.read_loc]; rfl) (fun d hd e => ?_) _ _ ?_
   · rw [vectorData_unique hd (vectorData_allocate hy1 hwf1 hdy1 _)] at e
-    have := hdyl _ e; omega
-  intro m2 d2 hs2 hd2 hf2 hwf2 hn2 _ _
+    have := hdyl _ e; cxx_omega
+  intro m2 d2 hs2 hd2 hc2
+  have hf2 := hc2.val_ne
+  have hwf2 := hc2.wf (Mem.wf_allocate hwf1 _)
+  have hn2 := hc2.next_eq
   have k2 : Keeps m m2 := by cxx_kept
   simp only [Mem.allocate_next] at hn2
   have hs1' : spanAt 64 m2 (.loc m.next []) d1 xs := spanAt_congr hs1
-    (fun b hb => by simp [Ptr.block] at hb; subst hb; rw [hf2 _ (by omega)]; simp [Mem.val_allocate]; omega)
+    (fun b hb => by simp [Ptr.block] at hb; subst hb; rw [hf2 _ (by cxx_omega)]; simp [Mem.val_allocate]; cxx_omega)
     (fun hpos b hb => by
       have := arrayAt_blk_lt (hs1.2.2 hpos) hwf1 b hb
-      rw [hf2 _ (by omega)]; simp [Mem.val_allocate]; omega)
+      rw [hf2 _ (by cxx_omega)]; simp [Mem.val_allocate]; cxx_omega)
   refine wp_consequence (fun r m3 h => ?_) (fun _ _ h => h.elim)
     (hf _ _ d1 d2 xs ys m2 hwf2 hs1' hs2)
   obtain ⟨hr, k3⟩ := h
   have hn3 := k3.next_le
-  refine ⟨?_, ?_, hr, ((k2.trans k3).deallocate (by omega) (by omega)).deallocate (by omega) (by simp; omega)⟩
-  · rw [k3.val _ (by omega)]; exact Mem.val_isSome_of_read hs2.1
-  · simp only [Mem.val_deallocate, show m.next ≠ m1.next by omega, ite_false]
-    rw [k3.val _ (by omega), hf2 _ (by omega)]
-    simp only [Mem.val_allocate, show m.next ≠ m1.next by omega, ite_false]
+  refine ⟨?_, ?_, hr, ((k2.trans k3).deallocate (by cxx_omega) (by cxx_omega)).deallocate (by cxx_omega) (by simp; cxx_omega)⟩
+  · rw [k3.val _ (by cxx_omega)]; exact Mem.val_isSome_of_read hs2.1
+  · simp only [Mem.val_deallocate, show m.next ≠ m1.next by cxx_omega, ite_false]
+    rw [k3.val _ (by cxx_omega), hf2 _ (by cxx_omega)]
+    simp only [Mem.val_allocate, show m.next ≠ m1.next by cxx_omega, ite_false]
     exact Mem.val_isSome_of_read hs1.1
 
 /-- **`BigInt::abs_lower(other)`** on objects whose vectors hold `xs` and `ys`: returns `absLowerB`.
@@ -308,7 +314,7 @@ theorem eq_nil_iff_val_eq_zero (l : List (BitVec W)) (hn : Normalized l) : l = [
   refine ⟨fun h => by simp [h, value], fun h => Classical.byContradiction fun hne => ?_⟩
   have := pow_le_val l hn hne
   have := Nat.two_pow_pos (W * (l.length - 1))
-  omega
+  cxx_omega
 
 /-- An object holds a value when one of its subobjects does (for `checkObject` before member calls). -/
 theorem read_of_read_append {m : Mem} {b : Nat} {p q : List Nat} {v : Val} (h : m.read (.loc b (p ++ q)) = some v) :
@@ -384,8 +390,8 @@ theorem wp_ptrEq_range {α : Type} [Storable α] {m : Mem} {d : Ptr} {l : List �
     wp (Cxx.ptrEq (d.offset (i : Int)) (d.offset (j : Int))) Q E m ↔ Q (decide (i = j)) m := by
   by_cases hl : 0 < l.length
   · exact wp_ptrEq_offset_arrayAt (h hl) i j hi hj Q E
-  · obtain rfl : i = 0 := by omega
-    obtain rfl : j = 0 := by omega
+  · obtain rfl : i = 0 := by cxx_omega
+    obtain rfl : j = 0 := by cxx_omega
     simp
 
 /-- A `BigInt` object survives a memory change that keeps its block and its storage. -/
@@ -410,7 +416,7 @@ theorem bigIntAt_frame {m m' : Mem} {b : Nat} {p : List Nat} {xs : List (BitVec 
   bigIntAt_frame h hwf hk.val
 
 theorem alloc_val (M : Mem) (v : Val) : ∀ b, b < M.next → (M.allocate v).val b = M.val b := fun b hb => by
-  simp [Mem.val_allocate, show b ≠ M.next by omega]
+  simp [Mem.val_allocate, show b ≠ M.next by cxx_omega]
 
 theorem alloc_read_old (M : Mem) (v : Val) {b : Nat} (p : List Nat) (hb : b < M.next) :
     (M.allocate v).read (.loc b p) = M.read (.loc b p) := Mem.read_of_val_eq (alloc_val M v b hb)
@@ -472,26 +478,26 @@ theorem sign_zero_of_nonneg (zs : List (BitVec W)) (sz : BitVec 8) (hw : WellFor
     (h : 0 ≤ toInt zs sz) : sz = 0 := by
   rcases hw.2.2 with rfl | rfl
   · rfl
-  · have hv : value zs = 0 := by simp [toInt] at h; omega
+  · have hv : value zs = 0 := by simp [toInt] at h; cxx_omega
     exact hw.2.1 ((eq_nil_iff_val_eq_zero zs hw.1).mpr hv)
 
 theorem toInt_zero (zs : List (BitVec W)) : toInt zs 0 = (value zs : Int) := by simp [toInt]
 
 theorem length_le_of_value_lt (a b : List (BitVec W)) (ha : Normalized a) (h : value a < value b) :
     a.length ≤ b.length := by
-  exact Nat.le_of_not_lt fun hc => by have := value_lt_of_length_lt b a ha hc; omega
+  exact Nat.le_of_not_lt fun hc => by have := value_lt_of_length_lt b a ha hc; cxx_omega
 
 theorem length_le_of_value_le (a b : List (BitVec W)) (ha : Normalized a) (h : value a ≤ value b) :
     a.length ≤ b.length :=
-  Nat.le_of_not_lt fun hc => by have := value_lt_of_length_lt b a ha hc; omega
+  Nat.le_of_not_lt fun hc => by have := value_lt_of_length_lt b a ha hc; cxx_omega
 
 theorem length_le_of_value_lt_pow (zs : List (BitVec W)) (hn : Normalized zs) (k : Nat) (h : value zs < 2 ^ (W * k)) :
     zs.length ≤ k := by
   refine Classical.byContradiction fun hlt => ?_
   have hne : zs ≠ [] := fun e => by simp [e] at hlt
   have h1 := pow_le_val zs hn hne
-  have h2 : 2 ^ (W * k) ≤ 2 ^ (W * (zs.length - 1)) := Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ (by omega))
-  omega
+  have h2 : 2 ^ (W * k) ≤ 2 ^ (W * (zs.length - 1)) := Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ (by cxx_omega))
+  cxx_omega
 
 /-- The magnitude of a number is its absolute value. -/
 theorem natAbs_toInt (xs : List (BitVec W)) (s : BitVec 8) : (toInt xs s).natAbs = value xs := by
@@ -516,18 +522,18 @@ theorem log2_val (xs : List (BitVec W)) (hn : Normalized xs) (hne : xs ≠ []) :
   generalize W * (xs.length - 1) = k at hlo ⊢
   have h1 := Nat.log2_self_le hb
   have h2 := Nat.lt_log2_self (n := b)
-  rw [Nat.log2_eq_iff (by have := Nat.two_pow_pos k; have := Nat.mul_le_mul_left (2 ^ k) (Nat.one_le_iff_ne_zero.mpr hb); omega)]
+  rw [Nat.log2_eq_iff (by have := Nat.two_pow_pos k; have := Nat.mul_le_mul_left (2 ^ k) (Nat.one_le_iff_ne_zero.mpr hb); cxx_omega)]
   constructor
   · rw [Nat.pow_add]
     have := Nat.mul_le_mul_left (2 ^ k) h1
-    omega
-  · rw [show k + b.log2 + 1 = k + (b.log2 + 1) by omega, Nat.pow_add]
+    cxx_omega
+  · rw [show k + b.log2 + 1 = k + (b.log2 + 1) by cxx_omega, Nat.pow_add]
     have := Nat.mul_le_mul_left (2 ^ k) (Nat.succ_le_of_lt h2)
     rw [Nat.mul_succ] at this
-    omega
+    cxx_omega
 
 /-- A number whose `toInt` is a natural `v` has the value `v`. -/
 theorem value_eq_of_toInt {xs : List (BitVec W)} {s : BitVec 8} {v : Nat} (h : toInt xs s = v) : value xs = v := by
-  unfold toInt at h; split at h <;> omega
+  unfold toInt at h; split at h <;> cxx_omega
 
 end BigIntBasics

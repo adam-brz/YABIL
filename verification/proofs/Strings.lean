@@ -27,7 +27,7 @@ theorem string_keep {M M' : Mem} {p : Nat} {cs : List (BitVec 8)} (h : stringAt 
   obtain ⟨pb, pp, he, hlt⟩ := stringAt_blk_lt h hwf
   simp only [Ptr.loc.injEq] at he
   obtain ⟨b', hd', hv'⟩ := stringAt_data h
-  refine stringAt_congr h (Mem.read_of_val_eq (hf p (by omega) hp)) (fun d b hdd hb => hf b ?_ (hd d b hdd hb))
+  refine stringAt_congr h (Mem.read_of_val_eq (hf p (by cxx_omega) hp)) (fun d b hdd hb => hf b ?_ (hd d b hdd hb))
   rw [stringData_unique hdd hd'] at hb
   simp [Ptr.block] at hb
   subst hb
@@ -49,9 +49,9 @@ theorem string_dtor_free {M : Mem} {p : Nat} {cs : List (BitVec 8)} (h : stringA
     subst e
     simp [Mem.read_loc, hv'] at hr
   obtain ⟨b'', hr, _⟩ := id h
-  refine wp_string_dtor h hwf _ _ (fun M' hfr _ hwf' hn' _ => ⟨?_, hK _ (Mem.wf_deallocate hwf' (by omega))
-    (by simp [hn']) (fun b hb hd => by rw [Mem.val_deallocate_ne hb, hfr b hd])⟩)
-  rw [hfr p hne]
+  refine wp_string_dtor h hwf _ _ (fun M' hk _ hn' => ⟨?_, hK _ (Mem.wf_deallocate hk.wf (by cxx_omega))
+    (by simp [hn']) (fun b hb hd => by rw [Mem.val_deallocate_ne hb, hk.val_of_next_eq hwf hn' b hd])⟩)
+  rw [hk.val_of_next_eq hwf hn' p hne]
   exact Mem.val_isSome_of_read hr
 
 end Strings

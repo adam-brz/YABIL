@@ -71,7 +71,7 @@ theorem divide_throws_zero (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat)
   rw [Cpp.yabil.bigint.BigInt.divide]
   cxx_vcgen
   refine is_zero_correct ob op [] m hy _ _ ⟨fun _ => ?_, fun h => absurd (by decide) h⟩
-  exact ctor_literal_frame m hwf _ _ _ (fun M' a b c => ⟨rfl, a, by omega, c⟩)
+  exact ctor_literal_frame m hwf _ _ _ (fun M' a b c => ⟨rfl, a, by cxx_omega, c⟩)
 
 /-- **`x / y` for `y == 0`** throws `std::invalid_argument`: in the `int64_t` shortcut when `x` fits, else in
 `divide`. -/
@@ -80,18 +80,18 @@ theorem div_throws_zero (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (r
     (hy : bigIntAt m ob op [] 0) (hwx : WellFormed xs sx) (hxl : xs.length < 2 ^ 53) (Q : Unit → Mem → Prop) :
     wp (Cpp.yabil.bigint.BigInt.«operator/» (.loc tb tp) (.loc ob op) (.loc rb rp)) Q (ThrowsZero m) m := by
   have hW64 : W ≤ 64 := by simp [W, CppType.yabil.bigint.bigint_base_t.width]
-  have hlx : W * xs.length < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ hW64) (by omega)
+  have hlx : W * xs.length < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ hW64) (by cxx_omega)
   have hw0 : WellFormed ([] : List (BitVec W)) 0 := ⟨by simp [Normalized], fun _ => rfl, Or.inl rfl⟩
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator/»]
   refine fits_correct tb tp ob op xs [] sx 0 m hwf hx hy hwx hw0 hlx (by simp) _ _
     (fun M1 f hwf1 hfr1 hn1 hf => ⟨fun _ => ?_, fun _ => ?_⟩)
   · refine is_zero_correct ob op [] M1 (bigIntAt_frame hy hwf hfr1).1 _ _ ⟨fun _ => ?_, fun h => absurd (by decide) h⟩
-    exact ctor_literal_frame M1 hwf1 _ _ _ (fun M' a b c => ⟨rfl, a, by omega, fun b hb => by
-      rw [c b (by omega), hfr1 b hb]⟩)
+    exact ctor_literal_frame M1 hwf1 _ _ _ (fun M' a b c => ⟨rfl, a, by cxx_omega, fun b hb => by
+      rw [c b (by cxx_omega), hfr1 b hb]⟩)
   · have hA1 : ∀ (v : Val) b, b < M1.next → (M1.allocate v).val b = M1.val b := fun _ _ hb => Mem.val_allocate_ne (Nat.ne_of_lt hb)
     refine wp_consequence (fun _ _ h => h) (fun e M' ⟨h1, h2, h3, h4⟩ =>
-      ⟨by rw [h4 _ (by simp)]; simp [Mem.val_allocate], h1, Mem.wf_deallocate h2 (b := M1.next) (by simp at h3; omega), by simp at h3 ⊢; omega,
-      fun b hb => by rw [Mem.val_deallocate_ne (by omega), h4 b (by simp; omega), hA1 _ b (by omega), hfr1 b hb]⟩)
+      ⟨by rw [h4 _ (by simp)]; simp [Mem.val_allocate], h1, Mem.wf_deallocate h2 (b := M1.next) (by simp at h3; cxx_omega), by simp at h3 ⊢; cxx_omega,
+      fun b hb => by rw [Mem.val_deallocate_ne (by cxx_omega), h4 b (by simp; cxx_omega), hA1 _ b (by cxx_omega), hfr1 b hb]⟩)
       (divide_throws_zero tb tp ob op M1.next [] _ (Mem.wf_allocate hwf1 _)
         (bigIntAt_frame (bigIntAt_frame hy hwf hfr1) hwf1 (hA1 _)).1 _)
 
@@ -104,8 +104,8 @@ theorem divAssign_throws_zero (tb : Nat) (tp : List Nat) (ob : Nat) (op : List N
   have hA0 : ∀ b, b < m.next → (m.allocate CppClass.yabil.bigint.BigInt.indeterminate).val b = m.val b :=
     fun b hb => Mem.val_allocate_ne (Nat.ne_of_lt hb)
   refine wp_consequence (fun _ _ h => h) (fun e M' ⟨h1, h2, h3, h4⟩ => ⟨by rw [h4 _ (by simp)]; simp [Mem.val_allocate],
-    h1, Mem.wf_deallocate h2 (b := m.next) (by simp at h3; omega), by simp at h3 ⊢; omega,
-    fun b hb => by rw [Mem.val_deallocate_ne (by omega), h4 b (by simp; omega), hA0 b hb]⟩)
+    h1, Mem.wf_deallocate h2 (b := m.next) (by simp at h3; cxx_omega), by simp at h3 ⊢; cxx_omega,
+    fun b hb => by rw [Mem.val_deallocate_ne (by cxx_omega), h4 b (by simp; cxx_omega), hA0 b hb]⟩)
     (div_throws_zero tb tp ob op m.next [] xs sx _ (Mem.wf_allocate hwf _) (bigIntAt_frame hx hwf hA0)
       (bigIntAt_frame hy hwf hA0) hwx hxl _)
 
@@ -118,7 +118,7 @@ theorem modAssign_throws_zero (tb : Nat) (tp : List Nat) (ob : Nat) (op : List N
     fun b hb => Mem.val_allocate_ne (Nat.ne_of_lt hb)
   exact mod_throws_zero tb tp ob op m.next [] _ (Mem.wf_allocate hwf _) (bigIntAt_frame hy hwf hA0).1 _ _
     (fun e M' h1 h2 h3 h4 => ⟨by rw [h4 _ (by simp)]; simp [Mem.val_allocate], h1,
-      Mem.wf_deallocate h2 (b := m.next) (by simp at h3; omega), by simp at h3 ⊢; omega,
-      fun b hb => by rw [Mem.val_deallocate_ne (by omega), h4 b (by simp; omega), hA0 b hb]⟩)
+      Mem.wf_deallocate h2 (b := m.next) (by simp at h3; cxx_omega), by simp at h3 ⊢; cxx_omega,
+      fun b hb => by rw [Mem.val_deallocate_ne (by cxx_omega), h4 b (by simp; cxx_omega), hA0 b hb]⟩)
 
 end DivAssignProofs

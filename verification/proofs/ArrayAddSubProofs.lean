@@ -49,7 +49,7 @@ theorem addInv_arith (out la lb : List (BitVec W)) (c0 cy d co : BitVec W) (i : 
   have hmul := congrArg (2 ^ (W * i) * ·) hstep
   simp only [Nat.mul_add] at hmul
   rw [Nat.mul_assoc]
-  omega
+  cxx_omega
 
 /-! ## `add_arrays_with_carry` -/
 
@@ -83,7 +83,7 @@ theorem add_arrays_with_carry_correct (a b r : Ptr) (la lb lr : List (BitVec W))
         value out = value la + value lb + c.toNat ∧ elemsAt m' a la ∧ elemsAt m' b lb ∧ KeepsExcept (· = rk) m m' ∧
         (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.add_arrays_with_carry]
-  have hule : nb.ule na = true := by simp [BitVec.ule]; omega
+  have hule : nb.ule na = true := by simp [BitVec.ule]; cxx_omega
   simp only [hule]
   refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
@@ -105,45 +105,45 @@ theorem add_arrays_with_carry_correct (a b r : Ptr) (la lb lr : List (BitVec W))
       ∀ es, m.val rk = some (.array es) → ∃ es', (M.deallocate m.next).val rk = some (.array es') ∧
         es'.length = es.length := fun M hM es h => by
     obtain ⟨es', h', hl'⟩ := hM es h
-    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; omega)]; exact h', hl'⟩
+    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
     (AddInv m m.next rk a b r la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
-  · exact ⟨0, hi1, by simp, by simp, hc, hm1 ha, hm1 hb, lr, hm1 hr0, by omega, by rw [hla]; exact hz,
+  · exact ⟨0, hi1, by simp, by simp, hc, hm1 ha, hm1 hb, lr, hm1 hr0, by cxx_omega, by rw [hla]; exact hz,
       by simp [value], hl1⟩
   · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hz', hsum, hl'⟩ hR
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; omega
+    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
         (AddInv m m.next rk a b r la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
-      · exact ⟨i, hi, by omega, by omega, hcy, ha', hb', out, hr', hlen, hz', hsum, hl'⟩
+      · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, ha', hb', out, hr', hlen, hz', hsum, hl'⟩
       · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hz', hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; omega
+        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; cxx_omega
           rw [hin, ← hla, List.take_of_length_le (Nat.le_refl _),
-            List.take_of_length_le (by omega : lb.length ≤ la.length)] at hsum
+            List.take_of_length_le (by cxx_omega : lb.length ≤ la.length)] at hsum
           have hsome := Mem.val_isSome_of_read hi
           -- `cxx_vcgen` splits `if (carry)` into the two implications.
           refine ⟨KeepsExcept.refl _ hR2.wf, fun hR3 => ⟨fun hne => ?_, fun hc0' => ?_⟩⟩
           rotate_left
           · have hc0 : cy = 0 := by simpa using hc0'
             subst hc0
-            refine ⟨hsome, out, arrayAt_deallocate (hr' (by omega)) _ (hnext hr0 (by omega)), by omega, ?_,
+            refine ⟨hsome, out, arrayAt_deallocate (hr' (by cxx_omega)) _ (hnext hr0 (by cxx_omega)), by cxx_omega, ?_,
               ha'.deallocate _ (hnext ha), hb'.deallocate _ (hnext hb), by cxx_kept, hfree _ hl'⟩
             rw [value_eq_take_last out la.length hlen]
             have : out[la.length] = 0 := by
-              rw [List.getElem?_eq_getElem (by omega)] at hz'; exact Option.some.inj hz'
+              rw [List.getElem?_eq_getElem (by cxx_omega)] at hz'; exact Option.some.inj hz'
             rw [this]; simpa using hsum
           · try cxx_vcgen
-            have hko : la.length < out.length := by omega
+            have hko : la.length < out.length := by cxx_omega
             refine ⟨_, hi, i, by simp, ?_⟩
-            rw [hin, ← hla, wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
-            have hrA := hr' (by omega)
+            rw [hin, ← hla, wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+            have hrA := hr' (by cxx_omega)
             obtain ⟨m2, hw2⟩ := arrayAt_write_exists hrA _ hko (Storable.toVal cy)
             have hr2 := arrayAt_write hrA _ hko cy hw2
             obtain ⟨rb, rq, hrq, hrblk⟩ := arrayAt_loc hrA (la.length : Int)
@@ -151,7 +151,7 @@ theorem add_arrays_with_carry_correct (a b r : Ptr) (la lb lr : List (BitVec W))
             rw [hrq] at hw2'
             have ha2 := ha'.write_other_block rb rq _ hw2' (fun hl => hra hl rb hrblk)
             have hb2 := hb'.write_other_block rb rq _ hw2' (fun hl => hrb hl rb hrblk)
-            have hrbib : rb ≠ m.next := fun e => hnext hr0 (by omega) (hrblk.trans (by rw [e]))
+            have hrbib : rb ≠ m.next := fun e => hnext hr0 (by cxx_omega) (hrblk.trans (by rw [e]))
             have hrbk : rb = rk := hrk rb hrblk
             have hi2 : m2.read (.loc m.next []) = some (.bv 64 i) := by
               rw [Mem.read_write_other m' m2 rb rq _ m.next [] hw2' (Or.inl hrbib), hi]
@@ -164,61 +164,61 @@ theorem add_arrays_with_carry_correct (a b r : Ptr) (la lb lr : List (BitVec W))
               rw [hre, Ptr.offset_elem] at hw2
               obtain ⟨e2, h2, l2⟩ := Mem.write_array_length _ _ _ _ _ (by simp) hw2 e1 h1
               exact ⟨e2, h2, l2.trans l1⟩
-            refine ⟨m2, hw2, Mem.val_isSome_of_read hi2, out.set la.length cy, arrayAt_deallocate hr2 _ (hnext hr0 (by omega)),
-              by simp; omega, ?_, ha2.deallocate _ (hnext ha), hb2.deallocate _ (hnext hb), by cxx_kept, hfree _ hl2⟩
+            refine ⟨m2, hw2, Mem.val_isSome_of_read hi2, out.set la.length cy, arrayAt_deallocate hr2 _ (hnext hr0 (by cxx_omega)),
+              by simp; cxx_omega, ?_, ha2.deallocate _ (hnext ha), hb2.deallocate _ (hnext hb), by cxx_kept, hfree _ hl2⟩
             rw [value_eq_take_last _ la.length (by simpa using hlen), List.take_set_of_le (Nat.le_refl _)]
             simp only [List.getElem_set_self]
-            omega
-        · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; omega
-          have hka : i.toNat < la.length := by omega
-          have hko : i.toNat < out.length := by omega
+            cxx_omega
+        · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+          have hka : i.toNat < la.length := by cxx_omega
+          have hko : i.toNat < out.length := by cxx_omega
           refine ⟨_, hi, i, by simp, ?_⟩
-          rw [wp_ptrAdd_nat_arrayAt (ha' (by omega)) _ (Nat.le_of_lt hka)]
-          refine ⟨_, read_offset_arrayAt (ha' (by omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-          rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
+          rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hka)]
+          refine ⟨_, read_offset_arrayAt (ha' (by cxx_omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+          rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
           cxx_unfold
           cxx_vcgen
-          obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, hb3, hr3, hk3, hl3⟩ := iteration_mem hR2.wf hi hrk hl' ha' hb' (hr' (by omega)) hko hra hrb
-            (hnext ha) (hnext hb) (hnext hr0 (by omega)) (la[i.toNat] + cy + 0#W)
-          have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; omega
+          obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, hb3, hr3, hk3, hl3⟩ := iteration_mem hR2.wf hi hrk hl' ha' hb' (hr' (by cxx_omega)) hko hra hrb
+            (hnext ha) (hnext hb) (hnext hr0 (by cxx_omega)) (la[i.toNat] + cy + 0#W)
+          have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
           obtain ⟨hstep, hco⟩ := addCarry_step W_pos cy la[i.toNat] 0#W hcy
           simp only [Arith.ofBool] at hstep hco
-          refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by omega, by omega, hco, ha3, hb3,
+          refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco, ha3, hb3,
             out.set i.toNat _, hr3, by simpa using hlen, ?_, ?_,
             hl3⟩, ?_⟩
-          · rw [List.getElem?_set_ne (by omega)]; exact hz'
+          · rw [List.getElem?_set_ne (by cxx_omega)]; exact hz'
           · rw [hi1]
             refine addInv_arith out la lb c cy _ _ i.toNat hko hka hsum ?_
             have : limbAt lb i.toNat = 0#W := by
-              simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by omega : lb.length ≤ i.toNat)]
+              simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by cxx_omega : lb.length ≤ i.toNat)]
             rw [this]; exact hstep
-          · rw [cnt_eq hi3, cnt_eq hi, hi1]; omega
-    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; omega
-      have hka : i.toNat < la.length := by omega
-      have hkb : i.toNat < lb.length := by omega
-      have hko : i.toNat < out.length := by omega
+          · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
+    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+      have hka : i.toNat < la.length := by cxx_omega
+      have hkb : i.toNat < lb.length := by cxx_omega
+      have hko : i.toNat < out.length := by cxx_omega
       refine ⟨_, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (ha' (by omega)) _ (Nat.le_of_lt hka)]
-      refine ⟨_, read_offset_arrayAt (ha' (by omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hb' (by omega)) _ (Nat.le_of_lt hkb)]
-      refine ⟨_, read_offset_arrayAt (hb' (by omega)) _ hkb, lb[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
+      rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hka)]
+      refine ⟨_, read_offset_arrayAt (ha' (by cxx_omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hb' (by cxx_omega)) _ (Nat.le_of_lt hkb)]
+      refine ⟨_, read_offset_arrayAt (hb' (by cxx_omega)) _ hkb, lb[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
       cxx_unfold
       cxx_vcgen
-      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, hb3, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' ha' hb' (hr' (by omega)) hko hra hrb
-        (hnext ha) (hnext hb) (hnext hr0 (by omega)) (la[i.toNat] + cy + lb[i.toNat])
-      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; omega
+      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, hb3, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' ha' hb' (hr' (by cxx_omega)) hko hra hrb
+        (hnext ha) (hnext hb) (hnext hr0 (by cxx_omega)) (la[i.toNat] + cy + lb[i.toNat])
+      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
       obtain ⟨hstep, hco⟩ := addCarry_step W_pos cy la[i.toNat] lb[i.toNat] hcy
       simp only [Arith.ofBool] at hstep hco
-      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by omega, by omega, hco, ha3, hb3,
+      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco, ha3, hb3,
         out.set i.toNat _, hr3, by simpa using hlen, ?_, ?_,
             hl3⟩, ?_⟩
-      · rw [List.getElem?_set_ne (by omega)]; exact hz'
+      · rw [List.getElem?_set_ne (by cxx_omega)]; exact hz'
       · rw [hi1]
         refine addInv_arith out la lb c cy _ _ i.toNat hko hka hsum ?_
         have : limbAt lb i.toNat = lb[i.toNat] := by simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkb]
-        rw [this]; omega
-      · rw [cnt_eq hi3, cnt_eq hi, hi1]; omega
+        rw [this]; cxx_omega
+      · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
 
 /-- **`add_arrays(a, a_size, b, b_size, r)`**, the addition `operator+` and `+=` use: for any `a`,
 any `b` with `b_size ≤ a_size` and any output array `r` of `a_size + 1` limbs that does not
@@ -253,7 +253,7 @@ theorem subInv_arith (out la lb : List (BitVec W)) (c0 cy d co : BitVec W) (i : 
   have hmul := congrArg (2 ^ (W * i) * ·) hstep
   simp only [Nat.mul_add] at hmul
   rw [Nat.mul_assoc]
-  omega
+  cxx_omega
 
 /-- The state of both loops of `sub_arrays_with_borrow` after `i` limbs (`lo ≤ i ≤ hi`): the
 counter, the operands unchanged, a borrow of 0 or 1, `r[0..i) + b[0..i) + borrow_in = a[0..i) + borrow · 2^(W·i)`,
@@ -284,7 +284,7 @@ theorem sub_arrays_with_borrow_wrap_correct (a b r : Ptr) (la lb lr : List (BitV
         elemsAt m' a la ∧ elemsAt m' b lb ∧ KeepsExcept (· = rk) m m' ∧
         (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.sub_arrays_with_borrow]
-  have hule : nb.ule na = true := by simp [BitVec.ule]; omega
+  have hule : nb.ule na = true := by simp [BitVec.ule]; cxx_omega
   simp only [hule]
   refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
@@ -305,73 +305,73 @@ theorem sub_arrays_with_borrow_wrap_correct (a b r : Ptr) (la lb lr : List (BitV
       ∀ es, m.val rk = some (.array es) → ∃ es', (M.deallocate m.next).val rk = some (.array es') ∧
         es'.length = es.length := fun M hM es h => by
     obtain ⟨es', h', hl'⟩ := hM es h
-    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; omega)]; exact h', hl'⟩
+    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
     (SubInv m m.next rk a b r la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
-  · exact ⟨0, hi1, by simp, by simp, hc, hm1 ha, hm1 hb, lr, hm1 hr, by omega, by simp [value], hl1⟩
+  · exact ⟨0, hi1, by simp, by simp, hc, hm1 ha, hm1 hb, lr, hm1 hr, by cxx_omega, by simp [value], hl1⟩
   · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hsum, hl'⟩ hR
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; omega
+    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
         (SubInv m m.next rk a b r la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
-      · exact ⟨i, hi, by omega, by omega, hcy, ha', hb', out, hr', hlen, hsum, hl'⟩
+      · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, ha', hb', out, hr', hlen, hsum, hl'⟩
       · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; omega
+        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; cxx_omega
           rw [hin, ← hla, List.take_of_length_le (Nat.le_refl _),
-            List.take_of_length_le (by omega : lb.length ≤ la.length),
-            List.take_of_length_le (by omega : out.length ≤ la.length)] at hsum
+            List.take_of_length_le (by cxx_omega : lb.length ≤ la.length),
+            List.take_of_length_le (by cxx_omega : out.length ≤ la.length)] at hsum
           refine ⟨KeepsExcept.refl _ hR2.wf, fun hR3 => ?_⟩
-          refine ⟨Mem.val_isSome_of_read hi, out, hr'.deallocate _ (fun _ => hnext hr0 (by omega)), by omega,
+          refine ⟨Mem.val_isSome_of_read hi, out, hr'.deallocate _ (fun _ => hnext hr0 (by cxx_omega)), by cxx_omega,
             ⟨cy.toNat, hcy, by rw [← hla]; exact hsum⟩, ha'.deallocate _ (hnext ha), hb'.deallocate _ (hnext hb),
             by cxx_kept, hfree _ hl'⟩
-        · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; omega
-          have hka : i.toNat < la.length := by omega
-          have hko : i.toNat < out.length := by omega
+        · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+          have hka : i.toNat < la.length := by cxx_omega
+          have hko : i.toNat < out.length := by cxx_omega
           refine ⟨_, hi, i, by simp, ?_⟩
-          rw [wp_ptrAdd_nat_arrayAt (ha' (by omega)) _ (Nat.le_of_lt hka)]
-          refine ⟨_, read_offset_arrayAt (ha' (by omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-          rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
+          rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hka)]
+          refine ⟨_, read_offset_arrayAt (ha' (by cxx_omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+          rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
           cxx_unfold
           cxx_vcgen
-          obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, hb3, hr3, hk3, hl3⟩ := iteration_mem hR2.wf hi hrk hl' ha' hb' (hr' (by omega)) hko hra hrb
-            (hnext ha) (hnext hb) (hnext hr0 (by omega)) (la[i.toNat] - 0#W - cy)
-          have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; omega
+          obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, hb3, hr3, hk3, hl3⟩ := iteration_mem hR2.wf hi hrk hl' ha' hb' (hr' (by cxx_omega)) hko hra hrb
+            (hnext ha) (hnext hb) (hnext hr0 (by cxx_omega)) (la[i.toNat] - 0#W - cy)
+          have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
           obtain ⟨hstep, hco⟩ := subBorrow_step W_pos cy la[i.toNat] 0#W hcy
           simp only [Arith.ofBool] at hstep hco
-          refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by omega, by omega, hco, ha3, hb3,
+          refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco, ha3, hb3,
             out.set i.toNat _, hr3, by simpa using hlen, ?_,
             hl3⟩, ?_⟩
           · rw [hi1]
             refine subInv_arith out la lb c cy _ _ i.toNat hko hka hsum ?_
             have : limbAt lb i.toNat = 0#W := by
-              simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by omega : lb.length ≤ i.toNat)]
+              simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by cxx_omega : lb.length ≤ i.toNat)]
             rw [this]; exact hstep
-          · rw [cnt_eq hi3, cnt_eq hi, hi1]; omega
-    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; omega
-      have hka : i.toNat < la.length := by omega
-      have hkb : i.toNat < lb.length := by omega
-      have hko : i.toNat < out.length := by omega
+          · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
+    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+      have hka : i.toNat < la.length := by cxx_omega
+      have hkb : i.toNat < lb.length := by cxx_omega
+      have hko : i.toNat < out.length := by cxx_omega
       refine ⟨_, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (ha' (by omega)) _ (Nat.le_of_lt hka)]
-      refine ⟨_, read_offset_arrayAt (ha' (by omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hb' (by omega)) _ (Nat.le_of_lt hkb)]
-      refine ⟨_, read_offset_arrayAt (hb' (by omega)) _ hkb, lb[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
+      rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hka)]
+      refine ⟨_, read_offset_arrayAt (ha' (by cxx_omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hb' (by cxx_omega)) _ (Nat.le_of_lt hkb)]
+      refine ⟨_, read_offset_arrayAt (hb' (by cxx_omega)) _ hkb, lb[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
       cxx_unfold
       cxx_vcgen
-      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, hb3, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' ha' hb' (hr' (by omega)) hko hra hrb
-        (hnext ha) (hnext hb) (hnext hr0 (by omega)) (la[i.toNat] - lb[i.toNat] - cy)
-      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; omega
+      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, hb3, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' ha' hb' (hr' (by cxx_omega)) hko hra hrb
+        (hnext ha) (hnext hb) (hnext hr0 (by cxx_omega)) (la[i.toNat] - lb[i.toNat] - cy)
+      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
       obtain ⟨hstep, hco⟩ := subBorrow_step W_pos cy la[i.toNat] lb[i.toNat] hcy
       simp only [Arith.ofBool] at hstep hco
-      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by omega, by omega, hco, ha3, hb3,
+      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco, ha3, hb3,
         out.set i.toNat _, hr3, by simpa using hlen, ?_,
             hl3⟩, ?_⟩
       · rw [hi1]
@@ -379,7 +379,7 @@ theorem sub_arrays_with_borrow_wrap_correct (a b r : Ptr) (la lb lr : List (BitV
         have : limbAt lb i.toNat = lb[i.toNat] := by
           simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkb]
         rw [this]; exact hstep
-      · rw [cnt_eq hi3, cnt_eq hi, hi1]; omega
+      · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
 
 /-- **`sub_arrays_with_borrow(a, a_size, b, b_size, r, borrow)`** for any `a`, any `b` with
 `b_size ≤ a_size` (its `assert`) and `b + borrow ≤ a`, and any output array `r` of `a_size` limbs
@@ -403,11 +403,11 @@ theorem sub_arrays_with_borrow_correct (a b r : Ptr) (la lb lr : List (BitVec W)
   have hlt := value_lt out
   rw [hlen] at hlt
   have hk0 : k = 0 := by
-    rcases (by omega : k = 0 ∨ k = 1) with h | h
+    rcases (by cxx_omega : k = 0 ∨ k = 1) with h | h
     · exact h
-    · rw [h] at hs; omega
+    · rw [h] at hs; cxx_omega
   rw [hk0] at hs
-  omega
+  cxx_omega
 
 /-- **`sub_arrays(a, a_size, b, b_size, r)`**, the subtraction `operator+` and `-=` use: for any
 `a ≥ b` with `b_size ≤ a_size` and any output array `r` of `a_size` limbs that does not overlap
@@ -456,10 +456,10 @@ Each limb is read before the same limb of the result is written, so the operand 
 `i` limbs, the result's first `i` limbs and its own limbs from `i` on. -/
 
 theorem getElem_of_drop_eq {α : Type} {out l : List α} {i : Nat} (h : out.drop i = l.drop i) (hlen : out.length = l.length)
-    (hi : i < l.length) : out[i]'(by omega) = l[i] := by
+    (hi : i < l.length) : out[i]'(by cxx_omega) = l[i] := by
   have := congrArg (fun l => l[0]?) h
   simp only [List.getElem?_drop, Nat.add_zero] at this
-  rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem hi] at this
+  rw [List.getElem?_eq_getElem (by cxx_omega), List.getElem?_eq_getElem hi] at this
   exact Option.some.inj this
 
 theorem drop_succ_of_drop_eq {α : Type} {out l : List α} {i : Nat} (h : out.drop i = l.drop i) :
@@ -496,7 +496,7 @@ theorem add_arrays_with_carry_inplace_correct (a b : Ptr) (la lb : List (BitVec 
         value out = value la + value lb + c.toNat ∧ elemsAt m' b lb ∧ KeepsExcept (· = rk) m m' ∧
         (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.add_arrays_with_carry]
-  have hule : nb.ule na = true := by simp [BitVec.ule]; omega
+  have hule : nb.ule na = true := by simp [BitVec.ule]; cxx_omega
   simp only [hule]
   refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
@@ -516,7 +516,7 @@ theorem add_arrays_with_carry_inplace_correct (a b : Ptr) (la lb : List (BitVec 
       ∀ es, m.val rk = some (.array es) → ∃ es', (M.deallocate m.next).val rk = some (.array es') ∧
         es'.length = es.length := fun M hM es h => by
     obtain ⟨es', h', hl'⟩ := hM es h
-    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; omega)]; exact h', hl'⟩
+    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   have hnil : ∀ M : Mem, elemsAt M a ([] : List (BitVec W)) := fun _ h => absurd h (by simp)
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
     (AddInvIP m m.next rk a b la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
@@ -525,84 +525,84 @@ theorem add_arrays_with_carry_inplace_correct (a b : Ptr) (la lb : List (BitVec 
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; omega
+    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
         (AddInvIP m m.next rk a b la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
-      · exact ⟨i, hi, by omega, by omega, hcy, hb', out, ha', hlen, hdrop, hsum, hl'⟩
+      · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, hb', out, ha', hlen, hdrop, hsum, hl'⟩
       · rintro cy m' ⟨i, hi, hlo, hhi, hcy, hb', out, ha', hlen, hdrop, hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; omega
+        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; cxx_omega
           rw [hin, ← hla, List.take_of_length_le (Nat.le_refl _),
-            List.take_of_length_le (by omega : lb.length ≤ la.length),
-            List.take_of_length_le (by omega : out.length ≤ la.length)] at hsum
+            List.take_of_length_le (by cxx_omega : lb.length ≤ la.length),
+            List.take_of_length_le (by cxx_omega : out.length ≤ la.length)] at hsum
           have hsome := Mem.val_isSome_of_read hi
           have hc0 : cy = 0 := by
             rcases Nat.eq_zero_or_pos cy.toNat with h | h
             · exact BitVec.eq_of_toNat_eq (by simpa using h)
             · have := Nat.le_mul_of_pos_right (2 ^ (W * la.length)) h
-              omega
+              cxx_omega
           subst hc0
           refine ⟨KeepsExcept.refl _ hR2.wf, fun hR3 => ⟨fun hne => by simp at hne, fun _ => ?_⟩⟩
-          refine ⟨hsome, out, ha'.deallocate _ (fun h => hnext ha (by omega)), by omega, by simpa using hsum,
+          refine ⟨hsome, out, ha'.deallocate _ (fun h => hnext ha (by cxx_omega)), by cxx_omega, by simpa using hsum,
             hb'.deallocate _ (hnext hb), by cxx_kept, hfree _ hl'⟩
-        · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; omega
-          have hka : i.toNat < la.length := by omega
-          have hko : i.toNat < out.length := by omega
+        · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+          have hka : i.toNat < la.length := by cxx_omega
+          have hko : i.toNat < out.length := by cxx_omega
           have hx := getElem_of_drop_eq hdrop hlen hka
           refine ⟨_, hi, i, by simp, ?_⟩
-          rw [wp_ptrAdd_nat_arrayAt (ha' (by omega)) _ (Nat.le_of_lt hko)]
-          refine ⟨_, read_offset_arrayAt (ha' (by omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-          rw [wp_ptrAdd_nat_arrayAt (ha' (by omega)) _ (Nat.le_of_lt hko)]
+          rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+          refine ⟨_, read_offset_arrayAt (ha' (by cxx_omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+          rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hko)]
           cxx_unfold
           cxx_vcgen
-          obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, hb3, hr3, hk3, hl3⟩ := iteration_mem hR2.wf hi hrk hl' (hnil m') hb' (ha' (by omega)) hko
-            (fun h => absurd h (by simp)) hrb (fun h => absurd h (by simp)) (hnext hb) (hnext ha (by omega))
+          obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, hb3, hr3, hk3, hl3⟩ := iteration_mem hR2.wf hi hrk hl' (hnil m') hb' (ha' (by cxx_omega)) hko
+            (fun h => absurd h (by simp)) hrb (fun h => absurd h (by simp)) (hnext hb) (hnext ha (by cxx_omega))
             (out[i.toNat] + cy + 0#W)
-          have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; omega
+          have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
           obtain ⟨hstep, hco⟩ := addCarry_step W_pos cy out[i.toNat] 0#W hcy
           simp only [Arith.ofBool] at hstep hco
-          refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by omega, by omega, hco, hb3,
+          refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco, hb3,
             out.set i.toNat _, hr3, by simpa using hlen, ?_, ?_,
             hl3⟩, ?_⟩
           · rw [hi1, drop_set_succ]; exact drop_succ_of_drop_eq hdrop
           · rw [hi1]
             refine addInv_arith out la lb c cy _ _ i.toNat hko hka hsum ?_
             have : limbAt lb i.toNat = 0#W := by
-              simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by omega : lb.length ≤ i.toNat)]
+              simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by cxx_omega : lb.length ≤ i.toNat)]
             rw [this, ← hx]; exact hstep
-          · rw [cnt_eq hi3, cnt_eq hi, hi1]; omega
-    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; omega
-      have hka : i.toNat < la.length := by omega
-      have hkb : i.toNat < lb.length := by omega
-      have hko : i.toNat < out.length := by omega
+          · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
+    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+      have hka : i.toNat < la.length := by cxx_omega
+      have hkb : i.toNat < lb.length := by cxx_omega
+      have hko : i.toNat < out.length := by cxx_omega
       have hx := getElem_of_drop_eq hdrop hlen hka
       refine ⟨_, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (ha' (by omega)) _ (Nat.le_of_lt hko)]
-      refine ⟨_, read_offset_arrayAt (ha' (by omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hb' (by omega)) _ (Nat.le_of_lt hkb)]
-      refine ⟨_, read_offset_arrayAt (hb' (by omega)) _ hkb, lb[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (ha' (by omega)) _ (Nat.le_of_lt hko)]
+      rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+      refine ⟨_, read_offset_arrayAt (ha' (by cxx_omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hb' (by cxx_omega)) _ (Nat.le_of_lt hkb)]
+      refine ⟨_, read_offset_arrayAt (hb' (by cxx_omega)) _ hkb, lb[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hko)]
       cxx_unfold
       cxx_vcgen
-      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, hb3, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' (hnil m') hb' (ha' (by omega)) hko
-        (fun h => absurd h (by simp)) hrb (fun h => absurd h (by simp)) (hnext hb) (hnext ha (by omega))
+      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, hb3, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' (hnil m') hb' (ha' (by cxx_omega)) hko
+        (fun h => absurd h (by simp)) hrb (fun h => absurd h (by simp)) (hnext hb) (hnext ha (by cxx_omega))
         (out[i.toNat] + cy + lb[i.toNat])
-      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; omega
+      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
       obtain ⟨hstep, hco⟩ := addCarry_step W_pos cy out[i.toNat] lb[i.toNat] hcy
       simp only [Arith.ofBool] at hstep hco
-      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by omega, by omega, hco, hb3,
+      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco, hb3,
         out.set i.toNat _, hr3, by simpa using hlen, ?_, ?_,
             hl3⟩, ?_⟩
       · rw [hi1, drop_set_succ]; exact drop_succ_of_drop_eq hdrop
       · rw [hi1]
         refine addInv_arith out la lb c cy _ _ i.toNat hko hka hsum ?_
         have : limbAt lb i.toNat = lb[i.toNat] := by simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkb]
-        rw [this, ← hx]; omega
-      · rw [cnt_eq hi3, cnt_eq hi, hi1]; omega
+        rw [this, ← hx]; cxx_omega
+      · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
 
 /-- The state of both loops of `sub_arrays_with_borrow(a, …, b, …, a, borrow)` (the result over `a`) after `i` limbs:
 `a` holds `out`, equal to the old `la` from `i` on, `out[0..i) + b[0..i) + borrow_in = a[0..i) + borrow · 2^(W·i)`, and
@@ -630,7 +630,7 @@ theorem sub_arrays_with_borrow_inplace_left_correct (a b : Ptr) (la lb : List (B
         value out = value la - value lb - c.toNat ∧ elemsAt m' b lb ∧ KeepsExcept (· = rk) m m' ∧
         (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.sub_arrays_with_borrow]
-  have hule : nb.ule na = true := by simp [BitVec.ule]; omega
+  have hule : nb.ule na = true := by simp [BitVec.ule]; cxx_omega
   simp only [hule]
   refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
@@ -652,7 +652,7 @@ theorem sub_arrays_with_borrow_inplace_left_correct (a b : Ptr) (la lb : List (B
       ∀ es, m.val rk = some (.array es) → ∃ es', (M.deallocate m.next).val rk = some (.array es') ∧
         es'.length = es.length := fun M hM es h => by
     obtain ⟨es', h', hl'⟩ := hM es h
-    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; omega)]; exact h', hl'⟩
+    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
     (SubInvL m m.next rk a b la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
   · exact ⟨0, hi1, by simp, by simp, hc, hm1 hb, la, hm1 ha, rfl, rfl, by simp [value], hl1⟩
@@ -660,75 +660,75 @@ theorem sub_arrays_with_borrow_inplace_left_correct (a b : Ptr) (la lb : List (B
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; omega
+    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
         (SubInvL m m.next rk a b la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
-      · exact ⟨i, hi, by omega, by omega, hcy, hb', out, hr', hlen, hdrop, hsum, hl'⟩
+      · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, hb', out, hr', hlen, hdrop, hsum, hl'⟩
       · rintro cy m' ⟨i, hi, hlo, hhi, hcy, hb', out, hr', hlen, hdrop, hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; omega
+        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; cxx_omega
           rw [hin, ← hla, List.take_of_length_le (Nat.le_refl _),
-            List.take_of_length_le (by omega : lb.length ≤ la.length),
-            List.take_of_length_le (by omega : out.length ≤ la.length)] at hsum
+            List.take_of_length_le (by cxx_omega : lb.length ≤ la.length),
+            List.take_of_length_le (by cxx_omega : out.length ≤ la.length)] at hsum
           refine ⟨KeepsExcept.refl _ hR2.wf, fun hR3 => ?_⟩
-          refine ⟨Mem.val_isSome_of_read hi, out, hr'.deallocate _ (fun _ => hnext hr0 (by omega)), by omega, ?_,
+          refine ⟨Mem.val_isSome_of_read hi, out, hr'.deallocate _ (fun _ => hnext hr0 (by cxx_omega)), by cxx_omega, ?_,
             hb'.deallocate _ (hnext hb), by cxx_kept, hfree _ hl'⟩
           -- The final borrow is 0: a borrow of 1 would make `r ≥ 2^(W·a_size)`.
           have hlt := value_lt out
           rw [hlen] at hlt
           have hcy0 : cy.toNat = 0 := by
-            rcases (by omega : cy.toNat = 0 ∨ cy.toNat = 1) with h | h
+            rcases (by cxx_omega : cy.toNat = 0 ∨ cy.toNat = 1) with h | h
             · exact h
-            · rw [h] at hsum; omega
+            · rw [h] at hsum; cxx_omega
           rw [hcy0] at hsum
-          omega
-        · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; omega
-          have hka : i.toNat < la.length := by omega
-          have hko : i.toNat < out.length := by omega
+          cxx_omega
+        · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+          have hka : i.toNat < la.length := by cxx_omega
+          have hko : i.toNat < out.length := by cxx_omega
           have hx := getElem_of_drop_eq hdrop hlen hka
           refine ⟨_, hi, i, by simp, ?_⟩
-          rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
-          refine ⟨_, read_offset_arrayAt (hr' (by omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-          rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
+          rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+          refine ⟨_, read_offset_arrayAt (hr' (by cxx_omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+          rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
           cxx_unfold
           cxx_vcgen
-          obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, hb3, hr3, hk3, hl3⟩ := iteration_mem hR2.wf hi hrk hl' (hnil m') hb' (hr' (by omega)) hko
-            (fun h => absurd h (by simp)) hrb (fun h => absurd h (by simp)) (hnext hb) (hnext hr0 (by omega)) (out[i.toNat] - 0#W - cy)
-          have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; omega
+          obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, hb3, hr3, hk3, hl3⟩ := iteration_mem hR2.wf hi hrk hl' (hnil m') hb' (hr' (by cxx_omega)) hko
+            (fun h => absurd h (by simp)) hrb (fun h => absurd h (by simp)) (hnext hb) (hnext hr0 (by cxx_omega)) (out[i.toNat] - 0#W - cy)
+          have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
           obtain ⟨hstep, hco⟩ := subBorrow_step W_pos cy out[i.toNat] 0#W hcy
           simp only [Arith.ofBool] at hstep hco
-          refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by omega, by omega, hco, hb3,
+          refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco, hb3,
             out.set i.toNat _, hr3, by simpa using hlen, by rw [hi1, drop_set_succ]; exact drop_succ_of_drop_eq hdrop, ?_,
             hl3⟩, ?_⟩
           · rw [hi1]
             refine subInv_arith out la lb c cy _ _ i.toNat hko hka hsum ?_
             have : limbAt lb i.toNat = 0#W := by
-              simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by omega : lb.length ≤ i.toNat)]
+              simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by cxx_omega : lb.length ≤ i.toNat)]
             rw [this, ← hx]; exact hstep
-          · rw [cnt_eq hi3, cnt_eq hi, hi1]; omega
-    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; omega
-      have hka : i.toNat < la.length := by omega
-      have hkb : i.toNat < lb.length := by omega
-      have hko : i.toNat < out.length := by omega
+          · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
+    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+      have hka : i.toNat < la.length := by cxx_omega
+      have hkb : i.toNat < lb.length := by cxx_omega
+      have hko : i.toNat < out.length := by cxx_omega
       have hx := getElem_of_drop_eq hdrop hlen hka
       refine ⟨_, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
-      refine ⟨_, read_offset_arrayAt (hr' (by omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hb' (by omega)) _ (Nat.le_of_lt hkb)]
-      refine ⟨_, read_offset_arrayAt (hb' (by omega)) _ hkb, lb[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
+      rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+      refine ⟨_, read_offset_arrayAt (hr' (by cxx_omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hb' (by cxx_omega)) _ (Nat.le_of_lt hkb)]
+      refine ⟨_, read_offset_arrayAt (hb' (by cxx_omega)) _ hkb, lb[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
       cxx_unfold
       cxx_vcgen
-      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, hb3, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' (hnil m') hb' (hr' (by omega)) hko
-        (fun h => absurd h (by simp)) hrb (fun h => absurd h (by simp)) (hnext hb) (hnext hr0 (by omega)) (out[i.toNat] - lb[i.toNat] - cy)
-      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; omega
+      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, hb3, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' (hnil m') hb' (hr' (by cxx_omega)) hko
+        (fun h => absurd h (by simp)) hrb (fun h => absurd h (by simp)) (hnext hb) (hnext hr0 (by cxx_omega)) (out[i.toNat] - lb[i.toNat] - cy)
+      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
       obtain ⟨hstep, hco⟩ := subBorrow_step W_pos cy out[i.toNat] lb[i.toNat] hcy
       simp only [Arith.ofBool] at hstep hco
-      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by omega, by omega, hco, hb3,
+      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco, hb3,
         out.set i.toNat _, hr3, by simpa using hlen, by rw [hi1, drop_set_succ]; exact drop_succ_of_drop_eq hdrop, ?_,
             hl3⟩, ?_⟩
       · rw [hi1]
@@ -736,7 +736,7 @@ theorem sub_arrays_with_borrow_inplace_left_correct (a b : Ptr) (la lb : List (B
         have : limbAt lb i.toNat = lb[i.toNat] := by
           simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkb]
         rw [this, ← hx]; exact hstep
-      · rw [cnt_eq hi3, cnt_eq hi, hi1]; omega
+      · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
 
 /-- The state of the loops of `sub_arrays_with_borrow(a, …, b, …, b, borrow)` (the result over `b`) after `i` limbs:
 `b` holds `out`, equal to the old `lb` from `i` on, `out[0..i) + b[0..i) + borrow_in = a[0..i) + borrow · 2^(W·i)`, and
@@ -764,7 +764,7 @@ theorem sub_arrays_with_borrow_inplace_right_correct (a b : Ptr) (la lb : List (
         value out = value la - value lb - c.toNat ∧ elemsAt m' a la ∧ KeepsExcept (· = rk) m m' ∧
         (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.sub_arrays_with_borrow]
-  have hule : nb.ule na = true := by simp [BitVec.ule]; omega
+  have hule : nb.ule na = true := by simp [BitVec.ule]; cxx_omega
   simp only [hule]
   refine ⟨fun _ => ?_, fun h => by simp at h⟩
   obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
@@ -786,7 +786,7 @@ theorem sub_arrays_with_borrow_inplace_right_correct (a b : Ptr) (la lb : List (
       ∀ es, m.val rk = some (.array es) → ∃ es', (M.deallocate m.next).val rk = some (.array es') ∧
         es'.length = es.length := fun M hM es h => by
     obtain ⟨es', h', hl'⟩ := hM es h
-    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; omega)]; exact h', hl'⟩
+    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
     (SubInvR m m.next rk a b la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
   · exact ⟨0, hi1, by simp, by simp, hc, hm1 ha, lb, hm1 hb, rfl, rfl, by simp [value], hl1⟩
@@ -794,52 +794,52 @@ theorem sub_arrays_with_borrow_inplace_right_correct (a b : Ptr) (la lb : List (
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; omega
+    · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
         (SubInvR m m.next rk a b la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
-      · exact ⟨i, hi, by omega, by omega, hcy, ha', out, hr', hlen, hdrop, hsum, hl'⟩
+      · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, ha', out, hr', hlen, hdrop, hsum, hl'⟩
       · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', out, hr', hlen, hdrop, hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
-        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; omega
+        · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; cxx_omega
           rw [hin, ← hla, List.take_of_length_le (Nat.le_refl _),
-            List.take_of_length_le (by omega : lb.length ≤ la.length),
-            List.take_of_length_le (by omega : out.length ≤ la.length)] at hsum
+            List.take_of_length_le (by cxx_omega : lb.length ≤ la.length),
+            List.take_of_length_le (by cxx_omega : out.length ≤ la.length)] at hsum
           refine ⟨KeepsExcept.refl _ hR2.wf, fun hR3 => ?_⟩
-          refine ⟨Mem.val_isSome_of_read hi, out, hr'.deallocate _ (fun _ => hnext hr0 (by omega)), by omega, ?_,
+          refine ⟨Mem.val_isSome_of_read hi, out, hr'.deallocate _ (fun _ => hnext hr0 (by cxx_omega)), by cxx_omega, ?_,
             ha'.deallocate _ (hnext ha), by cxx_kept, hfree _ hl'⟩
           -- The final borrow is 0: a borrow of 1 would make `r ≥ 2^(W·a_size)`.
           have hlt := value_lt out
-          rw [hlen, show lb.length = la.length by omega] at hlt
+          rw [hlen, show lb.length = la.length by cxx_omega] at hlt
           have hcy0 : cy.toNat = 0 := by
-            rcases (by omega : cy.toNat = 0 ∨ cy.toNat = 1) with h | h
+            rcases (by cxx_omega : cy.toNat = 0 ∨ cy.toNat = 1) with h | h
             · exact h
-            · rw [h] at hsum; omega
+            · rw [h] at hsum; cxx_omega
           rw [hcy0] at hsum
-          omega
-        · exfalso; simp [BitVec.ult] at hlt; omega
-    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; omega
-      have hka : i.toNat < la.length := by omega
-      have hkb : i.toNat < lb.length := by omega
-      have hko : i.toNat < out.length := by omega
+          cxx_omega
+        · exfalso; simp [BitVec.ult] at hlt; cxx_omega
+    · have hk : i.toNat < nb.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+      have hka : i.toNat < la.length := by cxx_omega
+      have hkb : i.toNat < lb.length := by cxx_omega
+      have hko : i.toNat < out.length := by cxx_omega
       have hx := getElem_of_drop_eq hdrop hlen hkb
       refine ⟨_, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (ha' (by omega)) _ (Nat.le_of_lt hka)]
-      refine ⟨_, read_offset_arrayAt (ha' (by omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
-      refine ⟨_, read_offset_arrayAt (hr' (by omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
-      rw [wp_ptrAdd_nat_arrayAt (hr' (by omega)) _ (Nat.le_of_lt hko)]
+      rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hka)]
+      refine ⟨_, read_offset_arrayAt (ha' (by cxx_omega)) _ hka, la[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+      refine ⟨_, read_offset_arrayAt (hr' (by cxx_omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
       cxx_unfold
       cxx_vcgen
-      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, -, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' ha' (hnil m') (hr' (by omega)) hko
-        hra (fun h => absurd h (by simp)) (hnext ha) (fun h => absurd h (by simp)) (hnext hr0 (by omega)) (la[i.toNat] - out[i.toNat] - cy)
-      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; omega
+      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, ha3, -, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' ha' (hnil m') (hr' (by cxx_omega)) hko
+        hra (fun h => absurd h (by simp)) (hnext ha) (fun h => absurd h (by simp)) (hnext hr0 (by cxx_omega)) (la[i.toNat] - out[i.toNat] - cy)
+      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
       obtain ⟨hstep, hco⟩ := subBorrow_step W_pos cy la[i.toNat] out[i.toNat] hcy
       simp only [Arith.ofBool] at hstep hco
-      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by omega, by omega, hco, ha3,
+      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco, ha3,
         out.set i.toNat _, hr3, by simpa using hlen, by rw [hi1, drop_set_succ]; exact drop_succ_of_drop_eq hdrop, ?_,
             hl3⟩, ?_⟩
       · rw [hi1]
@@ -847,7 +847,7 @@ theorem sub_arrays_with_borrow_inplace_right_correct (a b : Ptr) (la lb : List (
         have : limbAt lb i.toNat = lb[i.toNat] := by
           simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkb]
         rw [this, ← hx]; exact hstep
-      · rw [cnt_eq hi3, cnt_eq hi, hi1]; omega
+      · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
 
 /-- **`add_arrays(a, a_size, b, b_size, a)`** (`inplace_plain_add`): the sum, when it fits in `a_size` limbs; the memory
 is kept but for `a`'s block `rk`. -/

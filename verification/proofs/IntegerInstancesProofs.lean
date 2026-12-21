@@ -27,17 +27,17 @@ theorem narrow_int {k : Nat} (hk : k < 32) (r : BitVec k) :
     BitVec.signExtend k (BitVec.setWidth 32 r) = r ∧ BitVec.signExtend k (-BitVec.setWidth 32 r) = -r ∧
       BitVec.setWidth 32 r ≠ BitVec.intMin 32 := by
   refine ⟨?_, ?_, ?_⟩
-  · rw [BitVec.signExtend_eq_setWidth_of_le _ (by omega), BitVec.setWidth_setWidth_of_le _ (by omega),
+  · rw [BitVec.signExtend_eq_setWidth_of_le _ (by cxx_omega), BitVec.setWidth_setWidth_of_le _ (by cxx_omega),
       BitVec.setWidth_eq]
-  · rw [BitVec.signExtend_eq_setWidth_of_le _ (by omega), BitVec.setWidth_neg_of_le (by omega),
-      BitVec.setWidth_setWidth_of_le _ (by omega), BitVec.setWidth_eq]
+  · rw [BitVec.signExtend_eq_setWidth_of_le _ (by cxx_omega), BitVec.setWidth_neg_of_le (by cxx_omega),
+      BitVec.setWidth_setWidth_of_le _ (by cxx_omega), BitVec.setWidth_eq]
   · intro h
     have h1 := congrArg BitVec.toNat h
-    rw [BitVec.toNat_setWidth_of_le (by omega), BitVec.toNat_intMin] at h1
+    rw [BitVec.toNat_setWidth_of_le (by cxx_omega), BitVec.toNat_intMin] at h1
     have := r.isLt
-    have : 2 ^ k ≤ 2 ^ 31 := Nat.pow_le_pow_right (by decide) (by omega)
+    have : 2 ^ k ≤ 2 ^ 31 := Nat.pow_le_pow_right (by decide) (by cxx_omega)
     simp at h1
-    omega
+    cxx_omega
 
 /-- The sign test `x < 0` of a `k`-bit integer, done in `int`. -/
 theorem slt_signExtend_zero {k : Nat} (hk : k ≤ 32) (x : BitVec k) :
@@ -141,10 +141,10 @@ theorem magnitude_narrow (k : Nat) (hk : k < 32) (lb nb : Nat) (number : BitVec 
   simp only [Ptr.field_loc, List.nil_append]
   obtain ⟨h1, h2, h3⟩ := narrow_int hk number
   refine ⟨_, hl, _, Storable.ofVal_toVal _, _, hn, _, Storable.ofVal_toVal _, fun hneg => ?_, fun hpos => ?_⟩
-  · rw [slt_signExtend_zero (by omega)] at hneg
+  · rw [slt_signExtend_zero (by cxx_omega)] at hneg
     simp only [hneg, ite_true] at hq
     exact ⟨_, hl, _, Storable.ofVal_toVal _, _, hn, _, Storable.ofVal_toVal _, h3, by rw [h2]; exact hq⟩
-  · rw [slt_signExtend_zero (by omega)] at hpos
+  · rw [slt_signExtend_zero (by cxx_omega)] at hpos
     simp only [hpos, Bool.false_eq_true, ite_false] at hq
     exact ⟨_, hl, _, Storable.ofVal_toVal _, _, hn, _, Storable.ofVal_toVal _, by rw [h1]; exact hq⟩
 
@@ -187,37 +187,37 @@ theorem ctor_signed_narrow (k : Nat) (hk : 0 < k ∧ k < 32) (tb : Nat) (tp : Li
     simp [Mem.read_loc, Mem.val_allocate]
   obtain ⟨m', hw⟩ := Mem.write_exists _ (m.next + 1) [0] (Storable.toVal (Ptr.loc m.next [])) _ hr0
   have hA : ∀ b, b < m.next → m'.val b = m.val b := fun b hb => by
-    rw [Mem.val_write_other _ _ _ _ _ _ hw (by omega)]
-    simp [Mem.val_allocate, show b ≠ m.next by omega, show b ≠ m.next + 1 by omega]
+    rw [Mem.val_write_other _ _ _ _ _ _ hw (by cxx_omega)]
+    simp [Mem.val_allocate, show b ≠ m.next by cxx_omega, show b ≠ m.next + 1 by cxx_omega]
   have hrf : m'.read (.loc (m.next + 1) [0]) = some (Storable.toVal (Ptr.loc m.next [])) :=
     Mem.read_write_same _ _ _ _ _ hw
   have hrn : m'.read (.loc m.next []) = some (Storable.toVal number) := by
-    rw [Mem.read_of_val_eq (Mem.val_write_other _ _ _ _ _ _ hw (by omega))]
+    rw [Mem.read_of_val_eq (Mem.val_write_other _ _ _ _ _ _ hw (by cxx_omega))]
     simp [Mem.read_loc, Mem.val_allocate]
   have hwf' : m'.wf := Mem.wf_write (Mem.wf_allocate (Mem.wf_allocate hwf _) _) hw
   have hn' : m'.next = m.next + 2 := by rw [Mem.write_next _ _ _ _ hw]; simp
   have hthis' : m'.read (.loc tb tp) = some (.struct [v0, v1]) := by
     rw [Mem.read_of_val_eq (hA tb htb)]; exact hthis
   refine ⟨m', hw, hlam _ _ _ _ _ hrf hrn ⟨_, hrn, _, Storable.ofVal_toVal _, ?_⟩⟩
-  rw [slt_signExtend_zero (by omega)]
+  rw [slt_signExtend_zero (by cxx_omega)]
   have hsgn : (if number.slt 0#k = true then 1#8 else 0#8) = 0 ∨
       (if number.slt 0#k = true then 1#8 else 0#8) = 1 := by
     split <;> simp
   refine wp_consequence (fun _ m'' h => ?_) (fun _ _ h => h.elim) (hf _ _ m' v0 v1 hsgn hwf' hthis')
   obtain ⟨xs, sx, hbi, hwfx, hval, hwf'', hn'', hfr'', hfresh''⟩ := h
   have hD : ∀ b, b < m.next → ((m''.deallocate (m.next + 1)).deallocate m.next).val b = m''.val b :=
-    fun b hb => by simp [Mem.val_deallocate, show b ≠ m.next by omega, show b ≠ m.next + 1 by omega]
-  refine ⟨by rw [hfr'' _ (by omega) (by omega)]; exact Mem.val_isSome_of_read hrf,
-    by simp only [Mem.val_deallocate, show m.next ≠ m.next + 1 by omega, ite_false]
-       rw [hfr'' _ (by omega) (by omega)]; exact Mem.val_isSome_of_read hrn,
+    fun b hb => by simp [Mem.val_deallocate, show b ≠ m.next by cxx_omega, show b ≠ m.next + 1 by cxx_omega]
+  refine ⟨by rw [hfr'' _ (by cxx_omega) (by cxx_omega)]; exact Mem.val_isSome_of_read hrf,
+    by simp only [Mem.val_deallocate, show m.next ≠ m.next + 1 by cxx_omega, ite_false]
+       rw [hfr'' _ (by cxx_omega) (by cxx_omega)]; exact Mem.val_isSome_of_read hrn,
     xs, sx, bigIntAt_congr hbi (hD tb htb) (fun d hd b hb => ?_), hwfx, by rw [hval, signed_int hk.1 number],
-    Mem.wf_deallocate (Mem.wf_deallocate hwf'' (by omega)) (by simp; omega), by simp; omega,
-    fun b hb hne => by rw [hD b hb, hfr'' b (by omega) hne, hA b hb], fun d hd b' hb' => ?_⟩
+    Mem.wf_deallocate (Mem.wf_deallocate hwf'' (by cxx_omega)) (by simp; cxx_omega), by simp; cxx_omega,
+    fun b hb hne => by rw [hD b hb, hfr'' b (by cxx_omega) hne, hA b hb], fun d hd b' hb' => ?_⟩
   · have := hfresh'' d hd b hb
-    simp [Mem.val_deallocate, show b ≠ m.next by omega, show b ≠ m.next + 1 by omega]
+    simp [Mem.val_deallocate, show b ≠ m.next by cxx_omega, show b ≠ m.next + 1 by cxx_omega]
   · have hd'' : vectorData m'' (.loc tb (tp ++ [0])) d :=
       vectorData_frame hd (fun b hb => by simp [Ptr.block] at hb; subst hb; exact (hD _ htb).symm)
-    have := hfresh'' d hd'' b' hb'; omega
+    have := hfresh'' d hd'' b' hb'; cxx_omega
 
 /-- **`BigInt(int8_t number)`**, constructing in the live object `this`: the canonical `BigInt` of `number`. -/
 theorem ctor_int8_correct (tb : Nat) (tp : List Nat) (number : BitVec 8)
@@ -379,12 +379,12 @@ theorem is_signed_body (k : Nat) (hk0 : 0 < k) (hk : k ≤ 64) (tb : Nat) (tp : 
   rw [wp_bind]
   refine is_zero_correct tb tp xs m h.1 _ _ ?_
   have hp : (2 : Int) ^ (k - 1) = ((2 ^ (k - 1) : Nat) : Int) := by simp
-  have hk2 : 2 ^ k = 2 * 2 ^ (k - 1) := by rw [← Nat.pow_succ']; congr 1; omega
+  have hk2 : 2 ^ k = 2 * 2 ^ (k - 1) := by rw [← Nat.pow_succ']; congr 1; cxx_omega
   have hkp := Nat.two_pow_pos (k - 1)
   by_cases h0 : xs = []
   · simp only [h0, decide_true, ite_true, wp_pure]
     refine hq m true hmwf (fun _ _ => rfl) (Nat.le_refl _) ⟨fun _ => ?_, fun _ => rfl⟩
-    subst h0; simp only [toInt, value, InSigned, hp]; split <;> omega
+    subst h0; simp only [toInt, value, InSigned, hp]; split <;> cxx_omega
   simp only [h0, decide_false, Bool.false_eq_true, ite_false]
   have hn : 0 < xs.length := List.length_pos_iff.mpr h0
   rw [wp_bind]
@@ -393,7 +393,7 @@ theorem is_signed_body (k : Nat) (hk0 : 0 < k) (hk : k ≤ 64) (tb : Nat) (tp : 
   refine wp_vector_back h.1 (by simpa using hn) _ _ (fun d hd => ?_)
   rw [wp_load]
   have hA := vectorAt_arrayAt h.1 hd (by simpa using hn)
-  have hi : xs.length - 1 < xs.length := by omega
+  have hi : xs.length - 1 < xs.length := by cxx_omega
   refine ⟨_, by simpa using read_offset_arrayAt hA _ hi, _, Storable.ofVal_toVal _, ?_⟩
   have hlast : xs[xs.length - 1] = xs.getLast h0 := (List.getLast_eq_getElem h0).symm
   simp only [hlast]
@@ -402,42 +402,42 @@ theorem is_signed_body (k : Nat) (hk0 : 0 < k) (hk : k ≤ 64) (tb : Nat) (tp : 
     vb at hb ⊢
   have hv0 : value xs ≠ 0 := fun e => h0 ((eq_nil_iff_val_eq_zero xs hwf.1).mpr e)
   have hlo := Nat.log2_self_le hv0
-  have hkn : (BitVec.ofNat 64 k).toNat = k := toNat_ofNat_lt (by omega)
-  have hlt_iff : value xs < 2 ^ (k - 1) ↔ (value xs).log2 + 1 < k := by rw [← Nat.log2_lt hv0]; omega
+  have hkn : (BitVec.ofNat 64 k).toNat = k := toNat_ofNat_lt (by cxx_omega)
+  have hlt_iff : value xs < 2 ^ (k - 1) ↔ (value xs).log2 + 1 < k := by rw [← Nat.log2_lt hv0]; cxx_omega
   by_cases hs : (value xs).log2 + 1 < k
-  · have hu : vb.ult (BitVec.ofNat 64 k) = true := by simp [BitVec.ult, hb, hkn]; omega
+  · have hu : vb.ult (BitVec.ofNat 64 k) = true := by simp [BitVec.ult, hb, hkn]; cxx_omega
     simp only [hu, Bool.not_true, Bool.false_eq_true, ite_false, wp_pure]
     have hlt : value xs < 2 ^ (k - 1) := hlt_iff.mpr hs
     refine hq m true hmwf (fun _ _ => rfl) (Nat.le_refl _) ⟨fun _ => ?_, fun _ => rfl⟩
-    simp only [toInt, InSigned, hp]; split <;> omega
-  have hu : vb.ult (BitVec.ofNat 64 k) = false := by simp [BitVec.ult, hb, hkn]; omega
+    simp only [toInt, InSigned, hp]; split <;> cxx_omega
+  have hu : vb.ult (BitVec.ofNat 64 k) = false := by simp [BitVec.ult, hb, hkn]; cxx_omega
   have hge : 2 ^ (k - 1) ≤ value xs := Nat.le_of_not_lt (fun h => hs (hlt_iff.mp h))
   simp only [hu, Bool.not_false, ite_true, wp_bind]
   refine is_negative_correct tb tp xs s m h hwf _ _ ?_
   have he : (vb == BitVec.ofNat 64 k) = decide ((value xs).log2 = k - 1) := by
-    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← BitVec.toNat_inj, hb, hkn]; omega
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← BitVec.toNat_inj, hb, hkn]; cxx_omega
   rw [he]
   have hpow : (value xs).log2 = k - 1 → (value xs = 2 ^ (k - 1) ↔ ∃ j, value xs = 2 ^ j) := fun hl =>
     ⟨fun e => ⟨k - 1, e⟩, fun ⟨j, hj⟩ => by rw [hj, Nat.log2_two_pow] at hl; rw [hj, hl]⟩
   have hbig : (value xs).log2 ≠ k - 1 → 2 ^ k ≤ value xs := fun hl =>
-    Nat.le_trans (Nat.pow_le_pow_right (by decide) (by omega)) hlo
+    Nat.le_trans (Nat.pow_le_pow_right (by decide) (by cxx_omega)) hlo
   rcases hwf.2.2 with rfl | rfl
   · have hn0 : ¬ toInt xs 0 < 0 := by simp [toInt]
     simp only [hn0, decide_false, Bool.false_and, Bool.false_eq_true, ite_false, wp_pure]
     refine hq m false hmwf (fun _ _ => rfl) (Nat.le_refl _) ⟨fun h => absurd h (by simp), fun hi => ?_⟩
-    simp only [InSigned, toInt, hp] at hi; simp at hi; omega
-  · have hn1 : toInt xs 1 < 0 := by simp [toInt]; omega
+    simp only [InSigned, toInt, hp] at hi; simp at hi; cxx_omega
+  · have hn1 : toInt xs 1 < 0 := by simp [toInt]; cxx_omega
     simp only [hn1, decide_true, Bool.true_and]
     by_cases hl : (value xs).log2 = k - 1
     · simp only [hl, decide_true, ite_true, wp_bind]
       refine is_power_of_2_correct tb tp xs 1 m h hmwf _ _ (fun m' r hwf' hfr hnx hr => ?_)
       rw [wp_pure]
       refine hq m' r hwf' hfr hnx (hr.trans ((hpow hl).symm.trans ?_))
-      simp only [InSigned, toInt, hp]; simp; omega
+      simp only [InSigned, toInt, hp]; simp; cxx_omega
     · simp only [hl, decide_false, Bool.false_eq_true, ite_false, wp_pure]
       refine hq m false hmwf (fun _ _ => rfl) (Nat.le_refl _) ⟨fun h => absurd h (by simp), fun hi => ?_⟩
       have := hbig hl
-      simp only [InSigned, toInt, hp] at hi; simp at hi; omega
+      simp only [InSigned, toInt, hp] at hi; simp at hi; cxx_omega
 
 /-- The body of `is<T>()` for an unsigned `T` of `k` value bits (`numeric_limits<T>::digits`): whether the value of
 the canonical `x` is a value of `T`. -/
@@ -464,13 +464,13 @@ theorem is_unsigned_body (k : Nat) (hk : k ≤ 64) (tb : Nat) (tp : List Nat) (x
   by_cases h0 : xs = []
   · simp only [h0, decide_true, ite_true, wp_pure]
     refine hq true ⟨fun _ => ?_, fun _ => rfl⟩
-    subst h0; simp only [toInt, value, InUnsigned, hp]; split <;> omega
+    subst h0; simp only [toInt, value, InUnsigned, hp]; split <;> cxx_omega
   simp only [h0, decide_false, Bool.false_eq_true, ite_false]
   rw [wp_bind]
   refine is_negative_correct tb tp xs s m h hwf _ _ ?_
   by_cases hneg : toInt xs s < 0
   · simp only [hneg, decide_true, ite_true, wp_pure]
-    exact hq false ⟨fun h => absurd h (by simp), fun hi => absurd hi.1 (by omega)⟩
+    exact hq false ⟨fun h => absurd h (by simp), fun hi => absurd hi.1 (by cxx_omega)⟩
   simp only [hneg, decide_false, Bool.false_eq_true, ite_false]
   have hn : 0 < xs.length := List.length_pos_iff.mpr h0
   rw [wp_bind]
@@ -479,20 +479,20 @@ theorem is_unsigned_body (k : Nat) (hk : k ≤ 64) (tb : Nat) (tp : List Nat) (x
   refine wp_vector_back h.1 (by simpa using hn) _ _ (fun d hd => ?_)
   rw [wp_load]
   have hA := vectorAt_arrayAt h.1 hd (by simpa using hn)
-  have hi : xs.length - 1 < xs.length := by omega
+  have hi : xs.length - 1 < xs.length := by cxx_omega
   refine ⟨_, by simpa using read_offset_arrayAt hA _ hi, _, Storable.ofVal_toVal _, ?_⟩
   have hlast : xs[xs.length - 1] = xs.getLast h0 := (List.getLast_eq_getElem h0).symm
   simp only [hlast, wp_pure]
   have hb := bits_eq_log2 xs hwf.1 h0 hlen
   have hv0 : value xs ≠ 0 := fun e => h0 ((eq_nil_iff_val_eq_zero xs hwf.1).mpr e)
-  have hkn : (BitVec.ofNat 64 k).toNat = k := toNat_ofNat_lt (by omega)
-  have hlt_iff : value xs < 2 ^ k ↔ (value xs).log2 + 1 ≤ k := by rw [← Nat.log2_lt hv0]; omega
+  have hkn : (BitVec.ofNat 64 k).toNat = k := toNat_ofNat_lt (by cxx_omega)
+  have hlt_iff : value xs < 2 ^ k ↔ (value xs).log2 + 1 ≤ k := by rw [← Nat.log2_lt hv0]; cxx_omega
   have hval : toInt xs s = value xs := by
     have := toInt_ofSign xs s hwf.2.2
-    split at this <;> omega
+    split at this <;> cxx_omega
   refine hq _ ?_
   rw [BitVec.ule, hb, hkn, decide_eq_true_iff, InUnsigned, hval, ← hlt_iff, hp]
-  omega
+  cxx_omega
 
 /-- **`x.is<int8_t>()`**: whether the value of the canonical `x` is an `int8_t`. -/
 theorem is_int8_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
@@ -559,6 +559,6 @@ theorem is_bool_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : B
     (Q : Bool → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ r, (r = true ↔ toInt xs s = 0 ∨ toInt xs s = 1) → Q r m) :
     wp (Cpp.yabil.bigint.BigInt.«is<bool>» (.loc tb tp)) Q E m :=
-  is_unsigned_body 1 (by decide) tb tp xs s m h hwf hlen Q E (fun r hr => hq r (hr.trans (by omega)))
+  is_unsigned_body 1 (by decide) tb tp xs s m h hwf hlen Q E (fun r hr => hq r (hr.trans (by cxx_omega)))
 
 end IntegerInstancesProofs

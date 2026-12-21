@@ -19,10 +19,10 @@ theorem natFactorial_lt (i : Nat) (h : i ≤ 2 ^ 64) : natFactorial i < 2 ^ (64 
   induction i with
   | zero => simp [natFactorial]
   | succ i ih =>
-    have ih := ih (by omega)
-    have : 2 ^ (64 * (i + 1) + 1) = 2 ^ 64 * 2 ^ (64 * i + 1) := by rw [← Nat.pow_add]; congr 1; omega
+    have ih := ih (by cxx_omega)
+    have : 2 ^ (64 * (i + 1) + 1) = 2 ^ 64 * 2 ^ (64 * i + 1) := by rw [← Nat.pow_add]; congr 1; cxx_omega
     rw [this, natFactorial]
-    exact Nat.mul_lt_mul_of_le_of_lt h ih (by omega)
+    exact Nat.mul_lt_mul_of_le_of_lt h ih (by cxx_omega)
 
 /-- A normalized number below `2^(64 j + 1)` has at most `2 j + 1` limbs. -/
 theorem length_le_of_value_lt_two_pow (xs : List (BitVec W)) (hn : Normalized xs) (j : Nat) (h : value xs < 2 ^ (64 * j + 1)) :
@@ -35,7 +35,7 @@ theorem length_le_of_value_lt_two_pow (xs : List (BitVec W)) (hn : Normalized xs
     have hW : 32 ≤ W := by decide
     have : 32 * (xs.length - 1) < 64 * j + 1 :=
       Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ hW) hlt
-    omega
+    cxx_omega
 
 /-- The loop invariant of `factorial`: `result` holds `i!` (in the sense of `CtorPost` from the initial memory). -/
 abbrev FactInv (m : Mem) (rb : Nat) (rp : List Nat) (n i : BitVec 64) (M : Mem) : Prop :=
@@ -59,10 +59,10 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
   by_cases hlt : i.toNat < n.toNat
   · have hult : i.ult n = true := by simpa [BitVec.ult] using hlt
     simp only [hult, Bool.not_true, Bool.false_eq_true, ite_false, wp_bind, wp_alloc, wp_onThrow]
-    have hi1 : (i + 1#64).toNat = i.toNat + 1 := by rw [BitVec.toNat_add]; simp; omega
+    have hi1 : (i + 1#64).toNat = i.toNat + 1 := by rw [BitVec.toNat_add]; simp; cxx_omega
     -- The temporary `BigInt(i + 1)` at `M.next`.
     have hAM : ∀ b, b < M.next → (M.allocate CppClass.yabil.bigint.BigInt.indeterminate).val b = M.val b := by
-      intro b hb; simp [Mem.val_allocate, show b ≠ M.next by omega]
+      intro b hb; simp [Mem.val_allocate, show b ≠ M.next by cxx_omega]
     obtain ⟨w0, w1, hT⟩ : ∃ w0 w1, (M.allocate CppClass.yabil.bigint.BigInt.indeterminate).read (.loc M.next []) =
         some (.struct [w0, w1]) := ⟨_, _, by simp [Mem.read_loc, CppClass.yabil.bigint.BigInt.indeterminate]; exact ⟨rfl, rfl⟩⟩
     refine wp_consequence (fun _ M1 h1 => ?_) (fun _ _ h => h.elim)
@@ -72,8 +72,8 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
     obtain ⟨dx, hdx⟩ := vectorAt_data hx.1
     have hdxl := vectorData_blk_lt hx.1 hdx hwfM
     have hdxm := hfrsM dx hdx
-    have hrbM : rb < M.next := by omega
-    have hM1 : ∀ b, b < M.next → M1.val b = M.val b := fun b hb => by rw [hfr1 b (by omega) (by omega), hAM b hb]
+    have hrbM : rb < M.next := by cxx_omega
+    have hM1 : ∀ b, b < M.next → M1.val b = M.val b := fun b hb => by rw [hfr1 b (by cxx_omega) (by cxx_omega), hAM b hb]
     have hx1 : bigIntAt M1 rb rp xs sx :=
       bigIntAt_congr hx (hM1 _ hrbM) (fun d hd b hb => by rw [vectorData_unique hd hdx] at hb; exact hM1 b (hdxl b hb))
     have hdx1 : vectorData M1 (.loc rb (rp ++ [0])) dx :=
@@ -81,11 +81,11 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
     have hvxf : value xs = natFactorial i.toNat := value_eq_of_toInt hvx
     have hvyv : value ys = i.toNat + 1 := by rw [value_eq_of_toInt (v := (i + 1#64).toNat) (by simpa [signed] using hvy), hi1]
     have hxl : xs.length < 2 ^ 56 := by
-      have := length_le_of_value_lt_two_pow xs hwx.1 i.toNat (by rw [hvxf]; exact natFactorial_lt _ (by omega))
-      omega
+      have := length_le_of_value_lt_two_pow xs hwx.1 i.toNat (by rw [hvxf]; exact natFactorial_lt _ (by cxx_omega))
+      cxx_omega
     have hyl : ys.length < 2 ^ 56 := by
-      have := length_le_of_value_lt_two_pow ys hwy.1 1 (by rw [hvyv]; omega)
-      omega
+      have := length_le_of_value_lt_two_pow ys hwy.1 1 (by rw [hvyv]; cxx_omega)
+      cxx_omega
     refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
       (mulAssign_correct rb rp M.next [] xs ys sx sy M1 hwf1 hx1 hy hwx.2.2 hwy.2.2 hxl hyl)
     obtain ⟨-, zs, sz, hz, hwz, hvz, hwf2, hn2, hfr2, hfrs2⟩ := h2
@@ -96,34 +96,34 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
     have hdyf := hfrs1 dy hdy
     have hinv2 : ∀ b, b < M1.next → ¬ (b = rb ∨ (m.next ≤ b ∧ b < M.next)) → M2.val b = M1.val b := fun b hb hD =>
       hfr2 b hb (fun e => hD (Or.inl e)) (fun d₀ hd₀ e => by
-        rw [vectorData_unique hd₀ hdx1] at e; have := hdxl b e; have := hdxm b e; exact hD (Or.inr ⟨by omega, by omega⟩))
+        rw [vectorData_unique hd₀ hdx1] at e; have := hdxl b e; have := hdxm b e; exact hD (Or.inr ⟨by cxx_omega, by cxx_omega⟩))
     simp only [wp_free_loc, wp_pure]
     refine bigint_dtor_free (K := fun M' => FactInv m rb rp n (i + 1#64) M' ∧ n.toNat - (i + 1#64).toNat < n.toNat - i.toNat)
-      hwf1 hwf2 hinv2 hy hdy (fun b hb => ⟨hdyf b hb, hdyl b hb⟩) (Nat.le_refl _) (by omega)
-      (by omega) (fun _ _ _ => by omega) _ (fun M3 hn3 hinv3 hk3 => ?_)
+      hwf1 hwf2 hinv2 hy hdy (fun b hb => ⟨hdyf b hb, hdyl b hb⟩) (Nat.le_refl _) (by cxx_omega)
+      (by cxx_omega) (fun _ _ _ => by cxx_omega) _ (fun M3 hn3 hinv3 hk3 => ?_)
     obtain ⟨dz, hdz⟩ := vectorAt_data hz.1
     have hdzf := hfrs2 dz hdz
-    have hrbn : rb ≠ M.next := by omega
+    have hrbn : rb ≠ M.next := by cxx_omega
     have hwf3 := hk3.wf
     have hrb2 : rb < M2.next := Mem.blk_lt_of_read hwf2 hz.2
     have hz3 : bigIntAt M3 rb rp zs sz :=
-      bigIntAt_congr hz (hk3.val rb hrb2 (by omega)) (fun d hd b hb => by
+      bigIntAt_congr hz (hk3.val rb hrb2 (by cxx_omega)) (fun d hd b hb => by
         rw [vectorData_unique hd hdz] at hb; have := hdzf b hb
-        exact hk3.val b (vectorData_blk_lt hz.1 hdz hwf2 b hb) (by omega))
-    refine ⟨⟨by omega, zs, sz, hz3, hwz, ?_, hwf3, by omega, fun b hb hne => ?_, fun d hd b hb => ?_⟩, by omega⟩
+        exact hk3.val b (vectorData_blk_lt hz.1 hdz hwf2 b hb) (by cxx_omega))
+    refine ⟨⟨by cxx_omega, zs, sz, hz3, hwz, ?_, hwf3, by cxx_omega, fun b hb hne => ?_, fun d hd b hb => ?_⟩, by cxx_omega⟩
     · rw [hvz, hvx, hi1, toInt_ofSign _ _ hwy.2.2]
       have hsy : sy = 0 := by
         rcases hwy.2.2 with h | h
         · exact h
-        · exfalso; have := hvy; rw [h] at this; simp [toInt, signed] at this; omega
+        · exfalso; have := hvy; rw [h] at this; simp [toInt, signed] at this; cxx_omega
       simp [hsy, hvyv, natFactorial, Int.mul_comm]
-    · rw [hinv3 b (by omega) (by omega), hM1 b (by omega), hfrM b hb hne]
+    · rw [hinv3 b (by cxx_omega) (by cxx_omega), hM1 b (by cxx_omega), hfrM b hb hne]
     · have hd2 : vectorData M2 (.loc rb (rp ++ [0])) d :=
-        vectorData_frame hd (fun b' hb' => by simp [Ptr.block] at hb'; subst hb'; exact (hk3.val _ hrb2 (by omega)).symm)
+        vectorData_frame hd (fun b' hb' => by simp [Ptr.block] at hb'; subst hb'; exact (hk3.val _ hrb2 (by cxx_omega)).symm)
       rw [vectorData_unique hd2 hdz] at hb
-      have := hdzf b hb; omega
+      have := hdzf b hb; cxx_omega
   · have hult : i.ult n = false := by simpa [BitVec.ult] using hlt
-    have hin' : i = n := BitVec.eq_of_toNat_eq (by omega)
+    have hin' : i = n := BitVec.eq_of_toNat_eq (by cxx_omega)
     subst hin'
     simp only [hult, Bool.not_false, ite_true, wp_pure]
     exact ⟨xs, sx, hx, hwx, hvx, hwfM, hnM, hfrM, hfrsM⟩

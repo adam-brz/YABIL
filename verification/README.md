@@ -9,7 +9,7 @@ Everything is checked twice, once for each limb type the library can be built wi
 (configuration `limb64`) and `uint32_t` (`limb32`). The same proofs serve both; they talk about a limb width `W`
 that is 64 or 32.
 
-Last run (cxxproof `74ec9de7`, macOS arm64, libc++): for each configuration, 774 theorems checked (axioms: only Lean's
+Last run (cxxproof `9be93a82`, macOS arm64, libc++): for each configuration, 774 theorems checked (axioms: only Lean's
 standard `propext`, `Classical.choice` and `Quot.sound`), 31406 differential-test outcomes agree and 0 disagree,
 SAW verified 18 functions and optimization levels; `cxxproof check verification` exited 0.
 

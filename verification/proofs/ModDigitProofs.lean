@@ -16,15 +16,15 @@ theorem setWidth_ne_zero {v w : Nat} (hvw : w ≤ v) (x : BitVec w) (hx : 0 < x.
   intro h
   have := congrArg BitVec.toNat h
   rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le x.isLt (Nat.pow_le_pow_right (by decide) hvw))] at this
-  simp at this; omega
+  simp at this; cxx_omega
 
 theorem le_of_not_ult {w : Nat} (c o : BitVec w) (h : ¬ c.ult o = true) : o.toNat ≤ c.toNat := by
-  simp [BitVec.ult] at h; omega
+  simp [BitVec.ult] at h; cxx_omega
 
 /-- The limbs from `k - 1` on: limb `k - 1`, then the limbs from `k` on. -/
 theorem value_drop_pred (xs : List (BitVec W)) (k : Nat) (hk0 : 0 < k) (hk : k ≤ xs.length) :
-    value (xs.drop (k - 1)) = (xs[k - 1]'(by omega)).toNat + 2 ^ W * value (xs.drop k) := by
-  rw [List.drop_eq_getElem_cons (by omega : k - 1 < xs.length)]
+    value (xs.drop (k - 1)) = (xs[k - 1]'(by cxx_omega)).toNat + 2 ^ W * value (xs.drop k) := by
+  rw [List.drop_eq_getElem_cons (by cxx_omega : k - 1 < xs.length)]
   simp only [value]
   rw [Nat.sub_add_cancel hk0]
 
@@ -38,18 +38,18 @@ theorem wide_step {v w : Nat} (hv : v = 2 * w) (st : BitVec v) (x o : BitVec w) 
     (((st <<< w) ||| BitVec.setWidth v x) % BitVec.setWidth v o).toNat < o.toNat := by
   have ho := o.isLt
   have hx := x.isLt
-  have hwv : 2 ^ w ≤ 2 ^ v := Nat.pow_le_pow_right (by decide) (by omega)
+  have hwv : 2 ^ w ≤ 2 ^ v := Nat.pow_le_pow_right (by decide) (by cxx_omega)
   have hsh : (st <<< w).toNat = st.toNat * 2 ^ w := by
     rw [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
     refine Nat.mod_eq_of_lt ?_
-    have : st.toNat * 2 ^ w < 2 ^ w * 2 ^ w := Nat.mul_lt_mul_of_pos_right (by omega) (Nat.two_pow_pos w)
+    have : st.toNat * 2 ^ w < 2 ^ w * 2 ^ w := Nat.mul_lt_mul_of_pos_right (by cxx_omega) (Nat.two_pow_pos w)
     have h2 : 2 ^ v = 2 ^ w * 2 ^ w := by rw [hv, Nat.two_mul, Nat.pow_add]
     rw [h2]; exact this
   have hor : ((st <<< w) ||| BitVec.setWidth v x).toNat = st.toNat * 2 ^ w + x.toNat := by
-    rw [BitVec.toNat_or, hsh, BitVec.toNat_setWidth, Nat.mod_eq_of_lt (show x.toNat < 2 ^ v by omega), ← Nat.shiftLeft_eq,
+    rw [BitVec.toNat_or, hsh, BitVec.toNat_setWidth, Nat.mod_eq_of_lt (show x.toNat < 2 ^ v by cxx_omega), ← Nat.shiftLeft_eq,
       ← Nat.shiftLeft_add_eq_or_of_lt hx]
-  rw [BitVec.toNat_umod, hor, BitVec.toNat_setWidth, Nat.mod_eq_of_lt (show o.toNat < 2 ^ v by omega)]
-  exact ⟨rfl, Nat.mod_lt _ (by omega)⟩
+  rw [BitVec.toNat_umod, hor, BitVec.toNat_setWidth, Nat.mod_eq_of_lt (show o.toNat < 2 ^ v by cxx_omega)]
+  exact ⟨rfl, Nat.mod_lt _ (by cxx_omega)⟩
 
 /-- Half a limb shifted in: `((r << h) | y) % o` with `r < o ≤ 2^h`, `y < 2^h`. -/
 theorem half_step {w h : Nat} (hw : w = 2 * h) (r y o : BitVec w) (hr : r.toNat < o.toNat) (ho : o.toNat ≤ 2 ^ h)
@@ -58,13 +58,13 @@ theorem half_step {w h : Nat} (hw : w = 2 * h) (r y o : BitVec w) (hr : r.toNat 
   have hsh : (r <<< h).toNat = r.toNat * 2 ^ h := by
     rw [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
     refine Nat.mod_eq_of_lt ?_
-    have : r.toNat * 2 ^ h < 2 ^ h * 2 ^ h := Nat.mul_lt_mul_of_pos_right (by omega) (Nat.two_pow_pos h)
+    have : r.toNat * 2 ^ h < 2 ^ h * 2 ^ h := Nat.mul_lt_mul_of_pos_right (by cxx_omega) (Nat.two_pow_pos h)
     have h2 : 2 ^ w = 2 ^ h * 2 ^ h := by rw [hw, Nat.two_mul, Nat.pow_add]
     rw [h2]; exact this
   have hor : ((r <<< h) ||| y).toNat = r.toNat * 2 ^ h + y.toNat := by
     rw [BitVec.toNat_or, hsh, ← Nat.shiftLeft_eq, ← Nat.shiftLeft_add_eq_or_of_lt hy]
   rw [BitVec.toNat_umod, hor]
-  exact ⟨rfl, Nat.mod_lt _ (by omega)⟩
+  exact ⟨rfl, Nat.mod_lt _ (by cxx_omega)⟩
 
 theorem high_half {w h : Nat} (hw : w = 2 * h) (x mk : BitVec w) (hmk : mk.toNat = 2 ^ h - 1) :
     ((x >>> h) &&& mk).toNat = x.toNat / 2 ^ h ∧ x.toNat / 2 ^ h < 2 ^ h := by
@@ -89,7 +89,7 @@ theorem two_halves (r x o h : Nat) :
   have e1 : 2 ^ h * (r * 2 ^ h) = r * 2 ^ (2 * h) := by
     rw [Nat.two_mul, Nat.pow_add, Nat.mul_comm (2 ^ h) (r * 2 ^ h), Nat.mul_assoc]
   rw [Nat.mul_add, e1]
-  omega
+  cxx_omega
 
 /-- One limb of the narrow loop: two half-limb steps. -/
 theorem narrow_step {w h : Nat} (hw : w = 2 * h) (r x o mk : BitVec w) (hmk : mk.toNat = 2 ^ h - 1)
@@ -131,14 +131,14 @@ theorem iter_test {β : Type} {V : Val} {pb : Nat} {pp : List Nat} {l : List (Bi
   refine exists_write_fresh (fun M2 hw2 => ?_)
   have hr2 := Mem.read_write_same _ _ _ _ _ hw2
   have hc2 : M2.read (.loc c [0]) = some (.ptr (d.offset k)) := by
-    rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inl (by omega)), Mem.read_of_val_eq (m := mc) (by simp [Mem.val_allocate, show c ≠ mc.next by omega])]
+    rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inl (by cxx_omega)), Mem.read_of_val_eq (m := mc) (by simp [Mem.val_allocate, show c ≠ mc.next by cxx_omega])]
     exact hc
   refine ⟨_, hc2, _, rfl, _, read_field0 hr2, _, rfl, ?_⟩
   -- The vector's array is not in the fresh cell `mc.next`, the only one written.
   have hA2 : 0 < l.length → arrayAt M2 d l := fun hpos => by
     have hA := vectorAt_arrayAt hv hd hpos
     exact arrayAt_write_other_block (arrayAt_allocate hA hwf V) _ _ _ hw2
-      (fun hb => by have := arrayAt_blk_lt hA hwf _ hb; omega)
+      (fun hb => by have := arrayAt_blk_lt hA hwf _ hb; cxx_omega)
   rw [wp_ptrEq_offset_base hA2 k hk, wp_free_loc]
   refine ⟨Mem.val_isSome_of_read hr2, ?_⟩
   have hb : (!decide (k = 0)) = decide (k ≠ 0) := by simp
@@ -174,7 +174,7 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
       (fun r m' => r.toNat = value xs % other.toNat ∧ Keeps m m') m := by
   obtain ⟨d, hd⟩ := vectorAt_data hx
   have hdl := vectorData_blk_lt hx hd hwf
-  have htb : tb < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx hwf; simp at he; omega
+  have htb : tb < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx hwf; simp at he; cxx_omega
   have hopos : 0 < other.toNat := by
     rcases Nat.eq_zero_or_pos other.toNat with h | h
     · exact absurd (BitVec.eq_of_toNat_eq (by simpa using h)) h0
@@ -182,10 +182,10 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
   have hbeq : ∀ k, k ≤ xs.length → (d.offset (k : Int) == d) = decide (k = 0) := by
     intro k hk
     by_cases hn : xs.length = 0
-    · have : k = 0 := by omega
+    · have : k = 0 := by cxx_omega
       subst this; simp
     · obtain ⟨b, pre, j, es, hde, -⟩ := vectorAt_arrayAt hx hd (Nat.pos_of_ne_zero hn)
-      rw [hde, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]; simp [Ptr.offset_elem]; omega
+      rw [hde, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]; simp [Ptr.offset_elem]; cxx_omega
   unfold Cpp.yabil.bigint.BigInt.«operator%(bigint_base_t) const»
   cxx_vcgen
   refine ⟨fun h => absurd (beq_iff_eq.mp h) h0, fun _ => ⟨fun hwide => ?_, fun hnarrow => ?_⟩⟩
@@ -222,34 +222,34 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
       simp only [ne_eq, not_true_eq_false, decide_false, decide_true, Bool.not_true, ite_true]
       cxx_vcgen
       have hlt : st.toNat < 2 ^ W := by rw [hst]; exact Nat.lt_trans (Nat.mod_lt _ hopos) other.isLt
-      refine ⟨by cxx_kept, fun _ => ⟨by rw [hkMc.val _ (by omega)]; exact hcs, ?_, hkM.deallocate (Nat.le_refl _) (by omega)⟩⟩
+      refine ⟨by cxx_kept, fun _ => ⟨by rw [hkMc.val _ (by cxx_omega)]; exact hcs, ?_, hkM.deallocate (Nat.le_refl _) (by cxx_omega)⟩⟩
       rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt hlt, hst, List.drop_zero]
     · simp only [ne_eq, hk0, not_false_eq_true, decide_true, decide_false, Bool.not_false]
       cxx_vcgen [reverse_iterator.deref, reverse_iterator.increment, reverse_iterator.inc, reverse_iterator.base]
       simp only [Ptr.field_loc, List.nil_append]
       have hitM : M.read (.loc m.next [0]) = some (.ptr (d.offset (k : Int))) := by
-        rw [Mem.read_of_val_eq (hkMc.val _ (by omega))]; exact hit
+        rw [Mem.read_of_val_eq (hkMc.val _ (by cxx_omega))]; exact hit
       have hA : arrayAt M d xs := vectorAt_arrayAt (vectorAt_frame hx hwf hMm)
-        (vectorData_frame hd (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hMm _ htb)) (by omega)
-      have hj : ((k : Int) + -1) = ((k - 1 : Nat) : Int) := by omega
-      have hxr := read_offset_arrayAt hA (k - 1) (by omega)
+        (vectorData_frame hd (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hMm _ htb)) (by cxx_omega)
+      have hj : ((k : Int) + -1) = ((k - 1 : Nat) : Int) := by cxx_omega
+      have hxr := read_offset_arrayAt hA (k - 1) (by cxx_omega)
       refine ⟨by simp, by decide, _, hitM, _, rfl, ?_⟩
-      rw [wp_ptrAdd_offset_arrayAt hA k (-1) (by omega) (by omega), hj]
+      rw [wp_ptrAdd_offset_arrayAt hA k (-1) (by cxx_omega) (by cxx_omega), hj]
       refine ⟨_, hxr, _, Storable.ofVal_toVal _, setWidth_ne_zero (by decide) other hopos, _, hitM, _, rfl, ?_⟩
-      rw [wp_ptrAdd_offset_arrayAt hA k (-1) (by omega) (by omega), hj]
+      rw [wp_ptrAdd_offset_arrayAt hA k (-1) (by cxx_omega) (by cxx_omega), hj]
       obtain ⟨m', hw⟩ := Mem.write_exists M m.next [0] (Storable.toVal (d.offset ((k - 1 : Nat) : Int))) _ hitM
       have hr' := Mem.read_write_same _ _ _ _ _ hw
       have hlt : st.toNat < other.toNat := by rw [hst]; exact Nat.mod_lt _ hopos
-      refine ⟨m', hw, by cxx_kept, ⟨k - 1, by omega, ?_, hr', Mem.val_isSome_of_read hr',
-        by rw [Mem.write_next _ _ _ _ hw]; omega⟩, ?_⟩
+      refine ⟨m', hw, by cxx_kept, ⟨k - 1, by cxx_omega, ?_, hr', Mem.val_isSome_of_read hr',
+        by rw [Mem.write_next _ _ _ _ hw]; cxx_omega⟩, ?_⟩
       · refine (wide_step (w := W) (by decide) st _ other hlt).1.trans ?_
-        rw [value_drop_pred xs k (by omega) hkl, horner_mod, hst]
+        rw [value_drop_pred xs k (by cxx_omega) hkl, horner_mod, hst]
       · rw [hr', hit]
         obtain ⟨b, pre, j, es, hde, -⟩ := hA
         show (d.offset ((k - 1 : Nat) : Int)).lastIndex < (d.offset (k : Int)).lastIndex
         rw [hde, Ptr.offset_elem, Ptr.offset_elem]
         simp [Ptr.lastIndex]
-        omega
+        cxx_omega
   · simp only [Ptr.field_loc]
     refine wp_vector_end (vectorAt_allocate hx hwf _) _ _ (fun d' hd' => ?_)
     rw [← vectorData_unique (vectorData_allocate hx hwf hd _) hd']
@@ -282,36 +282,36 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
     · subst hk0
       simp only [ne_eq, not_true_eq_false, decide_false, decide_true, Bool.not_true, ite_true]
       cxx_vcgen
-      refine ⟨by cxx_kept, fun _ => ⟨by rw [hkMc.val _ (by omega)]; exact hcs, ?_, hkM.deallocate (Nat.le_refl _) (by omega)⟩⟩
+      refine ⟨by cxx_kept, fun _ => ⟨by rw [hkMc.val _ (by cxx_omega)]; exact hcs, ?_, hkM.deallocate (Nat.le_refl _) (by cxx_omega)⟩⟩
       rw [hst, List.drop_zero]
     · simp only [ne_eq, hk0, not_false_eq_true, decide_true, decide_false, Bool.not_false]
       cxx_vcgen [reverse_iterator.deref, reverse_iterator.increment, reverse_iterator.inc, reverse_iterator.base]
       simp only [Ptr.field_loc, List.nil_append]
       have hitM : M.read (.loc m.next [0]) = some (.ptr (d.offset (k : Int))) := by
-        rw [Mem.read_of_val_eq (hkMc.val _ (by omega))]; exact hit
+        rw [Mem.read_of_val_eq (hkMc.val _ (by cxx_omega))]; exact hit
       have hA : arrayAt M d xs := vectorAt_arrayAt (vectorAt_frame hx hwf hMm)
-        (vectorData_frame hd (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hMm _ htb)) (by omega)
-      have hj : ((k : Int) + -1) = ((k - 1 : Nat) : Int) := by omega
-      have hxr := read_offset_arrayAt hA (k - 1) (by omega)
+        (vectorData_frame hd (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hMm _ htb)) (by cxx_omega)
+      have hj : ((k : Int) + -1) = ((k - 1 : Nat) : Int) := by cxx_omega
+      have hxr := read_offset_arrayAt hA (k - 1) (by cxx_omega)
       refine ⟨_, hitM, _, rfl, ?_⟩
-      rw [wp_ptrAdd_offset_arrayAt hA k (-1) (by omega) (by omega), hj]
+      rw [wp_ptrAdd_offset_arrayAt hA k (-1) (by cxx_omega) (by cxx_omega), hj]
       refine ⟨_, hxr, _, Storable.ofVal_toVal _, by simp, by decide, by simp, by decide, h0, by simp, by decide, h0,
         _, hitM, _, rfl, ?_⟩
-      rw [wp_ptrAdd_offset_arrayAt hA k (-1) (by omega) (by omega), hj]
+      rw [wp_ptrAdd_offset_arrayAt hA k (-1) (by cxx_omega) (by cxx_omega), hj]
       obtain ⟨m', hw⟩ := Mem.write_exists M m.next [0] (Storable.toVal (d.offset ((k - 1 : Nat) : Int))) _ hitM
       have hr' := Mem.read_write_same _ _ _ _ _ hw
       have hlt : st.toNat < other.toNat := by rw [hst]; exact Nat.mod_lt _ hopos
-      refine ⟨m', hw, by cxx_kept, ⟨k - 1, by omega, ?_, hr', Mem.val_isSome_of_read hr',
-        by rw [Mem.write_next _ _ _ _ hw]; omega⟩, ?_⟩
+      refine ⟨m', hw, by cxx_kept, ⟨k - 1, by cxx_omega, ?_, hr', Mem.val_isSome_of_read hr',
+        by rw [Mem.write_next _ _ _ _ hw]; cxx_omega⟩, ?_⟩
       · refine (narrow_step (w := W) (by decide) st _ other _ (by decide) hlt (Nat.le_trans (le_of_not_ult _ _ hnarrow)
           (by decide))).trans ?_
-        rw [value_drop_pred xs k (by omega) hkl, horner_mod, hst]
+        rw [value_drop_pred xs k (by cxx_omega) hkl, horner_mod, hst]
       · rw [hr', hit]
         obtain ⟨b, pre, j, es, hde, -⟩ := hA
         show (d.offset ((k - 1 : Nat) : Int)).lastIndex < (d.offset (k : Int)).lastIndex
         rw [hde, Ptr.offset_elem, Ptr.offset_elem]
         simp [Ptr.lastIndex]
-        omega
+        cxx_omega
 
 /-- **`x % other`** for `other = 0`: throws `std::invalid_argument`. -/
 theorem mod_digit_throws_zero (tb : Nat) (tp : List Nat) (m : Mem) (Q : BitVec W → Mem → Prop) (E : Exn → Mem → Prop)

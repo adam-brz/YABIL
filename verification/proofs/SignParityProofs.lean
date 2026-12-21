@@ -58,7 +58,7 @@ theorem and_one_eq_zero (x : BitVec W) : (x &&& BitVec.ofNat W 1 == BitVec.ofNat
   · have : x &&& BitVec.ofNat W 1 = BitVec.ofNat W 0 := BitVec.eq_of_toNat_eq (by rw [e1, h]; simp)
     simp [this, h]
   · have : x &&& BitVec.ofNat W 1 ≠ BitVec.ofNat W 0 := fun e => by
-      rw [e] at e1; simp at e1; omega
+      rw [e] at e1; simp at e1; cxx_omega
     simp [this, h]
 
 /-- **`x.is_even()`**: whether the value is even. -/
@@ -86,7 +86,7 @@ theorem is_even_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : B
     have : (toInt (x :: rest) s % 2 = 0) ↔ ((x :: rest)[0].toNat % 2 = 0) := by
       simp only [List.getElem_cons_zero]
       unfold toInt
-      split <;> omega
+      split <;> cxx_omega
     simpa [this] using hq
 
 end SignParityProofs

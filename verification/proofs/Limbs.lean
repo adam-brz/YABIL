@@ -23,7 +23,7 @@ theorem max_size_ok {size : Nat} {n : BitVec 64} (h : n.toNat < 2 ^ 60) (hs : 0 
     n.toNat ≤ (2 ^ (64 - 1) - 1) / size := by
   have : (2 ^ (64 - 1) - 1) / 8 ≤ (2 ^ (64 - 1) - 1) / size := Nat.div_le_div_left hs.2 hs.1
   have h8 : (2 ^ (64 - 1) - 1) / 8 = 2 ^ 60 - 1 := by decide
-  omega
+  cxx_omega
 
 /-! ## One limb -/
 
@@ -44,7 +44,7 @@ theorem value_take_succ_limbAt (l : List (BitVec W)) (i : Nat) :
     value (l.take (i + 1)) = value (l.take i) + 2 ^ (W * i) * (limbAt l i).toNat := by
   by_cases hi : i < l.length
   · rw [value_take_succ l i hi]; simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
-  · rw [value_take_succ_of_le l i (by omega)]; simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by omega : l.length ≤ i)]
+  · rw [value_take_succ_of_le l i (by cxx_omega)]; simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none_iff.mpr (by cxx_omega : l.length ≤ i)]
 
 /-! ## Memory -/
 
@@ -68,11 +68,11 @@ theorem elemsAt.block_ne_next {m : Mem} {p : Ptr} {l : List (BitVec W)} (h : ele
     (hwf : m.wf) : 0 < l.length → p.block ≠ some m.next := by
   intro hl e
   have := arrayAt_blk_lt (h hl) hwf m.next e
-  omega
+  cxx_omega
 
 theorem value_eq_take_last (l : List (BitVec W)) (n : Nat) (h : l.length = n + 1) :
-    value l = value (l.take n) + 2 ^ (W * n) * (l[n]' (by omega)).toNat := by
-  rw [← value_take_succ l n (by omega), List.take_of_length_le (by omega)]
+    value l = value (l.take n) + 2 ^ (W * n) * (l[n]' (by cxx_omega)).toNat := by
+  rw [← value_take_succ l n (by cxx_omega), List.take_of_length_le (by cxx_omega)]
 
 /-- The value of the counter `i`, a local variable in block `b`. -/
 def cnt (m : Mem) (b : Nat) : Nat :=
@@ -139,7 +139,7 @@ theorem store_result {m m' : Mem} {rb : Nat} {rp : List Nat} {d : Ptr} {R : List
     (hdrb : d.block ≠ some rb) (hk : k < R.length) (hw : m.write (d.offset k) (Storable.toVal x) = some m') :
     vectorAt 64 m' (.loc rb rp) ((R.set k x).map Storable.toVal) ∧ vectorData m' (.loc rb rp) d ∧
       ∃ b q, d.offset k = .loc b q ∧ d.block = some b := by
-  have hA := vectorAt_arrayAt hv hd (by omega)
+  have hA := vectorAt_arrayAt hv hd (by cxx_omega)
   have hA' := arrayAt_write hA k hk x hw
   obtain ⟨b, q, hq, hb⟩ := arrayAt_loc hA (k : Int)
   rw [hq] at hw
@@ -191,9 +191,10 @@ theorem wp_vector_resize_ge {w : Nat} {m : Mem} {p : Ptr} {l : List Val} (impl :
       Q () m') :
     wp (vector.resize w impl blank zero p n) Q E m := by
   rcases Nat.lt_or_eq_of_le hn with hlt | heq
-  · exact wp_vector_resize_grow impl blank zero h hwf n hlt hgrow Q E fun m' a b c d e f _ => hq m' a b c d e f
-  · refine wp_vector_resize_shrink impl blank zero h n (by omega) Q E
-      (fun m' hv hfr hvd hwf' hn' hpath _ => hq m' ?_ (hwf' hwf) (by omega) (fun b _ h1 h2 => hfr b h1 h2) ?_ hpath)
+  · exact wp_vector_resize_grow impl blank zero h hwf n hlt hgrow Q E fun m' a hk c d =>
+      hq m' a hk.wf hk.next_le (fun b hb h1 h2 => hk.val b hb ⟨h1, h2⟩) c d
+  · refine wp_vector_resize_shrink impl blank zero h hwf n (by cxx_omega) Q E
+      (fun m' hv hk hvd hn' hpath => hq m' ?_ hk.wf hk.next_le (fun b hb h1 h2 => hk.val b hb ⟨h1, h2⟩) ?_ hpath)
     · rw [← heq, List.take_length] at hv; rw [← heq, Nat.sub_self, List.replicate_zero, List.append_nil]; exact hv
     · intro d b hd _ _
       obtain ⟨d0, hd0⟩ := vectorAt_data h

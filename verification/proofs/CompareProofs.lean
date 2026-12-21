@@ -30,7 +30,7 @@ theorem eq_of_val_eq_of_length_eq (a b : List (BitVec W)) (hl : a.length = b.len
       have hmod := congrArg (· % 2 ^ W) h
       simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy] at hmod
       have hxy : x = y := BitVec.toNat_inj.mp hmod
-      have hrest : 2 ^ W * value xs = 2 ^ W * value ys := by omega
+      have hrest : 2 ^ W * value xs = 2 ^ W * value ys := by cxx_omega
       have hrest' : value xs = value ys := Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos W) hrest
       rw [hxy, ih ys (by simpa using hl) hrest']
 
@@ -39,7 +39,7 @@ theorem eq_of_val_eq (a b : List (BitVec W)) (ha : Normalized a) (hb : Normalize
     a = b := by
   have h1 := fun hl => value_lt_of_length_lt a b hb hl
   have h2 := fun hl => value_lt_of_length_lt b a ha hl
-  exact eq_of_val_eq_of_length_eq a b (by omega) h
+  exact eq_of_val_eq_of_length_eq a b (by cxx_omega) h
 
 /-- Two canonical `BigInt`s are equal exactly when they hold the same limbs and sign. -/
 theorem eq_iff_toInt (xs ys : List (BitVec W)) (sx sy : BitVec 8) (hx : WellFormed xs sx)
@@ -50,14 +50,14 @@ theorem eq_iff_toInt (xs ys : List (BitVec W)) (sx sy : BitVec 8) (hx : WellForm
     have hzx := eq_nil_iff_val_eq_zero xs hx.1
     have hzy := eq_nil_iff_val_eq_zero ys hy.1
     have hv : value xs = value ys := by
-      rcases hx.2.2 with rfl | rfl <;> rcases hy.2.2 with rfl | rfl <;> simp [toInt] at h <;> omega
+      rcases hx.2.2 with rfl | rfl <;> rcases hy.2.2 with rfl | rfl <;> simp [toInt] at h <;> cxx_omega
     have hxs : xs = ys := eq_of_val_eq xs ys hx.1 hy.1 hv
     subst hxs
     refine ⟨rfl, ?_⟩
     by_cases h0 : xs = []
     · rw [hx.2.1 h0, hy.2.1 h0]
     · have := mt hzx.2 h0
-      rcases hx.2.2 with rfl | rfl <;> rcases hy.2.2 with rfl | rfl <;> simp [toInt] at h ⊢ <;> omega
+      rcases hx.2.2 with rfl | rfl <;> rcases hy.2.2 with rfl | rfl <;> simp [toInt] at h ⊢ <;> cxx_omega
 
 /-- **`BigInt::operator==`**: for canonical `x` and `y`, `x == y` is whether they stand
 for the same integer; the memory is unchanged. -/
@@ -149,10 +149,10 @@ theorem operator_lt_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat
   have hli := absLowerB_iff xs ys hnx.1 hny.1
   rcases hnx with ⟨_, hx0, rfl | rfl⟩ <;> rcases hny with ⟨_, hy0, rfl | rfl⟩ <;> simp [hkm]
   · exact wp_consequence (fun r m' h => ⟨by rw [h.1, hli]; simp [toInt], h.2⟩) (fun _ _ h => h) hlt
-  · first | exact hkm | (simp [toInt]; omega) | (simp [toInt]; done) | (refine ⟨?_, hkm⟩; simp [toInt]; try omega)
+  · first | exact hkm | (simp [toInt]; cxx_omega) | (simp [toInt]; done) | (refine ⟨?_, hkm⟩; simp [toInt]; try cxx_omega)
   · have : xs ≠ [] := fun h => absurd (hx0 h) (by decide)
     have := mt hzx.2 this
-    first | exact hkm | (simp [toInt]; omega) | (simp [toInt]; done) | (refine ⟨?_, hkm⟩; simp [toInt]; try omega)
+    first | exact hkm | (simp [toInt]; cxx_omega) | (simp [toInt]; done) | (refine ⟨?_, hkm⟩; simp [toInt]; try cxx_omega)
   · exact wp_consequence (fun r m' h => ⟨by rw [h.1, hgi]; simp [toInt], h.2⟩) (fun _ _ h => h) hgt
 
 /-- **`BigInt::operator>`**: for canonical `x` and `y`, `x > y` is whether `x` stands for
@@ -181,9 +181,9 @@ theorem operator_gt_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat
     have e1 : toInt ys 1#8 = -(value ys : Int) := by simp [toInt]
     have e2 : toInt xs 0#8 = (value xs : Int) := by simp [toInt]
     refine is_zero_correct tb tp xs m hvx _ _ ⟨fun _ => ?_, fun _ => ?_⟩
-    · refine is_zero_correct ob op ys m hvy _ _ ⟨by rw [e1, e2]; simp [hy]; omega, hkm⟩
-    · exact ⟨by rw [e1, e2]; omega, hkm⟩
-  · first | exact hkm | (simp [toInt]; omega) | (simp [toInt]; done) | (refine ⟨?_, hkm⟩; simp [toInt]; try omega)
+    · refine is_zero_correct ob op ys m hvy _ _ ⟨by rw [e1, e2]; simp [hy]; cxx_omega, hkm⟩
+    · exact ⟨by rw [e1, e2]; cxx_omega, hkm⟩
+  · first | exact hkm | (simp [toInt]; cxx_omega) | (simp [toInt]; done) | (refine ⟨?_, hkm⟩; simp [toInt]; try cxx_omega)
   · exact wp_consequence (fun r m' h => ⟨by rw [h.1, hli]; simp [toInt], h.2⟩) (fun _ _ h => h) hlt
 
 /-- `x op y || x == y`, the body of `<=` and `>=`, from the specification of `op`. -/
@@ -221,7 +221,7 @@ theorem operator_le_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat
     wpOk (Cpp.yabil.bigint.BigInt.«operator<=» (.loc tb tp) (.loc ob op))
       (fun r m' => (r = true ↔ toInt xs sx ≤ toInt ys sy) ∧ Keeps m m') m := by
   unfold Cpp.yabil.bigint.BigInt.«operator<=»
-  refine wp_consequence (fun r m' h => ⟨by rw [h.1]; omega, h.2⟩) (fun _ _ h => h)
+  refine wp_consequence (fun r m' h => ⟨by rw [h.1]; cxx_omega, h.2⟩) (fun _ _ h => h)
     (or_eq_correct _ (· < ·) tb tp ob op xs ys sx sy m hwf hx hy hnx hny
       (operator_lt_correct tb tp ob op xs ys sx sy m hwf hx hy hnx hny))
 
@@ -233,7 +233,7 @@ theorem operator_ge_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat
     wpOk (Cpp.yabil.bigint.BigInt.«operator>=» (.loc tb tp) (.loc ob op))
       (fun r m' => (r = true ↔ toInt xs sx ≥ toInt ys sy) ∧ Keeps m m') m := by
   unfold Cpp.yabil.bigint.BigInt.«operator>=»
-  refine wp_consequence (fun r m' h => ⟨by rw [h.1]; omega, h.2⟩) (fun _ _ h => h)
+  refine wp_consequence (fun r m' h => ⟨by rw [h.1]; cxx_omega, h.2⟩) (fun _ _ h => h)
     (or_eq_correct _ (· > ·) tb tp ob op xs ys sx sy m hwf hx hy hnx hny
       (operator_gt_correct tb tp ob op xs ys sx sy m hwf hx hy hnx hny))
 
