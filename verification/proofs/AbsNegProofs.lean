@@ -73,12 +73,11 @@ theorem ctor_span_correct (tb : Nat) (tp : List Nat) (sp da : Ptr) (xs : List (B
     (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
     wpOk (Cpp.yabil.bigint.BigInt.«ctor(const std::span<const bigint_base_t> &, Sign)» (.loc tb tp) sp s)
       (fun _ m' => CtorPost m tb tp (signed s (value xs)) m') m := by
-  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor(const std::span<const bigint_base_t> &, Sign)», vector.ctor]
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor(const std::span<const bigint_base_t> &, Sign)»]
   simp only [Ptr.field_loc]
-  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes 0 hthis
-  obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
-  have hp2 := ctor_init_paths hw1 hw2
-  refine ⟨m1, hw1, m2, hw2, ?_⟩
+  refine wp_vector_ctor (ctor_field0 hthis) _ _ (fun m1 hv1 hd1 hc1 => ?_)
+  obtain ⟨m2, hw2, hwf2, hn2, htb, he, hs2, hf2, hp2⟩ := ctor_init hwf hthis hv1 hd1 hc1 0
+  refine ⟨m2, hw2, ?_⟩
   -- Four cells: the reverse iterators `__t1`, `__t2`, then `__t5` and the lambda `__t8` (allocated after the span reads).
   have hspb' : ∀ b, sp.block = some b → b ≠ tb := fun b hb e => hspb (e ▸ hb)
   have hdab' : 0 < xs.length → ∀ b, da.block = some b → b ≠ tb := fun hpos b hb e => hdab hpos (e ▸ hb)

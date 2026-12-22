@@ -738,13 +738,7 @@ theorem to_string_8_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s
   have hm1 : ∀ b, b < m.next → M1.val b = m.val b := fun b hb => by
     rw [hf1 b (by cxx_omega) (by cxx_omega), alloc_val _ _ b hb]
   -- `std::vector<std::string> result_parts` at `P = M1.next`: no storage
-  simp only [vector.ctor, wp_storeVal]
-  refine Limbs.exists_write_fresh (fun m2 hw2 => ?_)
-  have hr2 := Mem.read_write_same _ _ _ _ _ hw2
-  have hwf2 := Mem.wf_write (Mem.wf_allocate hwf1 _) hw2
-  have hn2 : m2.next = M1.next + 1 := by rw [Mem.write_next _ _ _ _ hw2]; simp
-  have hm2 : ∀ b, b < M1.next → m2.val b = M1.val b := fun b hb => by
-    rw [Mem.val_write_other _ _ _ _ _ _ hw2 (by cxx_omega), alloc_val _ _ b hb]
+  refine wp_vector_ctor_fresh hwf1 _ _ (fun m2 hr2 hwf2 hn2 hm2 => ?_)
   have hZ2 := bigIntAt_frame hZ1 hwf1 hm2
   apply wp_forever _ _ (fun _ mc => Oct8Inv m (value xs) m.next M1.next mc) (fun _ mc => muN m.next mc) _ _ _
     ⟨zs1, [], [], hZ2, hwZ1, by cxx_omega, by simp [ToString10Proofs.lval, hvz1], by simp,
@@ -1011,10 +1005,9 @@ theorem strip_merge (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s : BitVe
     (hbk ▸ xs[xs.length - 1].isLt)
   simp only [List.getElem_map, hlen, hfix] at hel'
   simp only [List.length_map]
-  rw [show string.find_first_not_of_char 64 = string.scanChar 64 false false from rfl,
-    wp_string_scanChar false false hel' 48#8 0#64,
-    show string.scan 64 false false (List.replicate z 48#8 ++ c :: t) [48#8] 0#64 = BitVec.ofNat 64 z from
-      scan_zeros z c hc t]
+  cxx_step
+  rw [show string.scan 64 false false (List.replicate z 48#8 ++ c :: t) [48#8] 0#64 = BitVec.ofNat 64 z from
+    scan_zeros z c hc t]
   have hzk : z ≤ 64 := by
     have := congrArg List.length hfix
     simp [fixedBytes, fixedDigits_length] at this; cxx_omega
@@ -1101,13 +1094,7 @@ theorem to_string_2_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s
   cxx_vcgen [Cpp.yabil.bigint.BigInt.raw_data]
   simp only [Ptr.field_loc]
   -- `std::vector<std::string> result_parts` at `m.next`: no storage
-  simp only [vector.ctor, wp_storeVal]
-  refine Limbs.exists_write_fresh (fun m1 hw1 => ?_)
-  have hr1 := Mem.read_write_same _ _ _ _ _ hw1
-  have hwf1 := Mem.wf_write (Mem.wf_allocate hwf _) hw1
-  have hn1 : m1.next = m.next + 1 := by rw [Mem.write_next _ _ _ _ hw1]; simp
-  have hm1 : ∀ b, b < m.next → m1.val b = m.val b := fun b hb => by
-    rw [Mem.val_write_other _ _ _ _ _ _ hw1 (by cxx_omega), alloc_val _ _ b hb]
+  refine wp_vector_ctor_fresh hwf _ _ (fun m1 hr1 hwf1 hn1 hm1 => ?_)
   apply wp_forever _ _ (fun j mc => j.toNat ≤ xs.length ∧
     ∃ sbs, PartsAt m.next ((xs.take j.toNat).map fun d => fixedBytes 2 W d.toNat) sbs mc ∧
       ∀ b, b < m.next → mc.val b = m.val b) (fun j _ => xs.length - j.toNat)
@@ -1238,13 +1225,7 @@ theorem to_string_16_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (
   cxx_vcgen [Cpp.yabil.bigint.BigInt.raw_data]
   simp only [Ptr.field_loc]
   -- `std::vector<std::string> result_parts` at `m.next`: no storage
-  simp only [vector.ctor, wp_storeVal]
-  refine Limbs.exists_write_fresh (fun m1 hw1 => ?_)
-  have hr1 := Mem.read_write_same _ _ _ _ _ hw1
-  have hwf1 := Mem.wf_write (Mem.wf_allocate hwf _) hw1
-  have hn1 : m1.next = m.next + 1 := by rw [Mem.write_next _ _ _ _ hw1]; simp
-  have hm1 : ∀ b, b < m.next → m1.val b = m.val b := fun b hb => by
-    rw [Mem.val_write_other _ _ _ _ _ _ hw1 (by cxx_omega), alloc_val _ _ b hb]
+  refine wp_vector_ctor_fresh hwf _ _ (fun m1 hr1 hwf1 hn1 hm1 => ?_)
   have hx1 : bigIntAt m1 nb np xs s := bigIntAt_frame hx hwf hm1
   obtain ⟨d, hd⟩ := vectorAt_data hx.1
   have hd1 : vectorData m1 (.loc nb (np ++ [0])) d := (vectorData_iff (hm1 _ hnb) _ d).2 hd

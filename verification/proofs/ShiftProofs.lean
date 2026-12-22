@@ -610,32 +610,34 @@ theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
     have hge' : xs.length ≤ shift.toNat / W := by simpa using hge
     obtain ⟨m1, hw1⟩ := Mem.write_exists m rb rp CppClass.yabil.bigint.BigInt.zero _ hret
     refine ⟨m1, hw1, ?_⟩
-    cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor()», vector.ctor]
+    cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor()»]
     simp only [Ptr.field_loc]
     have hr1 := Mem.read_write_same _ _ _ _ _ hw1
     repeat cxx_unfold_classes at hr1
     have hr10 := Mem.read_field _ _ _ 0 hr1
     simp only [Ptr.field_loc] at hr10
-    obtain ⟨m2, hw2⟩ := Mem.write_exists m1 rb (rp ++ [0]) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) _ hr10
+    refine wp_vector_ctor hr10 _ _ (fun m2 hv2 hd2 hc2 => ?_)
+    have hdis : PathDisjoint (rp ++ [0]) (rp ++ [1]) := PathDisjoint.append_singleton (by decide)
+    have he2 := read_of_vectorAt_nil hv2 hd2
     have hr21 : m2.read (.loc rb (rp ++ [1])) = some (.bv 8 0) := by
-      rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr (PathDisjoint.append_singleton (by decide)))]
+      rw [hc2.paths.loc _ hdis]
       have := Mem.read_field _ _ _ 1 hr1
       simpa [Ptr.field_loc] using this
     obtain ⟨m3, hw3⟩ := Mem.write_exists m2 rb (rp ++ [1]) (Storable.toVal (0#8)) _ hr21
     have hfr : ∀ b, b ≠ rb → m3.val b = m.val b := fun b hb => by
-      rw [Mem.val_write_other _ _ _ _ _ _ hw3 (Ne.symm hb), Mem.val_write_other _ _ _ _ _ _ hw2 (Ne.symm hb),
+      rw [Mem.val_write_other _ _ _ _ _ _ hw3 (Ne.symm hb), hc2.val b (by simp [Ptr.block]; exact Ne.symm hb),
         Mem.val_write_other _ _ _ _ _ _ hw1 (Ne.symm hb)]
-    refine ⟨m2, hw2, m3, hw3, [], 0, ⟨vectorAt_empty_of_read ?_, Mem.read_write_same _ _ _ _ _ hw3⟩,
+    refine ⟨m3, hw3, [], 0, ⟨vectorAt_empty_of_read ?_, Mem.read_write_same _ _ _ _ _ hw3⟩,
       ⟨by simp [Normalized], fun _ => rfl, Or.inl rfl⟩, ?_, ⟨vectorAt_congr hvx hdx (fun b hb => ?_)
         (fun b hb => hfr b (fun e => hrsx dx hdx (e ▸ hb))), ?_⟩,
-      Mem.wf_write (Mem.wf_write (Mem.wf_write hwf hw1) hw2) hw3,
-      by rw [Mem.write_next _ _ _ _ hw3, Mem.write_next _ _ _ _ hw2, Mem.write_next _ _ _ _ hw1]; exact Nat.le_refl _,
+      Mem.wf_write (hc2.wf (Mem.wf_write hwf hw1)) hw3,
+      by rw [Mem.write_next _ _ _ _ hw3, hc2.next_eq, Mem.write_next _ _ _ _ hw1]; exact Nat.le_refl _,
       fun b _ hne => hfr b hne, fun d hd b hb => ?_, fun q hq => by
         rw [Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr (hq.append_left 1)),
-          Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr (hq.append_left 0)),
+          hc2.paths.loc _ (hq.append_left 0),
           Mem.read_write_other _ _ _ _ _ _ _ hw1 (Or.inr hq)]⟩
     · rw [Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr (PathDisjoint.append_singleton (by decide)))]
-      exact Mem.read_write_same _ _ _ _ _ hw2
+      exact he2
     · have h0 : value xs / 2 ^ shift.toNat = 0 := by
         apply Nat.div_eq_of_lt
         calc value xs < 2 ^ (W * xs.length) := value_lt xs
@@ -646,7 +648,7 @@ theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
     · rw [Mem.read_of_val_eq (hfr _ (Ne.symm hrt))]; exact hsx'
     · have he3 : m3.read (.loc rb (rp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
         rw [Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr (PathDisjoint.append_singleton (by decide)))]
-        exact Mem.read_write_same _ _ _ _ _ hw2
+        exact he2
       unfold vectorData at hd; rw [Mem.read_field _ _ _ 0 he3] at hd
       simp at hd; subst hd; simp [Ptr.block] at hb
   · have hlt' : shift.toNat / W < xs.length := by simpa using hlt

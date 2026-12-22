@@ -172,6 +172,16 @@ theorem exists_write_fresh {M : Mem} {v x : Val} {P : Mem → Prop}
     ∃ m', (M.allocate v).write (.loc M.next []) x = some m' ∧ P m' :=
   exists_write (by simp [Mem.read_loc, Mem.val_allocate]; rfl) k
 
+/-- `vector()` in a block just allocated, by `wp_vector_ctor`: the block reads as a vector without storage, and no
+other block changes. -/
+theorem wp_vector_ctor_fresh {M : Mem} {v : Val} (hwf : M.wf) (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
+    (hq : ∀ m', m'.read (.loc M.next []) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) → m'.wf →
+      m'.next = M.next + 1 → (∀ b, b < M.next → m'.val b = M.val b) → Q () m') :
+    wp (vector.ctor 64 (.loc M.next [])) Q E (M.allocate v) :=
+  wp_vector_ctor (old := v) (by simp [Mem.read_loc, Mem.val_allocate]) Q E (fun m' hv hd hc =>
+    hq m' (read_of_vectorAt_nil hv hd) (hc.wf (Mem.wf_allocate hwf v)) (by rw [hc.next_eq]; simp) (fun b hb => by
+      rw [hc.val b (by simp [Ptr.block]; omega)]; simp [Mem.val_allocate, show b ≠ M.next by omega]))
+
 /-- A vector that reads `{null, 0, 0}` has no storage. -/
 theorem vectorData_of_empty {m : Mem} {p : Ptr} (h : m.read p = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]))
     {d : Ptr} (hd : vectorData m p d) : d = .null := by

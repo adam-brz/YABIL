@@ -454,16 +454,16 @@ theorem pair_ctor_move_move_correct (rb : Nat) (rp : List Nat) (ub wb : Nat) (xs
     rw [hp2 _ (PathDisjoint.append_left (PathDisjoint.append_left hdis 0) 0).symm]; exact this
   · rw [hf2 b h1 h3, hf1 b h1 h2]
 
-/-- `BigInt()` in a fresh temporary (`alloc`, the zero value, then the constructor's two stores): an empty `BigInt`
-at `M.next`, the other blocks unchanged. -/
-theorem empty_temp_correct (M : Mem) (hwf : M.wf) (K : Mem → Prop)
+/-- `BigInt()` in a fresh temporary (`alloc`, the zero value, then `vector()` and the store of the sign): an empty
+`BigInt` at `M.next`, the other blocks unchanged. -/
+theorem empty_temp_correct (M : Mem) (hwf : M.wf) (K : Mem → Prop) (E : Exn → Mem → Prop)
     (hK : ∀ M', M'.wf → M'.next = M.next + 1 → (∀ b, b < M.next → M'.val b = M.val b) →
       bigIntAt M' M.next [] [] 0 →
       M'.read (.loc M.next ([] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) → K M') :
     ∃ m1, (M.allocate CppClass.yabil.bigint.BigInt.indeterminate).write (.loc M.next [])
         CppClass.yabil.bigint.BigInt.zero = some m1 ∧
-      ∃ m2, m1.write ((Ptr.loc M.next []).field 0) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) = some m2 ∧
-        ∃ m3, m2.write ((Ptr.loc M.next []).field 1) (Storable.toVal (0#8)) = some m3 ∧ K m3 := by
+      wp (vector.ctor 64 ((Ptr.loc M.next []).field 0))
+        (fun _ m2 => ∃ m3, m2.write ((Ptr.loc M.next []).field 1) (Storable.toVal (0#8)) = some m3 ∧ K m3) E m1 := by
   simp only [Ptr.field_loc, List.nil_append]
   have hr0 : (M.allocate CppClass.yabil.bigint.BigInt.indeterminate).read (.loc M.next []) =
       some CppClass.yabil.bigint.BigInt.indeterminate := by simp [Mem.read_loc, Mem.val_allocate]
@@ -471,21 +471,22 @@ theorem empty_temp_correct (M : Mem) (hwf : M.wf) (K : Mem → Prop)
   have hz : m1.read (.loc M.next []) = some CppClass.yabil.bigint.BigInt.zero := Mem.read_write_same _ _ _ _ _ hw1
   have hz0 := Mem.read_field _ _ _ 0 hz
   simp only [Ptr.field_loc] at hz0
-  obtain ⟨m2, hw2⟩ := Mem.write_exists _ M.next [0] (.struct [.ptr .null, .bv 64 0, .bv 64 0]) _ hz0
+  refine ⟨m1, hw1, wp_vector_ctor hz0 _ _ (fun m2 hv2 hd2 hc2 => ?_)⟩
+  have hdis : PathDisjoint [0] [1] := PathDisjoint.of_ne_head [] [] (by decide)
   have hz1 : m2.read (.loc M.next [1]) = some (.bv 8 0) := by
-    rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr (PathDisjoint.of_ne_head [] [] (by decide)))]
+    rw [hc2.paths.loc _ hdis]
     have := Mem.read_field _ _ _ 1 hz; simpa [Ptr.field_loc, CppClass.yabil.bigint.BigInt.zero] using this
   obtain ⟨m3, hw3⟩ := Mem.write_exists _ M.next [1] (Storable.toVal (0#8)) _ hz1
-  refine ⟨m1, hw1, m2, hw2, m3, hw3, ?_⟩
+  refine ⟨m3, hw3, ?_⟩
   have he : m3.read (.loc M.next ([] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
-    rw [List.nil_append, Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr (PathDisjoint.of_ne_head [] [] (by decide))),
-      Mem.read_write_same _ _ _ _ _ hw2]
+    rw [List.nil_append, Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr hdis.symm)]
+    exact read_of_vectorAt_nil hv2 hd2
   have hfr : ∀ b, b < M.next → m3.val b = M.val b := fun b hb => by
-    rw [Mem.val_write_other _ _ _ _ _ _ hw3 (by cxx_omega), Mem.val_write_other _ _ _ _ _ _ hw2 (by cxx_omega),
+    rw [Mem.val_write_other _ _ _ _ _ _ hw3 (by cxx_omega), hc2.val b (by simp [Ptr.block]; cxx_omega),
       Mem.val_write_other _ _ _ _ _ _ hw1 (by cxx_omega)]
     simp [Mem.val_allocate, show b ≠ M.next by cxx_omega]
-  refine hK m3 (Mem.wf_write (Mem.wf_write (Mem.wf_write (Mem.wf_allocate hwf _) hw1) hw2) hw3)
-    (by rw [Mem.write_next _ _ _ _ hw3, Mem.write_next _ _ _ _ hw2, Mem.write_next _ _ _ _ hw1]; simp) hfr
+  refine hK m3 (Mem.wf_write (hc2.wf (Mem.wf_write (Mem.wf_allocate hwf _) hw1)) hw3)
+    (by rw [Mem.write_next _ _ _ _ hw3, hc2.next_eq, Mem.write_next _ _ _ _ hw1]; simp) hfr
     ⟨by simpa using vectorAt_empty_of_read he, Mem.read_write_same _ _ _ _ _ hw3⟩ he
 
 /-- The destructor of a `BigInt` temporary whose vector was moved from: frees nothing but the temporary. -/
@@ -688,13 +689,13 @@ theorem divide_core (tb : Nat) (tp : List Nat) (ob : Nat)
   have hob : ob < m.next := Mem.blk_lt_of_read hwf hy.2
   have hrb : rb < m.next := Mem.blk_lt_of_read hwf hret
   rw [Cpp.yabil.bigint.BigInt.divide]
-  cxx_vcgen [vector.ctor, Cpp.yabil.bigint.BigInt.«ctor()»]
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor()»]
   refine is_zero_correct ob op ys m hy.1 _ _ ⟨fun h => absurd h (by simp [hy0]), fun _ => ?_⟩
   refine is_zero_correct tb tp xs m hx.1 _ _ ⟨fun hx0 => ?_, fun hx0 => ?_⟩
   · -- `this` is zero: `{BigInt(), BigInt()}`.
     have hx0' : xs = [] := of_decide_eq_true hx0
-    refine empty_temp_correct m hwf _ (fun M1 hwf1 hn1 hfr1 hb1 he1 => ?_)
-    refine empty_temp_correct M1 hwf1 _ (fun M2 hwf2 hn2 hfr2 hb2 he2 => ?_)
+    refine empty_temp_correct m hwf _ _ (fun M1 hwf1 hn1 hfr1 hb1 he1 => ?_)
+    refine empty_temp_correct M1 hwf1 _ _ (fun M2 hwf2 hn2 hfr2 hb2 he2 => ?_)
     have hfr02 : ∀ b, b < m.next → M2.val b = m.val b := fun b hb => by rw [hfr2 b (by cxx_omega), hfr1 b hb]
     have he1' : M2.read (.loc m.next ([] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
       rw [Mem.read_of_val_eq (hfr2 _ (by cxx_omega))]; exact he1

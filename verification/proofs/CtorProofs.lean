@@ -28,41 +28,31 @@ abbrev CtorPost (m : Mem) (tb : Nat) (tp : List Nat) (n : Int) (m' : Mem) : Prop
 /-- The integer that `sign` applied to the magnitude `n` stands for. -/
 abbrev signed (s : BitVec 8) (n : Nat) : Int := if s = 1 then -(n : Int) else n
 
-/-- The two member initialisers of an integer constructor (an empty vector, then the sign) can run in the live
-object `this`. -/
-theorem ctor_writes {tb : Nat} {tp : List Nat} {m : Mem} (s : BitVec 8) {v0 v1 : Val}
-    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
-    ∃ m1 m2, m.write (.loc tb (tp ++ [0])) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) = some m1 ∧
-      m1.write (.loc tb (tp ++ [1])) (Storable.toVal s) = some m2 := by
-  have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
-  have hf0 : m.read (.loc tb (tp ++ [0])) = some v0 := by rw [← Ptr.field_loc, Mem.read_field m _ _ 0 hthis]; rfl
-  obtain ⟨m1, hw1⟩ := Mem.write_exists m tb (tp ++ [0]) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) _ hf0
-  have hf1 : m1.read (.loc tb (tp ++ [1])) = some v1 := by
-    rw [Mem.read_write_other _ _ _ _ _ _ _ hw1 (Or.inr hdis), ← Ptr.field_loc, Mem.read_field m _ _ 1 hthis]; rfl
-  obtain ⟨m2, hw2⟩ := Mem.write_exists m1 tb (tp ++ [1]) (Storable.toVal s) _ hf1
-  exact ⟨m1, m2, hw1, hw2⟩
+/-- The first field of `this`, the vector, before the member initialisers of an integer constructor. -/
+theorem ctor_field0 {tb : Nat} {tp : List Nat} {m : Mem} {v0 v1 : Val}
+    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) : m.read (.loc tb (tp ++ [0])) = some v0 := by
+  rw [← Ptr.field_loc, Mem.read_field m _ _ 0 hthis]; rfl
 
-/-- After the member initialisers: `this` holds an empty vector and the sign; nothing else changed. -/
-theorem ctor_init {tb : Nat} {tp : List Nat} {m m1 m2 : Mem} {s : BitVec 8} {v0 v1 : Val} (hwf : m.wf)
-    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1]))
-    (hw1 : m.write (.loc tb (tp ++ [0])) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) = some m1)
-    (hw2 : m1.write (.loc tb (tp ++ [1])) (Storable.toVal s) = some m2) :
-    m2.wf ∧ m2.next = m.next ∧ tb < m.next ∧
+/-- After the member initialisers of an integer constructor (`vector()`, by `wp_vector_ctor`, then the sign): `this`
+holds an empty vector without storage and the sign; nothing else changed, and in the block of `this` only `this`. -/
+theorem ctor_init {tb : Nat} {tp : List Nat} {m m1 : Mem} {v0 v1 : Val} (hwf : m.wf)
+    (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) (hv : vectorAt 64 m1 (.loc tb (tp ++ [0])) [])
+    (hd : vectorData m1 (.loc tb (tp ++ [0])) .null) (hc : ChangesOnly (.loc tb (tp ++ [0])) m m1) (s : BitVec 8) :
+    ∃ m2, m1.write (.loc tb (tp ++ [1])) (Storable.toVal s) = some m2 ∧
+      m2.wf ∧ m2.next = m.next ∧ tb < m.next ∧
       m2.read (.loc tb (tp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
-      m2.read (.loc tb (tp ++ [1])) = some (.bv 8 s) ∧ (∀ b, b ≠ tb → m2.val b = m.val b) := by
+      m2.read (.loc tb (tp ++ [1])) = some (.bv 8 s) ∧ (∀ b, b ≠ tb → m2.val b = m.val b) ∧
+      (∀ q, PathDisjoint tp q → m2.read (.loc tb q) = m.read (.loc tb q)) := by
   have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
-  refine ⟨Mem.wf_write (Mem.wf_write hwf hw1) hw2, by rw [Mem.write_next _ _ _ _ hw2, Mem.write_next _ _ _ _ hw1],
-    Mem.blk_lt_of_read hwf hthis, ?_, Mem.read_write_same _ _ _ _ _ hw2, fun b hb => by
-      rw [Mem.val_write_other _ _ _ _ _ _ hw2 (Ne.symm hb), Mem.val_write_other _ _ _ _ _ _ hw1 (Ne.symm hb)]⟩
-  rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr hdis.symm), Mem.read_write_same _ _ _ _ _ hw1]
-
-/-- The member initialisers of an integer constructor write only `this`: the rest of its block reads the same. -/
-theorem ctor_init_paths {tb : Nat} {tp : List Nat} {m m1 m2 : Mem} {s : BitVec 8}
-    (hw1 : m.write (.loc tb (tp ++ [0])) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) = some m1)
-    (hw2 : m1.write (.loc tb (tp ++ [1])) (Storable.toVal s) = some m2) :
-    ∀ q, PathDisjoint tp q → m2.read (.loc tb q) = m.read (.loc tb q) := fun q hq => by
-  rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr (hq.append_left 1)),
-    Mem.read_write_other _ _ _ _ _ _ _ hw1 (Or.inr (hq.append_left 0))]
+  have hp1 := hc.paths.loc
+  have hf1 : m1.read (.loc tb (tp ++ [1])) = some v1 := by
+    rw [hp1 _ hdis, ← Ptr.field_loc, Mem.read_field m _ _ 1 hthis]; rfl
+  obtain ⟨m2, hw2⟩ := Mem.write_exists m1 tb (tp ++ [1]) (Storable.toVal s) _ hf1
+  refine ⟨m2, hw2, Mem.wf_write (hc.wf hwf) hw2, by rw [Mem.write_next _ _ _ _ hw2, hc.next_eq],
+    Mem.blk_lt_of_read hwf hthis, ?_, Mem.read_write_same _ _ _ _ _ hw2, fun b hb => ?_, fun q hq => ?_⟩
+  · rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr hdis.symm)]; exact read_of_vectorAt_nil hv hd
+  · rw [Mem.val_write_other _ _ _ _ _ _ hw2 (Ne.symm hb), hc.val b (by simp [Ptr.block]; exact Ne.symm hb)]
+  · rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr (hq.append_left 1)), hp1 _ (hq.append_left 0)]
 
 /-- `number == 0`: the constructor stores `Plus` and returns the empty `BigInt`. -/
 theorem ctor_zero {tb : Nat} {tp : List Nat} {m m2 : Mem} {s : BitVec 8} (hwf2 : m2.wf) (hn2 : m2.next = m.next)
@@ -201,12 +191,11 @@ theorem ctor_unsigned_correct (tb : Nat) (tp : List Nat) (number : BitVec 32) (s
     (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1])) :
     wpOk (Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» (.loc tb tp) number s)
       (fun _ m' => CtorPost m tb tp (signed s number.toNat) m') m := by
-  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor<unsigned int>», vector.ctor]
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor<unsigned int>»]
   simp only [Ptr.field_loc]
-  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
-  obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
-  have hp2 := ctor_init_paths hw1 hw2
-  refine ⟨m1, hw1, m2, hw2, fun hz => ?_, fun hz => ?_⟩
+  refine wp_vector_ctor (ctor_field0 hthis) _ _ (fun m1 hv1 hd1 hc1 => ?_)
+  obtain ⟨m2, hw2, hwf2, hn2, htb, he, hs2, hf2, hp2⟩ := ctor_init hwf hthis hv1 hd1 hc1 s
+  refine ⟨m2, hw2, fun hz => ?_, fun hz => ?_⟩
   · have hn0 : number = 0 := by simpa using hz
     have h0 : signed s number.toNat = 0 := by simp [hn0, signed]
     rw [h0]
@@ -310,12 +299,11 @@ theorem ctor_uint64_correct {f : Ptr → BitVec 64 → BitVec 8 → CxxM Unit} (
   rcases hf with rfl | rfl
   all_goals
     cxx_vcgen [cxx_fn% yabil.bigint.BigInt.ctor "BigInt<unsigned long>(",
-      cxx_fn% yabil.bigint.BigInt.ctor "BigInt<unsigned long long>(", vector.ctor]
+      cxx_fn% yabil.bigint.BigInt.ctor "BigInt<unsigned long long>("]
     simp only [Ptr.field_loc]
-    obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
-    obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
-    have hp2 := ctor_init_paths hw1 hw2
-    refine ⟨m1, hw1, m2, hw2, fun hz => ?_, fun hz => ?_⟩
+    refine wp_vector_ctor (ctor_field0 hthis) _ _ (fun m1 hv1 hd1 hc1 => ?_)
+    obtain ⟨m2, hw2, hwf2, hn2, htb, he, hs2, hf2, hp2⟩ := ctor_init hwf hthis hv1 hd1 hc1 s
+    refine ⟨m2, hw2, fun hz => ?_, fun hz => ?_⟩
     · have hn0 : number = 0 := by simpa using hz
       have h0 : signed s number.toNat = 0 := by simp [hn0, signed]
       rw [h0]
@@ -598,10 +586,11 @@ theorem ctor_default_correct (tb : Nat) (tp : List Nat) (m : Mem) (hwf : m.wf) (
       (∀ b, b ≠ tb → m'.val b = m.val b) ∧ (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))) m := by
   unfold Cpp.yabil.bigint.BigInt.«ctor()»
   rw [wpOk, wp_noexceptGuard]
-  simp only [wp_bind, vector.ctor, Ptr.field_loc, wp_storeVal, wp_store, wp_pure]
-  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes (0#8) hthis
-  obtain ⟨hwf2, hn2, -, he, hs, hf⟩ := ctor_init hwf hthis hw1 hw2
-  exact ⟨m1, hw1, m2, hw2, ⟨by simpa using vectorAt_empty_of_read he, hs⟩, he, hwf2, hn2, hf, ctor_init_paths hw1 hw2⟩
+  simp only [wp_bind, Ptr.field_loc]
+  refine wp_vector_ctor (ctor_field0 hthis) _ _ (fun m1 hv1 hd1 hc1 => ?_)
+  obtain ⟨m2, hw2, hwf2, hn2, -, he, hs, hf, hp⟩ := ctor_init hwf hthis hv1 hd1 hc1 (0#8)
+  simp only [wp_store, wp_pure]
+  exact ⟨m2, hw2, ⟨by simpa using vectorAt_empty_of_read he, hs⟩, he, hwf2, hn2, hf, hp⟩
 
 /-- What a constructor leaves in a new object at `M.next`: limbs `xs`, sign `sx`, the blocks below `M.next` unchanged,
 fresh storage. -/
@@ -669,7 +658,10 @@ theorem move_assign_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat
   have hwf' := hk.wf
   replace hpathT := hpathT.loc
   replace hpathO := hpathO.loc
-  refine wp_vector_clear_empty hempty _ _ (fun m2 hempty2 hc2 => ?_)
+  have hnull : vectorData m' (.loc ob (op ++ [0])) .null := vectorData_of_read hempty
+  refine wp_vector_clear _ (vectorAt_empty_of_read hempty) hwf' _ _ (fun m2 hv2e hk2 hd2 hn2 hp2 => ?_)
+  have hempty2 := read_of_vectorAt_nil hv2e (hd2 _ hnull)
+  have hc2 := changesOnly_of_clear hwf' hnull hk2 hn2 hp2
   have h2tb : m2.val tb = m'.val tb := hc2.val tb (fun e => htob (by simpa [Ptr.block] using e.symm))
   have hpath2 := hc2.paths.loc
   have hvd2 : vectorData m2 (.loc tb (tp ++ [0])) d0 := vectorData_frame (hvd d0 hd0) (fun b hb => by
@@ -718,6 +710,20 @@ theorem move_assign_self_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W
   cxx_vcgen [cxx_fn% yabil.bigint.BigInt.«operator=» "&&"]
   rw [wp_ptrEq_self]
   exact ⟨fun h => absurd h (by decide), fun _ => ⟨rfl, hx⟩⟩
+
+/-- **`BigInt::operator=(const BigInt &other)`** into itself (`x = x`, `this` and `other` the same pointer): the vector
+assigned to itself changes nothing, and the store of the sign writes the value it holds, so the memory is unchanged and
+`x` keeps its limbs and sign. -/
+theorem copy_assign_self_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx : BitVec 8) (m : Mem)
+    (hx : bigIntAt m tb tp xs sx) :
+    wpOk (Cpp.yabil.bigint.BigInt.«operator=(const BigInt &)» (.loc tb tp) (.loc tb tp)) (fun r m' =>
+      r = .loc tb tp ∧ m' = m ∧ bigIntAt m' tb tp xs sx) m := by
+  unfold wpOk Cpp.yabil.bigint.BigInt.«operator=(const BigInt &)»
+  rw [wp_bind]
+  cxx_step
+  cxx_vcgen
+  simp only [Ptr.field_loc]
+  exact ⟨_, hx.2, sx, Storable.ofVal_toVal _, m, Mem.write_of_read hx.2, rfl, hx⟩
 
 /-- What `~BigInt()` of an object at `(t, [])` with its storage in `[lo, hi)` and the free of `t` leave. -/
 def DPost (M : Mem) (t lo hi : Nat) (M' : Mem) : Prop :=

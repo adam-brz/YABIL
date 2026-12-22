@@ -49,13 +49,10 @@ theorem operator_shl_stream_correct (ob : Nat) (op : List Nat) (nb : Nat) (np : 
   have hm1 : ∀ b, b < m.next → m1.val b = m.val b := fun b hb => by rw [hfr1 b (by cxx_omega) (by cxx_omega), hfrA _ _ hb]
   have hout1 : sstreamAt m1 (.loc ob op) cs base fill width := sstreamAt_frame hout hwf (fun b hb e => hm1 b hb)
   generalize hD : string.decimal (toInt xs s) = D at hs1 hfresh1 hlen ⊢
-  unfold output.string
-  rw [wp_bind, wp_string_chars hs1, wp_bind]
   have hlen' : (cs ++ output.padded fill width (output.text D)).length < 2 ^ 64 := by
     simp only [List.length_append, output.padded_length, output.text_length]; cxx_omega
-  refine wp_output_put_sstream hout1 _ hlen' _ _ (fun m2 hst2 hcm2 => ?_)
+  refine wp_output_string hout1 hs1 hlen' _ _ (fun m2 hst2 hcm2 => ?_)
   obtain ⟨hfr2, hwf2, hn2, _, _⟩ := hcm2
-  rw [wp_pure]
   have hst : ∀ d b, stringData m1 (.loc m.next []) d → d.block = some b → b ≠ ob := fun d b hd hb => by
     have := hfresh1 d b hd hb; cxx_omega
   have hs2 : stringAt 64 m2 (.loc m.next []) D := stringAt_congr hs1

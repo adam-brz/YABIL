@@ -128,10 +128,11 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
   have hpos : 0 < ys.length := List.length_pos_iff.mpr hbne
   have hlast : ys.getLast hbne = ys[ys.length - 1] := List.getLast_eq_getElem hbne
   rw [Cpp.yabil.bigint.arithmetic.div_unsigned_unbalanced]
-  cxx_vcgen [span.empty, span.back, vector.ctor, Cpp.yabil.bigint.BigInt.«ctor()»]
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor()»]
   cxx_unfold_classes
   cxx_unfold_classes
-  refine ⟨_, Mem.read_field _ _ _ 1 hb.1, _, Storable.ofVal_toVal _, fun hne => ?_, fun he => ?_⟩
+  rw [wp_span_empty hb]
+  refine ⟨fun hne => ?_, fun he => ?_⟩
   rotate_left
   · exfalso; apply he
     simp only [beq_eq_false_iff_ne, ne_eq]
@@ -140,8 +141,7 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by cxx_omega)] at this
     have : ys.length = 0 := this.trans rfl
     cxx_omega
-  rw [wp_span_fields hb]
-  refine ⟨fun _ => ?_, fun h => absurd hpos h⟩
+  rw [wp_span_back hb hbne]
   have hoff : ((ys.length : Int) - 1) = ((ys.length - 1 : Nat) : Int) := by cxx_omega
   simp only [hoff]
   refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by cxx_omega), _, Storable.ofVal_toVal _, ?_⟩
@@ -162,16 +162,7 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
       have h := hlt
       simp only [BitVec.slt, decide_eq_true_eq, hmi, hxi, hyi, BitVec.toInt_zero] at h
       cxx_omega
-    obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate (.struct [.indeterminate, .indeterminate,
-        .indeterminate])) m.next []
-      (.struct [.ptr .null, .bv 64 0, .bv 64 0]) _ (by simp [Mem.read_loc, Mem.val_allocate]; rfl)
-    refine ⟨m1, hw1, ?_⟩
-    have hwf1 : m1.wf := Mem.wf_write (Mem.wf_allocate hwf _) hw1
-    have hn1 : m1.next = m.next + 1 := by rw [Mem.write_next _ _ _ _ hw1]; simp
-    have hf1 : ∀ b, b < m.next → m1.val b = m.val b := fun b hb => by
-      rw [Mem.val_write_other _ _ _ _ _ _ hw1 (by cxx_omega)]; simp [Mem.val_allocate, show b ≠ m.next by cxx_omega]
-    have he1 : m1.read (.loc m.next []) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) :=
-      Mem.read_write_same _ _ _ _ _ hw1
+    refine wp_vector_ctor_fresh hwf _ _ (fun m1 he1 hwf1 hn1 hf1 => ?_)
     -- `M2`: the cell of `std::vector(a.begin(), a.end())`.
     have hwf2 : (m1.allocate (.struct [.indeterminate, .indeterminate, .indeterminate])).wf := Mem.wf_allocate hwf1 _
     have hf2 : ∀ b, b < m.next → (m1.allocate (.struct [.indeterminate, .indeterminate, .indeterminate])).val b =
@@ -262,26 +253,22 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
     have hm1 : ∀ b, b < m.next → M1.val b = m.val b := fun b hb => by rw [hf1 b (by cxx_omega) (by cxx_omega), hA0 b hb]
     -- `BigInt Q` at `cQ = M1.next`.
     simp only [Ptr.field_loc]
-    obtain ⟨Q1, hwQ1⟩ := Mem.write_exists (M1.allocate BIG) M1.next ([] ++ [0])
-      (.struct [.ptr .null, .bv 64 0, .bv 64 0]) _ (by simp [Mem.read_loc, Mem.val_allocate]; rfl)
-    refine ⟨Q1, hwQ1, ?_⟩
+    refine wp_vector_ctor (by simp [Mem.read_loc, Mem.val_allocate]; rfl) _ _ (fun Q1 hvQ1 hdQ1 hcQ1 => ?_)
+    have hdis : PathDisjoint ([] ++ [0]) ([] ++ [1]) := PathDisjoint.append_singleton (by decide)
     obtain ⟨Q2, hwQ2⟩ := Mem.write_exists Q1 M1.next ([] ++ [1]) (Storable.toVal (0#8)) .indeterminate (by
-      rw [Mem.read_write_other _ _ _ _ _ _ _ hwQ1 (Or.inr (PathDisjoint.append_singleton (by decide)))]
+      rw [hcQ1.paths.loc _ hdis]
       simp [Mem.read_loc, Mem.val_allocate])
     refine ⟨Q2, hwQ2, ?_⟩
-    have hwfQ2 : Q2.wf := Mem.wf_write (Mem.wf_write (Mem.wf_allocate hwf1 _) hwQ1) hwQ2
-    have hnQ2 : Q2.next = M1.next + 1 := by rw [Mem.write_next _ _ _ _ hwQ2, Mem.write_next _ _ _ _ hwQ1]; simp
+    have hwfQ2 : Q2.wf := Mem.wf_write (hcQ1.wf (Mem.wf_allocate hwf1 _)) hwQ2
+    have hnQ2 : Q2.next = M1.next + 1 := by rw [Mem.write_next _ _ _ _ hwQ2, hcQ1.next_eq]; simp
     have hfQ2 : ∀ b, b ≠ M1.next → Q2.val b = M1.val b := fun b hb => by
-      rw [Mem.val_write_other _ _ _ _ _ _ hwQ2 (Ne.symm hb), Mem.val_write_other _ _ _ _ _ _ hwQ1 (Ne.symm hb)]
+      rw [Mem.val_write_other _ _ _ _ _ _ hwQ2 (Ne.symm hb), hcQ1.val b (by simp [Ptr.block]; exact Ne.symm hb)]
       simp [Mem.val_allocate, hb]
-    have hQ0 : bigIntAt Q2 M1.next [] ([] : List (BitVec W)) 0 := by
-      refine ⟨vectorAt_empty_of_read ?_, ?_⟩
-      · rw [Mem.read_write_other _ _ _ _ _ _ _ hwQ2 (Or.inr (PathDisjoint.append_singleton (by decide)))]
-        exact Mem.read_write_same _ _ _ _ _ hwQ1
-      · exact Mem.read_write_same _ _ _ _ _ hwQ2
     have heQ0 : Q2.read (.loc M1.next ([] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
-      rw [Mem.read_write_other _ _ _ _ _ _ _ hwQ2 (Or.inr (PathDisjoint.append_singleton (by decide)))]
-      exact Mem.read_write_same _ _ _ _ _ hwQ1
+      rw [Mem.read_write_other _ _ _ _ _ _ _ hwQ2 (Or.inr hdis.symm)]
+      exact read_of_vectorAt_nil hvQ1 hdQ1
+    have hQ0 : bigIntAt Q2 M1.next [] ([] : List (BitVec W)) 0 :=
+      ⟨vectorAt_empty_of_read heQ0, Mem.read_write_same _ _ _ _ _ hwQ2⟩
     have hQ2A : ∀ b, b < M1.next → Q2.val b = M1.val b := fun b hb => hfQ2 b (by cxx_omega)
     -- The loop `while (m > n)`: `a = Q b β^m + A`, `|A| ≤ m + n`.
     refine wp_forever _ _ (fun (mv : BitVec 64) M => ∃ (mm : Nat) (As zs : List (BitVec W)), mv.toInt = (mm : Int) ∧
@@ -1159,9 +1146,10 @@ theorem div_unsigned_correct (sa da sb db : Ptr)
   have hlast : ys.getLast hbne = ys[ys.length - 1] := List.getLast_eq_getElem hbne
   have hbase := div_unsigned_basecase_correct sa da sb db xs ys rb rp m hwf ha hb (by cxx_omega) (by cxx_omega)
     hbne htop v0 v1 hret
-  cxx_vcgen [Cpp.yabil.bigint.arithmetic.div_unsigned, span.empty, span.back,
+  cxx_vcgen [Cpp.yabil.bigint.arithmetic.div_unsigned,
     Cpp.yabil.utils.«GlobalInstance<yabil::bigint::BigIntConfig<true>>».«instance»]
-  refine ⟨_, Mem.read_field _ _ _ 1 hb.1, _, Storable.ofVal_toVal _, fun hne => ?_, fun he => ?_⟩
+  rw [wp_span_empty hb]
+  refine ⟨fun hne => ?_, fun he => ?_⟩
   rotate_left
   · exfalso; apply he
     simp only [beq_eq_false_iff_ne, ne_eq]
@@ -1170,8 +1158,7 @@ theorem div_unsigned_correct (sa da sb db : Ptr)
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by cxx_omega)] at this
     have : ys.length = 0 := this.trans rfl
     cxx_omega
-  rw [wp_span_fields hb]
-  refine ⟨fun _ => ?_, fun h => absurd hpos h⟩
+  rw [wp_span_back hb hbne]
   have hoff : ((ys.length : Int) - 1) = ((ys.length - 1 : Nat) : Int) := by cxx_omega
   simp only [hoff]
   refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by cxx_omega), _, Storable.ofVal_toVal _, ?_⟩

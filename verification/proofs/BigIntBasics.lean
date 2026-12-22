@@ -383,21 +383,12 @@ theorem wp_ptrEq_objects {m : Mem} {b c : Nat} {x y : List Nat} (hu : ∃ u, m.r
     have : (Ptr.loc b x == Ptr.loc c y) = false := by simp [hbc]
     rw [this]
 
-/-- `v.clear()` of an empty vector without storage at `(b, p)`: it reads the same afterwards, and only the object
-changes. -/
-theorem wp_vector_clear_empty {M : Mem} {b : Nat} {p : List Nat}
-    (hr : M.read (.loc b p) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0])) (Q : Unit → Mem → Prop)
-    (E : Exn → Mem → Prop)
-    (hq : ∀ M', M'.read (.loc b p) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) →
-      ChangesOnly (.loc b p) M M' → Q () M') :
-    wp (vector.clear 64 Val.indeterminate (.loc b p)) Q E M := by
-  unfold vector.clear
-  rw [wp_bind]
-  refine wp_vector_fields (vectorAt_empty_of_read hr) _ _ (fun d c hr' _ _ _ => ?_)
-  rw [hr] at hr'
-  obtain rfl : d = .null := by simp at hr'; exact hr'.1.symm
-  unfold vector.truncate
-  exact wp_vector_setSize 0 hr Q E hq
+/-- What `wp_vector_clear` gives for a vector without storage, as a `ChangesOnly`: only the object changes. -/
+theorem changesOnly_of_clear {m m' : Mem} {p : Ptr} (hwf : m.wf) (hd : vectorData m p .null)
+    (hk : KeepsBlocks (fun b => p.block ≠ some b ∧ ∀ d, vectorData m p d → d.block ≠ some b) m m')
+    (hn : m'.next = m.next) (hp : PathsKept p m m') : ChangesOnly p m m' :=
+  ⟨fun b hb => hk.val_of_next_eq hwf hn b ⟨hb, fun d hd' => by rw [vectorData_unique hd' hd]; simp [Ptr.block]⟩,
+    fun _ => hk.wf, hn, hp, hk.untouched⟩
 
 /-- `d + i == d + j` for two positions of a range at `d` (each an element or one past the last; any `d`
 for an empty range, as the null data pointer of an empty vector), as a range-for loop compares its iterators. -/

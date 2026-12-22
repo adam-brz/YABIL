@@ -479,11 +479,12 @@ theorem div_unsigned_recursive_correct (N : Nat) :
   have hpos : 0 < ys.length := List.length_pos_iff.mpr hbne
   have hlast : ys.getLast hbne = ys[ys.length - 1] := List.getLast_eq_getElem hbne
   rw [Cpp.yabil.bigint.arithmetic.div_unsigned_recursive]
-  cxx_vcgen [span.empty, span.back]
+  cxx_vcgen
   cxx_unfold_classes
   cxx_unfold_classes
   simp only [Mem.allocate_next, Mem.deallocate_next]
-  refine ⟨_, Mem.read_field _ _ _ 1 hb.1, _, Storable.ofVal_toVal _, fun hne => ?_, fun he => ?_⟩
+  rw [wp_span_empty hb]
+  refine ⟨fun hne => ?_, fun he => ?_⟩
   rotate_left
   · exfalso; apply he
     simp only [beq_eq_false_iff_ne, ne_eq]
@@ -492,8 +493,7 @@ theorem div_unsigned_recursive_correct (N : Nat) :
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by cxx_omega)] at this
     have : ys.length = 0 := this.trans rfl
     cxx_omega
-  rw [wp_span_fields hb]
-  refine ⟨fun _ => ?_, fun h => absurd hpos h⟩
+  rw [wp_span_back hb hbne]
   have hoff : ((ys.length : Int) - 1) = ((ys.length - 1 : Nat) : Int) := by cxx_omega
   simp only [hoff]
   refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by cxx_omega), _, Storable.ofVal_toVal _, ?_⟩

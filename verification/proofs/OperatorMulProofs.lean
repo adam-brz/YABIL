@@ -218,7 +218,10 @@ theorem assign_tail (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx : BitV
       have := hdxl _ e
       exact ⟨by cxx_omega, fun d hd e' => by rw [vectorData_unique hd hdz] at e'; have := hdzf _ e'; cxx_omega⟩) _ _
     (fun m2a hv2a hro2a hdat2a hk2 hn2a hpath2a hpathO2a => ?_)
-  refine wp_vector_clear_empty hro2a _ _ (fun m2 hro2 hc2 => ?_)
+  have hnull : vectorData m2a (.loc m.next ([] ++ [0])) .null := vectorData_of_read hro2a
+  refine wp_vector_clear _ (vectorAt_empty_of_read hro2a) hk2.wf _ _ (fun m2 hv2e hkc hd2 hnc hpc => ?_)
+  have hro2 := read_of_vectorAt_nil hv2e (hd2 _ hnull)
+  have hc2 := changesOnly_of_clear hk2.wf hnull hkc hnc hpc
   have hc2tb : m2.val tb = m2a.val tb := hc2.val tb (fun e => htz (by simpa [Ptr.block] using e.symm))
   have hc2d : ∀ b, dz.block = some b → m2.val b = m2a.val b := fun b hb => hc2.val b (fun e => by
     have := hdzf b hb; simp [Ptr.block] at e; cxx_omega)

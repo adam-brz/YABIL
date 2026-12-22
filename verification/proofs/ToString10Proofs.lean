@@ -603,14 +603,8 @@ theorem to_string_10_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (
   have hwf1 := hkm1.wf
   have hn1 := hkm1.next_le
   have hfr1 := hkm1.val
-  simp only [vector.ctor, wp_storeVal]
-  refine exists_write_fresh (fun m2 hw2 => ?_)
+  refine wp_vector_ctor_fresh hwf1 _ _ (fun m2 hr2 hwf2 hm2n h2 => ?_)
   have hDP : m.next < m1.next := by simp at hn1; cxx_omega
-  have hm2n : m2.next = m1.next + 1 := by rw [Mem.write_next _ _ _ _ hw2]; simp
-  have hr2 := Mem.read_write_same _ _ _ _ _ hw2
-  have hwf2 := Mem.wf_write (Mem.wf_allocate hwf1 _) hw2
-  have h2 : ∀ b, b < m1.next → m2.val b = m1.val b := fun b hb => by
-    rw [Mem.val_write_other _ _ _ _ _ _ hw2 (by cxx_omega)]; simp [Mem.val_allocate]; cxx_omega
   have h1 : ∀ b, b < m.next → m1.val b = m.val b := fun b hb => by
     rw [hfr1 b (by simp; cxx_omega) (by cxx_omega)]; simp [Mem.val_allocate]; cxx_omega
   obtain ⟨d0, hd0⟩ := vectorAt_data hv1

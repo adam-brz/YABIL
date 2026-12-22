@@ -177,12 +177,11 @@ theorem ctor_dw_correct (tb : Nat) (tp : List Nat) (number : BitVec (2 * W)) (s 
       Ptr → BitVec (2 * W) → BitVec 8 → CxxM Unit) (.loc tb tp) number s)
       (fun _ m' => CtorPost m tb tp (signed s number.toNat) m') m := by
   cxx_vcgen [cxx_fn% yabil.bigint.BigInt.ctor in Cpp.yabil.bigint.arithmetic.div_unsigned_basecase :
-      Ptr → BitVec (2 * W) → BitVec 8 → CxxM Unit, vector.ctor]
+      Ptr → BitVec (2 * W) → BitVec 8 → CxxM Unit]
   simp only [Ptr.field_loc]
-  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
-  obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
-  have hp2 := ctor_init_paths hw1 hw2
-  refine ⟨m1, hw1, m2, hw2, fun hz => ?_, fun hz => ?_⟩
+  refine wp_vector_ctor (ctor_field0 hthis) _ _ (fun m1 hv1 hd1 hc1 => ?_)
+  obtain ⟨m2, hw2, hwf2, hn2, htb, he, hs2, hf2, hp2⟩ := ctor_init hwf hthis hv1 hd1 hc1 s
+  refine ⟨m2, hw2, fun hz => ?_, fun hz => ?_⟩
   · have hn0 : number = 0 := beq_iff_eq.mp hz
     have h0 : signed s number.toNat = 0 := by simp [hn0, signed]
     rw [h0]
@@ -301,43 +300,20 @@ theorem toNat_of_toInt_nonneg (x : BitVec 64) (h : 0 ≤ x.toInt) : (x.toNat : I
   have := x.isLt
   split at hc <;> cxx_omega
 
-/-- The quotient estimate of `div_unsigned_basecase`: `quotient_part = top_two_digits / B[n - 1]` in a cell, the
-largest limb in a second cell, `std::min` of the two, loaded: `q = min(⌊(d1 2^W + d0) / bt⌋, 2^W - 1)`. The memory
-after the two cells is passed on abstractly. -/
-theorem wp_qhat {M : Mem} (hwf : M.wf) (d1 d0 bt : BitVec W) (K : Nat) (hK : K = W) (mx : BitVec (2 * W))
-    (hmx : mx.toNat = 2 ^ W - 1) (R : BitVec (2 * W) → Mem → Prop) (E : Exn → Mem → Prop)
-    (hR : ∀ (q : BitVec (2 * W)) (M2 : Mem), q.toNat = min ((d1.toNat * 2 ^ W + d0.toNat) / bt.toNat) (2 ^ W - 1) →
-      M2.wf → M2.next = M.next + 1 + 1 → (∀ b, b < M.next → M2.val b = M.val b) →
-      (M2.val M.next).isSome = true → (M2.val (M.next + 1)).isSome = true → R q M2) :
-    wp (algorithm.min_ (algorithm.lessU (w := 2 * W)) (.loc M.next [])
-        (.loc (M.allocate (Storable.toVal
-          (((BitVec.setWidth (2 * W) d1 <<< K) ||| BitVec.setWidth (2 * W) d0) / BitVec.setWidth (2 * W) bt))).next []))
-      (fun a m' => ∃ v, m'.read a = some v ∧ ∃ a6, Storable.ofVal v = some a6 ∧ R a6 m') E
-      ((M.allocate (Storable.toVal
-        (((BitVec.setWidth (2 * W) d1 <<< K) ||| BitVec.setWidth (2 * W) d0) / BitVec.setWidth (2 * W) bt))).allocate
-        (Storable.toVal mx)) := by
-  subst hK
+/-- The quotient estimate of `div_unsigned_basecase`: `std::min(top_two_digits / B[n - 1], 2^W - 1)`, which the model
+reads from the values: `q = min(⌊(d1 2^W + d0) / bt⌋, 2^W - 1)`. -/
+theorem qhat_toNat (d1 d0 bt : BitVec W) (K : Nat) (hK : K = W) (mx : BitVec (2 * W)) (hmx : mx.toNat = 2 ^ W - 1)
+    {q : BitVec (2 * W)}
+    (hq : (if mx.ult (((BitVec.setWidth (2 * W) d1 <<< K) ||| BitVec.setWidth (2 * W) d0) / BitVec.setWidth (2 * W) bt)
+      then mx else ((BitVec.setWidth (2 * W) d1 <<< K) ||| BitVec.setWidth (2 * W) d0) / BitVec.setWidth (2 * W) bt) = q) :
+    q.toNat = min ((d1.toNat * 2 ^ W + d0.toNat) / bt.toNat) (2 ^ W - 1) := by
+  subst hK hq
   generalize hX : ((BitVec.setWidth (2 * W) d1 <<< W) ||| BitVec.setWidth (2 * W) d0) / BitVec.setWidth (2 * W) bt = X
   have hXv : X.toNat = (d1.toNat * 2 ^ W + d0.toNat) / bt.toNat := by
     have h1 := d1.isLt
     have hl : 2 ^ W ≤ 2 ^ (2 * W) := Nat.pow_le_pow_right (by decide) (by cxx_omega)
     rw [← hX, BitVec.toNat_udiv, toNat_top_two, BitVec.toNat_setWidth, Nat.mod_eq_of_lt (by have := bt.isLt; cxx_omega)]
-  rw [wp_min_lessU (x := X) (y := mx) (by simp [Mem.read_loc, Mem.val_allocate])
-    (by simp [Mem.read_loc, Mem.val_allocate])]
-  have hwf2 := Mem.wf_allocate (Mem.wf_allocate hwf (Storable.toVal X)) (Storable.toVal mx)
-  have hfr : ∀ b, b < M.next → ((M.allocate (Storable.toVal X)).allocate (Storable.toVal mx)).val b = M.val b :=
-    fun b hb => by simp [Mem.val_allocate, show b ≠ M.next by cxx_omega, show b ≠ M.next + 1 by cxx_omega]
-  have hs0 : (((M.allocate (Storable.toVal X)).allocate (Storable.toVal mx)).val M.next).isSome = true := by
-    simp [Mem.val_allocate]
-  have hs1 : (((M.allocate (Storable.toVal X)).allocate (Storable.toVal mx)).val (M.next + 1)).isSome = true := by
-    simp [Mem.val_allocate]
-  split
-  · rename_i hlt
-    refine ⟨_, by simp [Mem.read_loc, Mem.val_allocate], mx, Storable.ofVal_toVal _,
-      hR mx _ (by rw [hmx, hXv] at *; cxx_omega) hwf2 (by simp) hfr hs0 hs1⟩
-  · rename_i hlt
-    refine ⟨_, by simp [Mem.read_loc, Mem.val_allocate], X, Storable.ofVal_toVal _,
-      hR X _ (by rw [hmx, hXv] at *; cxx_omega) hwf2 (by simp) hfr hs0 hs1⟩
+  split <;> rename_i hlt <;> simp only [BitVec.ult, decide_eq_true_eq] at hlt <;> cxx_omega
 
 theorem digit_lt (Av S : Nat) (hS : 0 < S) (h : Av < S * 2 ^ W) : Av / S < 2 ^ W := by
   rw [Nat.div_lt_iff_lt_mul hS, Nat.mul_comm]; exact h
@@ -530,10 +506,11 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
         StorageApart m' (.loc rb (rp ++ [0])) (.loc rb (rp ++ [1]))) m := by
   have hpos : 0 < ys.length := List.length_pos_iff.mpr hbne
   have hlast : ys.getLast hbne = ys[ys.length - 1] := List.getLast_eq_getElem hbne
-  cxx_vcgen [Cpp.yabil.bigint.arithmetic.div_unsigned_basecase, span.empty, span.back, vector.ctor]
+  cxx_vcgen [Cpp.yabil.bigint.arithmetic.div_unsigned_basecase]
   cxx_unfold_classes
   cxx_unfold_classes
-  refine ⟨_, Mem.read_field _ _ _ 1 hb.1, _, Storable.ofVal_toVal _, fun hne => ?_, fun he => ?_⟩
+  rw [wp_span_empty hb]
+  refine ⟨fun hne => ?_, fun he => ?_⟩
   rotate_left
   · exfalso; apply he
     simp only [beq_eq_false_iff_ne, ne_eq]
@@ -542,8 +519,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by cxx_omega)] at this
     have : ys.length = 0 := this.trans rfl
     cxx_omega
-  rw [wp_span_fields hb]
-  refine ⟨fun _ => ?_, fun h => absurd hpos h⟩
+  rw [wp_span_back hb hbne]
   have hoff : ((ys.length : Int) - 1) = ((ys.length - 1 : Nat) : Int) := by cxx_omega
   simp only [hoff]
   refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by cxx_omega), _, Storable.ofVal_toVal _, ?_⟩
@@ -564,15 +540,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
       unfold Normalized; rw [List.getLast?_eq_some_getLast hbne]
       intro h; simp only [Option.some.injEq] at h; rw [h] at htop
       have := Nat.two_pow_pos (W - 1); simp at htop <;> cxx_omega
-    obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate (.struct [.indeterminate, .indeterminate, .indeterminate])) m.next []
-      (.struct [.ptr .null, .bv 64 0, .bv 64 0]) _ (by simp [Mem.read_loc, Mem.val_allocate]; rfl)
-    refine ⟨m1, hw1, ?_⟩
-    have hwf1 : m1.wf := Mem.wf_write (Mem.wf_allocate hwf _) hw1
-    have hn1 : m1.next = m.next + 1 := by rw [Mem.write_next _ _ _ _ hw1]; simp
-    have hf1 : ∀ b, b < m.next → m1.val b = m.val b := fun b hb => by
-      rw [Mem.val_write_other _ _ _ _ _ _ hw1 (by cxx_omega)]; simp [Mem.val_allocate, show b ≠ m.next by cxx_omega]
-    have he1 : m1.read (.loc m.next []) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) :=
-      Mem.read_write_same _ _ _ _ _ hw1
+    refine wp_vector_ctor_fresh hwf _ _ (fun m1 he1 hwf1 hn1 hf1 => ?_)
     -- `M2`: the cell of `std::vector(a.begin(), a.end())`.
     have hwf2 : (m1.allocate (.struct [.indeterminate, .indeterminate, .indeterminate])).wf := Mem.wf_allocate hwf1 _
     have hf2 : ∀ b, b < m.next → (m1.allocate (.struct [.indeterminate, .indeterminate, .indeterminate])).val b = m.val b := fun b hb => by
@@ -1037,23 +1005,23 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
         have hl2 : 2 ^ W ≤ 2 ^ (2 * W) := Nat.pow_le_pow_right (by decide) (by cxx_omega)
         rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (by cxx_omega)] at this
         rw [← hlast] at this; simp at this; have := Nat.two_pow_pos (W - 1); cxx_omega
-      refine wp_qhat hC1 _ _ _ _ (by decide) _ (by decide) _ _ (fun q M2' hq hwf2' hn2' hf2' hs0 hs1 => ?_)
-      simp only [Mem.allocate_next, Mem.deallocate_next]
-      refine ⟨hs1, ?_⟩
+      generalize hqd : (if BitVec.ult _ _ = true then _ else _ : BitVec (2 * W)) = q
+      have hq := qhat_toNat _ _ _ _ (by decide) _ (by decide) hqd
+      simp only [Mem.allocate_next]
       have hiW : i.toNat = j - 1 := by cxx_omega
       have hAM : m.next < M.next := Mem.blk_lt_of_read hC1 hA.2
       have hB1M : M1.next < M.next := by cxx_omega
-      -- The three temporaries `__t38 = M2'.next`, `__t39 = + 1`, `__t40 = + 2`; `BigInt(q_i)` in `__t40`.
+      -- The three temporaries `__t39 = M.next`, `__t40 = + 1`, `__t41 = + 2`; `BigInt(q_i)` in `__t41`.
       refine wp_consequence (fun _ N1 h1 => ?_) (fun _ _ h => h.elim)
         (ctor_dw_correct _ [] q 0 (Or.inl rfl) _ (by cxx_wf)
           (.struct [.indeterminate, .indeterminate, .indeterminate]) .indeterminate
           (by simp [Mem.read_loc, Mem.val_allocate]))
       obtain ⟨x40, s40, hT40, hT40w, hT40v, hwfN1, hnN1, hfN1, hfrN1, -⟩ := h1
-      simp only [Mem.allocate_next, Mem.deallocate_next] at hnN1 hfN1 hfrN1
+      simp only [Mem.allocate_next] at hnN1 hfN1 hfrN1
       have hN1M : ∀ b, b < M.next → N1.val b = M.val b := fun b hb => by
         rw [hfN1 b (by cxx_omega) (by cxx_omega)]
-        simp [Mem.val_allocate, show b ≠ M2'.next by cxx_omega, show b ≠ M2'.next + 1 by cxx_omega,
-          show b ≠ M2'.next + 1 + 1 by cxx_omega, show b ≠ M.next + 1 by cxx_omega, hf2' b hb]
+        simp [Mem.val_allocate, show b ≠ M.next by cxx_omega, show b ≠ M.next + 1 by cxx_omega,
+          show b ≠ M.next + 1 + 1 by cxx_omega]
       -- `M` keeps `B` and `B_m`.
       have hMB : ∀ b, M1.next ≤ b → b < M2.next → M.val b = M2.val b := fun b h1 h2 => by
         rw [hC3 b (by cxx_omega) (by cxx_omega) (fun e => by have := hdqb b e; cxx_omega), hm4 b (by cxx_omega), hm3 b h2]
@@ -1141,58 +1109,58 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
         hfN4 b hb h1 (fun d hd e => by rw [vectorData_unique hd hdA3] at e; exact h2 e)
       have hdAM : ∀ b, dA.block = some b → b < M.next := hdAl
       -- `~BigInt()` of `__t38`, `__t39`, `__t40`.
-      have hT4 : bigIntAt N4 M2'.next [] zT sT := bigIntAt_congr hT3
+      have hT4 : bigIntAt N4 M.next [] zT sT := bigIntAt_congr hT3
         (hN4k _ (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega))
         (fun d hd b hb => by
           rw [vectorData_unique hd hdT] at hb; have := hdTb b hb
           exact hN4k b (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega))
-      have hdT4 : vectorData N4 (.loc M2'.next ([] ++ [0])) dT := vectorData_frame hdT (fun b hb => by
+      have hdT4 : vectorData N4 (.loc M.next ([] ++ [0])) dT := vectorData_frame hdT (fun b hb => by
         simp [Ptr.block] at hb; subst hb; exact hN4k _ (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega))
       refine dtor_free_temp hwfN4 hT4
         (fun d hd e => by rw [vectorData_unique hd hdT4] at e; have := (hdTb _ e).1; cxx_omega) _ _
         (fun N5 hwfN5 hnN5 hfN5 => ?_)
-      have hN5k : ∀ b, b ≠ M2'.next → dT.block ≠ some b → N5.val b = N4.val b :=
+      have hN5k : ∀ b, b ≠ M.next → dT.block ≠ some b → N5.val b = N4.val b :=
         fun b h1 h2 => hfN5 b h1 (fun d hd e => by rw [vectorData_unique hd hdT4] at e; exact h2 e)
-      have hch2 : ∀ b, b < N2.next → b ≠ M2'.next → b ≠ m.next → dA.block ≠ some b →
+      have hch2 : ∀ b, b < N2.next → b ≠ M.next → b ≠ m.next → dA.block ≠ some b →
           N5.val b = N2.val b := fun b hb h1 h2 h3 => by
         rw [hN5k b h1 (fun e => by have := (hdTb _ e).1; cxx_omega), hN4k b (by cxx_omega) h2 h3, hfN3 b hb h1]
       obtain ⟨dP, hdP⟩ := vectorAt_data hP2.1
       have hdPb : ∀ b, dP.block = some b → N1.next ≤ b ∧ b < N2.next := fun b hb =>
         ⟨hfrN2 dP hdP b hb, vectorData_blk_lt hP2.1 hdP hwfN2 b hb⟩
-      have hP5 : bigIntAt N5 (M2'.next + 1) [] zP sP := bigIntAt_congr hP2
+      have hP5 : bigIntAt N5 (M.next + 1) [] zP sP := bigIntAt_congr hP2
         (hch2 _ (by cxx_omega) (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega))
         (fun d hd b hb => by
           rw [vectorData_unique hd hdP] at hb; have := hdPb b hb
           exact hch2 b (by cxx_omega) (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega))
-      have hdP5 : vectorData N5 (.loc (M2'.next + 1) ([] ++ [0])) dP :=
+      have hdP5 : vectorData N5 (.loc (M.next + 1) ([] ++ [0])) dP :=
         vectorData_frame hdP (fun b hb => by
           simp [Ptr.block] at hb; subst hb
           exact hch2 _ (by cxx_omega) (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega))
       refine dtor_free_temp hwfN5 hP5
         (fun d hd e => by rw [vectorData_unique hd hdP5] at e; have := (hdPb _ e).1; cxx_omega) _ _
         (fun N6 hwfN6 hnN6 hfN6 => ?_)
-      have hN6k : ∀ b, b ≠ M2'.next + 1 → dP.block ≠ some b →
+      have hN6k : ∀ b, b ≠ M.next + 1 → dP.block ≠ some b →
           N6.val b = N5.val b := fun b h1 h2 =>
         hfN6 b h1 (fun d hd e => by rw [vectorData_unique hd hdP5] at e; exact h2 e)
-      have hch1 : ∀ b, b < N1.next → b ≠ M2'.next → b ≠ M2'.next + 1 → b ≠ m.next → dA.block ≠ some b →
+      have hch1 : ∀ b, b < N1.next → b ≠ M.next → b ≠ M.next + 1 → b ≠ m.next → dA.block ≠ some b →
           N6.val b = N1.val b := fun b hb h1 h2 h3 h4 => by
         rw [hN6k b h2 (fun e => by have := (hdPb _ e).1; cxx_omega), hch2 b (by cxx_omega) h1 h3 h4, hfN2 b hb h2]
       obtain ⟨d40, hd40⟩ := vectorAt_data hT40.1
-      have hd40b : ∀ b, d40.block = some b → M2'.next + 1 + 1 + 1 ≤ b ∧ b < N1.next := fun b hb =>
+      have hd40b : ∀ b, d40.block = some b → M.next + 1 + 1 + 1 ≤ b ∧ b < N1.next := fun b hb =>
         ⟨hfrN1 d40 hd40 b hb, vectorData_blk_lt hT40.1 hd40 hwfN1 b hb⟩
-      have hT406 : bigIntAt N6 (M2'.next + 1 + 1) [] x40 s40 := bigIntAt_congr hT40
+      have hT406 : bigIntAt N6 (M.next + 1 + 1) [] x40 s40 := bigIntAt_congr hT40
         (hch1 _ (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega))
         (fun d hd b hb => by
           rw [vectorData_unique hd hd40] at hb; have := hd40b b hb
           exact hch1 b (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega))
-      have hd406 : vectorData N6 (.loc (M2'.next + 1 + 1) ([] ++ [0])) d40 :=
+      have hd406 : vectorData N6 (.loc (M.next + 1 + 1) ([] ++ [0])) d40 :=
         vectorData_frame hd40 (fun b hb => by
           simp [Ptr.block] at hb; subst hb
           exact hch1 _ (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega))
       refine dtor_free_temp hwfN6 hT406
         (fun d hd e => by rw [vectorData_unique hd hd406] at e; have := (hd40b _ e).1; cxx_omega) _ _
         (fun N7 hwfN7 hnN7 hfN7 => ?_)
-      have hN7k : ∀ b, b ≠ M2'.next + 1 + 1 → d40.block ≠ some b →
+      have hN7k : ∀ b, b ≠ M.next + 1 + 1 → d40.block ≠ some b →
           N7.val b = N6.val b := fun b h1 h2 =>
         hfN7 b h1 (fun d hd e => by rw [vectorData_unique hd hd406] at e; exact h2 e)
       -- The memory `X0` the correction loop starts in.
@@ -1216,15 +1184,6 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
           rcases hdA4b b hb with h | h
           · exact hX0N4 b (Or.inl (hdAl b h))
           · exact hX0N4 b (Or.inr h))
-      have hcX0 : (N7.val M.next).isSome = true := by
-        rw [hN7k _ (by cxx_omega) (fun e => by have := hd40b _ e; cxx_omega),
-          hN6k _ (by cxx_omega) (fun e => by have := hdPb _ e; cxx_omega),
-          hN5k _ (by cxx_omega) (fun e => by have := hdTb _ e; cxx_omega),
-          hN4k _ (by cxx_omega) (by cxx_omega) (fun e => by have := hdAl _ e; cxx_omega),
-          hfN3 _ (by cxx_omega) (by cxx_omega), hfN2 _ (by cxx_omega) (by cxx_omega), hfN1 _ (by cxx_omega) (by cxx_omega)]
-        simp [Mem.val_allocate, show M.next ≠ M2'.next by cxx_omega, show M.next ≠ M2'.next + 1 by cxx_omega,
-          show M.next ≠ M2'.next + 1 + 1 by cxx_omega]
-        exact hs0
       -- The correction loop `while (A.is_negative()) { q_i -= 1; A += B << (digit_bit_size * i); }`.
       have hix1 : (BitVec.ofNat 64 ys.length + i).toNat = ys.length + (j - 1) := by
         have := toNat_of_toInt_nonneg _ (show 0 ≤ (BitVec.ofNat 64 ys.length + i).toInt by rw [hv1, hyi]; cxx_omega)
@@ -1244,16 +1203,16 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
           simp [Ptr.block] at hb; subst hb; exact (hX0N4 _ (Or.inl hAM)).symm)) hdA4
       have hnX0 : N3.next ≤ N7.next := by cxx_omega
       refine wp_forever _ _ (fun qc X => X.wf ∧ N3.next ≤ X.next ∧
-          (∀ b, b < M.next → b ≠ m.next → dA.block ≠ some b → X.val b = M.val b) ∧ (X.val M.next).isSome = true ∧
+          (∀ b, b < M.next → b ≠ m.next → dA.block ≠ some b → X.val b = M.val b) ∧
           ∃ zX sX, bigIntAt X m.next [] zX sX ∧ WellFormed zX sX ∧
             (∀ d, vectorData X (.loc m.next ([] ++ [0])) d → ∀ b, d.block = some b →
               dA.block = some b ∨ N3.next ≤ b) ∧
             toInt zX sX = (value zs : Int) - ((qc.toNat * S : Nat) : Int) ∧ value zs / S ≤ qc.toNat ∧ qc.toNat < 2 ^ W)
         (fun qc _ => qc.toNat - value zs / S) _ _ _
-        ⟨hwfN7, hnX0, hX0M, hcX0, zA4, sA4, hAX0, hAw4,
+        ⟨hwfN7, hnX0, hX0M, zA4, sA4, hAX0, hAw4,
           fun d hd b hb => by rw [hdAX0 d hd] at hb; exact hdA4b b hb, hvA4, hqge, hqlt⟩
         (fun qc X hJ => ?_)
-      obtain ⟨hwfX, hnX, hfX, hcX, zX, sX, hAX, hAwX, hstX, hvX, hqgeX, hqltX⟩ := hJ
+      obtain ⟨hwfX, hnX, hfX, zX, sX, hAX, hAwX, hstX, hvX, hqgeX, hqltX⟩ := hJ
       cxx_vcgen
       refine is_negative_correct m.next [] zX sX X hAX hAwX _ _ ?_
       have hBj : value ys * 2 ^ (W * j) ≤ 2 ^ (W * (ys.length + j)) := by
@@ -1305,8 +1264,6 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
         refine ⟨X1, hw1, ?_⟩
         rw [hq1e] at hw1
         have hX1 : ∀ b, b ≠ b1 → X1.val b = X.val b := fun b hb => Mem.val_write_other _ _ _ _ _ _ hw1 (Ne.symm hb)
-        have hX1' : ∀ b, b ≠ b1 → b ≠ M.next → (X1.deallocate M.next).val b = X.val b := fun b h1 h2 => by
-          rw [Mem.val_deallocate_ne h2, hX1 b h1]
         obtain ⟨hov4, hv4⟩ := ssub_small (a := i) (b := 1#64) (by cxx_omega) (by decide)
         have h1i : (1#64).toInt = 1 := by decide
         obtain ⟨dX, hdX⟩ := vectorAt_data hAX.1
@@ -1316,32 +1273,30 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
             · exact Or.inl h'
             · exact Or.inr ⟨h', fun e => hlbM dA hdA (e ▸ h)⟩
           · exact Or.inr ⟨by cxx_omega, by cxx_omega⟩
-        have hdXn : ∀ b, dX.block = some b → b ≠ b1 ∧ b ≠ M.next := fun b hb => by
+        have hdXn : ∀ b, dX.block = some b → b ≠ b1 := fun b hb => by
           rcases hstX dX hdX b hb with h | h
           · have := hdAl b h
-            rcases hdXb b hb with h' | h' <;> exact ⟨by cxx_omega, by cxx_omega⟩
-          · exact ⟨by cxx_omega, by cxx_omega⟩
+            rcases hdXb b hb with h' | h' <;> cxx_omega
+          · cxx_omega
         have hsetv : (BitVec.setWidth W qc).toNat = value zs / (value ys * 2 ^ (W * i.toNat)) := by
           rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt hqltX, hqc, hS, hiW]
-        refine ⟨by rw [hX1 _ (by cxx_omega)]; exact hcX, hov4, ⟨j - 1, by rw [hv4, h1i]; cxx_omega, by cxx_omega,
-          ⟨Mem.wf_deallocate (Mem.wf_write hwfX hw1) (by rw [Mem.write_next _ _ _ _ hw1]; cxx_omega),
+        refine ⟨hov4, ⟨j - 1, by rw [hv4, h1i]; cxx_omega, by cxx_omega,
+          ⟨Mem.wf_write hwfX hw1,
             by simp [Mem.write_next _ _ _ _ hw1]; cxx_omega, fun b hb h1 h2 => ?_, zX,
             qs.set i.toNat (BitVec.setWidth W qc),
-            bigIntAt_congr hAX (hX1' _ (by cxx_omega) (by cxx_omega)) (fun d hd b hb => by
-              rw [vectorData_unique hd hdX] at hb; exact hX1' b (hdXn b hb).1 (hdXn b hb).2),
+            bigIntAt_congr hAX (hX1 _ (by cxx_omega)) (fun d hd b hb => by
+              rw [vectorData_unique hd hdX] at hb; exact hX1 b (hdXn b hb)),
             hAwX.1, fun d hd b hb => ?_,
-            vectorAt_congr hv1' hd1' (fun b hb => by simp [Ptr.block] at hb; subst hb; exact Mem.val_deallocate_ne (by cxx_omega))
-              (fun b hb => by rw [hb1] at hb; simp at hb; subst hb; exact Mem.val_deallocate_ne (by cxx_omega)),
-            vectorData_frame hd1' (fun b hb => by simp [Ptr.block] at hb; subst hb; exact Mem.val_deallocate_ne (by cxx_omega)),
+            hv1', hd1',
             by simp [hql], fun p hp => ?_, ?_, by rw [hvzX, hS]; exact Nat.mod_lt _ (by rw [← hS]; exact hSpos)⟩,
           by simp [Mem.write_next _ _ _ _ hw1]; cxx_omega, ?_, fun d hd e => ?_⟩, by rw [hv4, h1i]; cxx_omega⟩
-        · rw [hX1' b (fun e => h2 (by rw [e]; exact hb1)) (by cxx_omega),
+        · rw [hX1 b (fun e => h2 (by rw [e]; exact hb1)),
             hfX b (by cxx_omega) (fun e => h1 ⟨by cxx_omega, by cxx_omega⟩) (fun e => by
               rcases hst dA hdA b e with h | h
               · exact h1 ⟨by cxx_omega, by cxx_omega⟩
               · cxx_omega), hC3 b hb h1 h2]
         · have hdX1 : vectorData X (.loc m.next ([] ++ [0])) d := vectorData_frame hd (fun b' hb' => by
-            simp [Ptr.block] at hb'; subst hb'; exact (hX1' _ (by cxx_omega) (by cxx_omega)).symm)
+            simp [Ptr.block] at hb'; subst hb'; exact (hX1 _ (by cxx_omega)).symm)
           rw [vectorData_unique hdX1 hdX] at hb
           rcases hdXb b hb with h | h
           · exact Or.inl h
@@ -1350,11 +1305,11 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
           have := hq0 p (by cxx_omega); rwa [limbAt, List.getD_eq_getElem?_getD] at this
         · rw [hvzX, hS, ← hiW, step_sum qs i.toNat (value zs) (value ys) hiq (hq0 i.toNat (by cxx_omega)) _ hsetv]
           exact hsum
-        · rw [Mem.read_of_val_eq (hX1' _ (by cxx_omega) (by cxx_omega)),
+        · rw [Mem.read_of_val_eq (hX1 _ (by cxx_omega)),
             Mem.read_of_val_eq (hfX _ (by cxx_omega) (by cxx_omega) (fun e => hlbM dA hdA e))]
           exact hlM
         · have hdX1 : vectorData X (.loc m.next ([] ++ [0])) d := vectorData_frame hd (fun b' hb' => by
-            simp [Ptr.block] at hb'; subst hb'; exact (hX1' _ (by cxx_omega) (by cxx_omega)).symm)
+            simp [Ptr.block] at hb'; subst hb'; exact (hX1 _ (by cxx_omega)).symm)
           rw [vectorData_unique hdX1 hdX] at e
           rcases hdXb _ e with h | h
           · cxx_omega
@@ -1445,7 +1400,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
           rcases hstX dX hdX b e with h' | h'
           · exact h h'
           · cxx_omega
-        refine ⟨⟨hwfY3, (by cxx_omega : N3.next ≤ Y3.next), fun b hb h1 h2 => ?_, ?_, zY, sY,
+        refine ⟨⟨hwfY3, (by cxx_omega : N3.next ≤ Y3.next), fun b hb h1 h2 => ?_, zY, sY,
           bigIntAt_congr hAY2 (hY3Y2 _ (Or.inl (by cxx_omega))) (fun d hd b hb => by
             rw [vectorData_unique hd hdY] at hb
             rcases hdYb b hb with h | h
@@ -1457,11 +1412,6 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
           (by rw [hsub1]; cxx_omega : (qc - 1#(2 * W)).toNat < 2 ^ W)⟩,
           (by rw [hsub1]; cxx_omega : (qc - 1#(2 * W)).toNat - value zs / S < qc.toNat - value zs / S)⟩
         · rw [hY3Y2 b (Or.inl (by cxx_omega)), hY2k b (by cxx_omega) h1 (hdXA b hb h2), hY1X b (by cxx_omega), hfX b hb h1 h2]
-        · rw [hY3Y2 _ (Or.inl (by cxx_omega)), hY2k _ (by cxx_omega) (by cxx_omega) (fun e => by
-            rcases hstX dX hdX _ e with h | h
-            · have := hdAl _ h; cxx_omega
-            · cxx_omega), hY1X _ (by cxx_omega)]
-          exact hcX
         · have hdY3 : vectorData Y2 (.loc m.next ([] ++ [0])) d := vectorData_frame hd (fun b' hb' => by
             simp [Ptr.block] at hb'; subst hb'; exact (hY3Y2 _ (Or.inl (by cxx_omega))).symm)
           rw [vectorData_unique hdY3 hdY] at hb

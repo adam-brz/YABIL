@@ -79,12 +79,11 @@ theorem ctor_one_limb (tb : Nat) (tp : List Nat) (z : Bool) (a : BitVec W) (n : 
         throw __t3
       pure ()) (fun _ m' => CtorPost m tb tp (signed s n) m') m := by
   subst hz
-  cxx_vcgen [vector.ctor]
+  cxx_vcgen
   simp only [Ptr.field_loc]
-  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
-  obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
-  have hp2 := ctor_init_paths hw1 hw2
-  refine ⟨m1, hw1, m2, hw2, fun hz' => ?_, fun hz' => ?_⟩
+  refine wp_vector_ctor (ctor_field0 hthis) _ _ (fun m1 hv1 hd1 hc1 => ?_)
+  obtain ⟨m2, hw2, hwf2, hn2, htb, he, hs2, hf2, hp2⟩ := ctor_init hwf hthis hv1 hd1 hc1 s
+  refine ⟨m2, hw2, fun hz' => ?_, fun hz' => ?_⟩
   · have hn0 : n = 0 := by simpa using hz'
     have h0 : signed s n = 0 := by simp [hn0, signed]
     rw [h0]

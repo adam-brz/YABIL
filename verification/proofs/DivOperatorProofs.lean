@@ -170,12 +170,11 @@ theorem ctor_digit_correct (tb : Nat) (tp : List Nat) (number : BitVec W) (s : B
       Ptr → BitVec W → BitVec 8 → CxxM Unit) (.loc tb tp) number s)
       (fun _ m' => CtorPost m tb tp (signed s number.toNat) m') m := by
   cxx_vcgen [cxx_fn% yabil.bigint.BigInt.ctor in Cpp.yabil.bigint.BigInt.«operator%(const BigInt &) const» :
-      Ptr → BitVec W → BitVec 8 → CxxM Unit, vector.ctor]
+      Ptr → BitVec W → BitVec 8 → CxxM Unit]
   simp only [Ptr.field_loc]
-  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
-  obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
-  have hp2 := ctor_init_paths hw1 hw2
-  refine ⟨m1, hw1, m2, hw2, fun hz => ?_, fun hz => ?_⟩
+  refine wp_vector_ctor (ctor_field0 hthis) _ _ (fun m1 hv1 hd1 hc1 => ?_)
+  obtain ⟨m2, hw2, hwf2, hn2, htb, he, hs2, hf2, hp2⟩ := ctor_init hwf hthis hv1 hd1 hc1 s
+  refine ⟨m2, hw2, fun hz => ?_, fun hz => ?_⟩
   · have hn0 : number = 0 := beq_iff_eq.mp hz
     have h0 : signed s number.toNat = 0 := by simp [hn0, signed]
     rw [h0]

@@ -193,11 +193,11 @@ theorem ctor_string_throws_base (tb : Nat) (tp : List Nat) (str : Ptr) (base : B
     wp (Cpp.yabil.bigint.BigInt.«ctor(const std::string_view &, unsigned int)» (.loc tb tp) str base) Q
       (fun e m' => e.type = "std::invalid_argument" ∧ m'.wf ∧ m.next ≤ m'.next ∧
         ∀ b, b < m.next → b ≠ tb → m'.val b = m.val b) m := by
-  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor(const std::string_view &, unsigned int)», vector.ctor]
+  cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor(const std::string_view &, unsigned int)»]
   simp only [Ptr.field_loc]
-  obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes 0#8 hthis
-  obtain ⟨hwf2, hn2, htb, he, -, hf2⟩ := ctor_init hwf hthis hw1 hw2
-  refine ⟨m1, hw1, m2, hw2, ?_⟩
+  refine wp_vector_ctor (ctor_field0 hthis) _ _ (fun m1 hv1 hd1 hc1 => ?_)
+  obtain ⟨m2, hw2, hwf2, hn2, htb, he, -, hf2, -⟩ := ctor_init hwf hthis hv1 hd1 hc1 0#8
+  refine ⟨m2, hw2, ?_⟩
   have hA : ∀ b, b < m2.next → (m2.allocate CppClass.yabil.bigint.BigInt.indeterminate).val b = m2.val b :=
     alloc_val _ _
   have hl2 : BaseLits (m2.allocate CppClass.yabil.bigint.BigInt.indeterminate) := by

@@ -243,14 +243,13 @@ theorem local_push_cell {m M : Mem} {r : Nat} {L : List (BitVec W)} (hL : Local 
 /-- `std::vector<bigint_base_t> result_data;` in a block `r` the operator allocated: an empty local vector. -/
 theorem local_init {m M1 M2 : Mem} {r : Nat} (hwf1 : M1.wf) (hmr : m.next ≤ r) (hr : r < M1.next)
     (hfr : ∀ b, b < m.next → M1.val b = m.val b)
-    (hw : M1.write (.loc r []) (.struct [.ptr .null, .bv 64 0, .bv 64 0]) = some M2) :
+    (hv : vectorAt 64 M2 (.loc r []) []) (hd : vectorData M2 (.loc r []) .null) (hc : ChangesOnly (.loc r []) M1 M2) :
     Local m r [] M2 ∧ M2.read (.loc r []) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
       M2.next = M1.next ∧ (∀ b, b ≠ r → M2.val b = M1.val b) := by
-  have he := Mem.read_write_same _ _ _ _ _ hw
-  have hn := Mem.write_next _ _ _ _ hw
-  have hfr2 : ∀ b, b ≠ r → M2.val b = M1.val b := fun b hb => Mem.val_write_other _ _ _ _ _ _ hw (Ne.symm hb)
-  refine ⟨⟨vectorAt_empty_of_read he, Mem.wf_write hwf1 hw, hmr, by cxx_omega, fun b hb => ?_, fun d hd b hb => ?_⟩,
-    he, hn, hfr2⟩
+  have he := read_of_vectorAt_nil hv hd
+  have hn := hc.next_eq
+  have hfr2 : ∀ b, b ≠ r → M2.val b = M1.val b := fun b hb => hc.val b (by simp [Ptr.block]; exact Ne.symm hb)
+  refine ⟨⟨hv, hc.wf hwf1, hmr, by cxx_omega, fun b hb => ?_, fun d hd b hb => ?_⟩, he, hn, hfr2⟩
   · rw [hfr2 b (by cxx_omega), hfr b hb]
   · rw [vectorData_of_empty he hd] at hb; simp [Ptr.block] at hb
 
@@ -795,15 +794,14 @@ theorem and_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (rb : 
   refine ⟨_, hmin _ rfl, _, Storable.ofVal_toVal _, by simp [Mem.val_allocate],
     by simp [Mem.val_allocate, Mem.val_deallocate], ?_⟩
   simp only [Mem.deallocate_next, Mem.allocate_next]
-  simp only [vector.ctor, wp_storeVal]
-  refine exists_write (by simp [Mem.read_loc, Mem.val_allocate]; rfl) (fun m2 hw2 => ?_)
+  refine wp_vector_ctor (by simp [Mem.read_loc, Mem.val_allocate]; rfl) _ _ (fun m2 hv2 hd2 hc2 => ?_)
   have hwfA : ∀ (a b : Val), (((m.allocate a).allocate b).deallocate (m.next + 1)).deallocate m.next |>.wf :=
     fun a b => Mem.wf_deallocate (Mem.wf_deallocate (Mem.wf_allocate (Mem.wf_allocate hwf _) _) (by simp))
       (by simp; cxx_omega)
   obtain ⟨hL2, he2, hn2, hf2⟩ := local_init (m := m) (Mem.wf_allocate (hwfA _ _) _)
     (show m.next ≤ m.next + 1 + 1 by cxx_omega) (by simp) (fun b hb => by
     simp [Mem.val_allocate, Mem.val_deallocate, show b ≠ m.next by cxx_omega, show b ≠ m.next + 1 by cxx_omega,
-      show b ≠ m.next + 1 + 1 by cxx_omega]) hw2
+      show b ≠ m.next + 1 + 1 by cxx_omega]) hv2 hd2 hc2
   have hnl : (BitVec.ofNat 64 (min xs.length ys.length)).toNat = min xs.length ys.length :=
     toNat_ofNat_lt (by cxx_omega)
   refine local_reserve hL2 he2 _ (by decide) _ (by rw [hnl]; cxx_omega) _ _ (fun M3 hL3 hn3 hf3 _ => ?_)
@@ -882,10 +880,9 @@ macro "pair_op_loops" f:term:max comm:term:max : tactic => `(tactic| (
   rw [hsp] at h1
   have hlb : lb < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hvl hwf; simp at he; cxx_omega
   have hab1 : m.next < M1.next := Mem.blk_lt_of_read hwf1 h0
-  simp only [vector.ctor, wp_storeVal]
-  refine exists_write (by simp [Mem.read_loc, Mem.val_allocate]; rfl) (fun m2 hw2 => ?_)
+  refine wp_vector_ctor (by simp [Mem.read_loc, Mem.val_allocate]; rfl) _ _ (fun m2 hv2 hd2 hc2 => ?_)
   obtain ⟨hL2, he2, hn2, hf2⟩ := local_init (m := m) (Mem.wf_allocate hwf1 _) (show m.next ≤ M1.next by cxx_omega)
-    (by simp) (fun b hb => by rw [Mem.val_allocate, ite_eq_right (show b ≠ M1.next by cxx_omega), hfm1 b hb]) hw2
+    (by simp) (fun b hb => by rw [Mem.val_allocate, ite_eq_right (show b ≠ M1.next by cxx_omega), hfm1 b hb]) hv2 hd2 hc2
   simp only [Mem.allocate_next] at hn2
   have hm2 : ∀ b, b < M1.next → m2.val b = M1.val b := fun b hb => by
     rw [hf2 b (by cxx_omega), Mem.val_allocate, ite_eq_right (show b ≠ M1.next by cxx_omega)]

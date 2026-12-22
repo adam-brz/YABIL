@@ -724,58 +724,48 @@ def fromStringPow2 (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (esz : Nat) (
       let processed ← alloc (Storable.toVal ((0#64) : (BitVec 64)))
       try
         let __t4 ← CxxStd.string_view.size 64 (Ptr.field arg 0)
-        let window_end ← alloc (Storable.toVal (__t4 : (BitVec 64)))
-        try
-          for _ in forever do
-            let __t6 : (BitVec 64) ← load window_end
-            if !((BitVec.ult (0#64) __t6)) then break
-            let __t7 : (BitVec 64) ← load window_end
-            let __t8 ← alloc (Storable.toVal (wsz : (BitVec 64)))
-            let __t9 ← CxxStd.algorithm.min_ (CxxStd.algorithm.lessU (w := 64)) window_end __t8
-            let __t10 : (BitVec 64) ← load __t9
-            let window_start : (BitVec 64) := (__t7 - __t10)
-            free __t8
-            let __t11 : (BitVec 64) ← load window_end
-            let window_len : (BitVec 64) := (__t11 - window_start)
-            let number_chunk ← alloc CppClass.std.string_view_i8.indeterminate
-            onThrow (CxxStd.string_view.substr 64 number_chunk (Ptr.field arg 0) window_start window_len)
-              (free number_chunk)
-            try
-              let __t12 ← alloc CppClass.std.string_i8.indeterminate
-              CxxStd.string.ctor_view 64 __t12 number_chunk
-              let __t14 : CxxM Unit := do
-                CxxStd.string.dtor 64 __t12
-                free __t12
-              let __t13 ← (onThrow (CxxStd.string.to_unsigned 64 64 __t12 processed bs) __t14)
-              let chunk_value : (BitVec 64) := __t13
-              CxxStd.string.dtor 64 __t12
-              free __t12
-              let __t15 : (BitVec 64) ← load processed
-              if (__t15 != window_len) then
-                let __t16 ← alloc CppClass.std.invalid_argument.indeterminate
-                CxxStd.stdexcept.ctor_literal __t16 (Ptr.field Cpp.string_literal_494275C80F517F59 0)
-                throw (Exn.mk "std::invalid_argument"
-                  ["std::invalid_argument", "std::logic_error", "std::exception"] __t16)
-              let __t17 ← alloc (Storable.toVal ((cvt chunk_value) : (BitVec W)))
-              let __t18 : (BitVec W) ← load __t17
-              CxxStd.vector.push_back 64 CxxTarget.stdImpl Val.indeterminate data (Storable.toVal (__t18 : (BitVec W)))
-              free __t17
-              store window_end (window_start : (BitVec 64))
-              pure ()
-            finally
-              free number_chunk
-          let result : Ptr := __ret
-          Cpp.yabil.bigint.BigInt.«ctor(std::vector<bigint_base_t> &&, Sign)» result data (0#8)
+        let mut window_end : (BitVec 64) := __t4
+        for _ in forever do
+          if !((BitVec.ult (0#64) window_end)) then break
+          let window_start : (BitVec 64) := (window_end - (if BitVec.ult wsz window_end then wsz else window_end))
+          let window_len : (BitVec 64) := (window_end - window_start)
+          let number_chunk ← alloc CppClass.std.string_view_i8.indeterminate
+          onThrow (CxxStd.string_view.substr 64 number_chunk (Ptr.field arg 0) window_start window_len)
+            (free number_chunk)
           try
-            let __t19 : (BitVec 8) ← load (Ptr.field arg 1)
-            Cpp.yabil.bigint.BigInt.set_sign result __t19
-            return ()
-          catch __t20 =>
-            Cpp.yabil.bigint.BigInt.dtor result
-            throw __t20
-          pure ()
-        finally
-          free window_end
+            let __t8 ← alloc CppClass.std.string_i8.indeterminate
+            CxxStd.string.ctor_view 64 __t8 number_chunk
+            let __t10 : CxxM Unit := do
+              CxxStd.string.dtor 64 __t8
+              free __t8
+            let __t9 ← (onThrow (CxxStd.string.to_unsigned 64 64 __t8 processed bs) __t10)
+            let chunk_value : (BitVec 64) := __t9
+            CxxStd.string.dtor 64 __t8
+            free __t8
+            let __t11 : (BitVec 64) ← load processed
+            if (__t11 != window_len) then
+              let __t12 ← alloc CppClass.std.invalid_argument.indeterminate
+              CxxStd.stdexcept.ctor_literal __t12 (Ptr.field Cpp.string_literal_494275C80F517F59 0)
+              throw (Exn.mk "std::invalid_argument"
+                ["std::invalid_argument", "std::logic_error", "std::exception"] __t12)
+            let __t13 ← alloc (Storable.toVal ((cvt chunk_value) : (BitVec W)))
+            let __t14 : (BitVec W) ← load __t13
+            CxxStd.vector.push_back 64 CxxTarget.stdImpl Val.indeterminate data (Storable.toVal (__t14 : (BitVec W)))
+            free __t13
+            window_end := window_start
+            pure ()
+          finally
+            free number_chunk
+        let result : Ptr := __ret
+        Cpp.yabil.bigint.BigInt.«ctor(std::vector<bigint_base_t> &&, Sign)» result data (0#8)
+        try
+          let __t15 : (BitVec 8) ← load (Ptr.field arg 1)
+          Cpp.yabil.bigint.BigInt.set_sign result __t15
+          return ()
+        catch __t16 =>
+          Cpp.yabil.bigint.BigInt.dtor result
+          throw __t16
+        pure ()
       finally
         free processed
     finally
@@ -854,16 +844,8 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
     obtain ⟨b1, hb1e, hb1lt, hb1ne⟩ := hd1 _ hdv1
     simp only [Ptr.block, Option.some.injEq] at hb1e; simp only [Mem.allocate_next] at hb1lt; cxx_omega
   -- `data` in block `D = M1.next`, an empty vector.
-  rw [vector.ctor, wp_storeVal]
-  obtain ⟨Mv, hwv⟩ := Mem.write_exists (M1.allocate vind) M1.next [] (.struct [.ptr .null, .bv 64 0, .bv 64 0]) vind
-    (by simp [Mem.read_loc, Mem.val_allocate])
-  refine ⟨Mv, hwv, ?_⟩
-  have hrv := Mem.read_write_same _ _ _ _ _ hwv
+  refine wp_vector_ctor_fresh hwf1 _ _ (fun Mv hrv hwfv hnv hVv => ?_)
   have hvv : vectorAt 64 Mv (.loc M1.next []) [] := vectorAt_empty_of_read hrv
-  have hwfv := Mem.wf_write (Mem.wf_allocate hwf1 vind) hwv
-  have hnv : Mv.next = M1.next + 1 := by rw [Mem.write_next _ _ _ _ hwv]; simp
-  have hVv : ∀ b, b < M1.next → Mv.val b = M1.val b := fun b hb => by
-    rw [Mem.val_write_other _ _ _ _ _ _ hwv (by cxx_omega), alloc_val _ _ b hb]
   have hv1v : viewAt 64 Mv (.loc m.next [0]) (digitsOf cs) := viewAt_frame hv1 hwf1 hVv
   simp only [Ptr.field_loc, List.nil_append]
   rw [wp_string_view_size hv1v]
@@ -897,45 +879,41 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
   have hVr : ∀ b, b < M1.next → Mr.val b = M1.val b := fun b hb => by
     rw [hfrr b (by cxx_omega) (by cxx_omega) (fun d0 hd0 => by rw [vectorData_unique hd0 hdr0]; simp [Ptr.block]), hVv b hb]
   rw [wp_string_view_size (viewAt_allocate (viewAt_frame hv1 hwf1 hVr) hwfr _)]
-  simp only [Mem.allocate_next]
-  -- The loop over the windows, from the end: `window_end` (block `Mr.next + 1`) is `k`, `data` holds `L`.
+  -- The loop over the windows, from the end: `window_end` is `k`, `data` holds `L`.
   have hok : ∀ c ∈ digitsOf cs, digitOk B c = true := by
     have := hval; simp only [validDigits, Bool.and_eq_true, List.all_eq_true] at this; rw [← hB]; exact this.2
   generalize hds : digitsOf cs = ds at hv1 hn60 hk64 hkS hq3 hq60 hok
-  apply wp_forever _ _ (fun _ M => ∃ (k : Nat) (L : List (BitVec W)), k ≤ ds.length ∧
+  apply wp_forever _ _ (fun we M => ∃ (k : Nat) (L : List (BitVec W)), k ≤ ds.length ∧
       (k = 0 ∨ S * L.length = ds.length - k) ∧
-      value L = digitsValue B (ds.drop k) ∧
-      M.read (.loc (Mr.next + 1) []) = some (Storable.toVal (BitVec.ofNat 64 k)) ∧
+      value L = digitsValue B (ds.drop k) ∧ we = BitVec.ofNat 64 k ∧
       (∃ x : BitVec 64, M.read (.loc Mr.next []) = some (Storable.toVal x)) ∧
       vectorAt 64 M (.loc M1.next []) (L.map Storable.toVal) ∧
-      (∀ d b, vectorData M (.loc M1.next []) d → d.block = some b →
-        M1.next < b ∧ b ≠ Mr.next ∧ b ≠ Mr.next + 1 ∧ b < M.next) ∧
-      (∀ b, b < M1.next → M.val b = M1.val b) ∧ M.wf ∧ Mr.next + 2 ≤ M.next)
-    (fun _ M => match M.read (.loc (Mr.next + 1) []) with | some (.bv _ x) => x.toNat | _ => 0)
-  · refine ⟨ds.length, [], Nat.le_refl _, .inr (by simp), by simp [value, digitsValue], ?_, ⟨0#64, ?_⟩, ?_, ?_, ?_,
+      (∀ d b, vectorData M (.loc M1.next []) d → d.block = some b → M1.next < b ∧ b ≠ Mr.next ∧ b < M.next) ∧
+      (∀ b, b < M1.next → M.val b = M1.val b) ∧ M.wf ∧ Mr.next + 1 ≤ M.next)
+    (fun we _ => we.toNat)
+  · refine ⟨ds.length, [], Nat.le_refl _, .inr (by simp), by simp [value, digitsValue], rfl, ⟨0#64, ?_⟩, ?_, ?_, ?_,
       ?_, ?_⟩
     · simp [Mem.read_loc, Mem.val_allocate]
-    · simp [Mem.read_loc, Mem.val_allocate]
-    · exact vectorAt_frame hvr hwfr (fun b hb => by rw [alloc_val _ _ b (by simp; cxx_omega), alloc_val _ _ b hb])
+    · exact vectorAt_frame hvr hwfr (fun b hb => by rw [alloc_val _ _ b hb])
     · intro d b hd hb
       have hd' : vectorData Mr (.loc M1.next []) d := (viewData_of_val (b := M1.next) (by
-        rw [alloc_val _ _ _ (by simp; cxx_omega), alloc_val _ _ _ (by cxx_omega)])).mp hd
+        rw [alloc_val _ _ _ (by cxx_omega)])).mp hd
       rw [vectorData_unique hd' hvdr] at hb
       have := hsto b hb
-      exact ⟨this.1, by cxx_omega, by cxx_omega, by simp; cxx_omega⟩
-    · intro b hb; rw [alloc_val _ _ b (by simp; cxx_omega), alloc_val _ _ b (by cxx_omega), hVr b hb]
-    · exact Mem.wf_allocate (Mem.wf_allocate hwfr _) _
+      exact ⟨this.1, by cxx_omega, by simp; cxx_omega⟩
+    · intro b hb; rw [alloc_val _ _ b (by cxx_omega), hVr b hb]
+    · exact Mem.wf_allocate hwfr _
     · simp
-  rintro ⟨⟩ M ⟨k, L, hk, hkL, hvalL, hWE, ⟨x, hP⟩, hvM, hstoM, hfrM, hwfM, hnM⟩
+  rintro we M ⟨k, L, hk, hkL, hvalL, rfl, ⟨x, hP⟩, hvM, hstoM, hfrM, hwfM, hnM⟩
   cxx_vcgen
   have hkv : (BitVec.ofNat 64 k).toNat = k := Nat.mod_eq_of_lt (by cxx_omega)
-  refine ⟨_, hWE, _, Storable.ofVal_toVal _, fun hk0 => ?_, fun hk0 => ?_⟩
+  refine ⟨fun hk0 => ?_, fun hk0 => ?_⟩
   · -- The loop ends with `window_end = 0`: `data` holds the digits' value.
     have hk00 : k = 0 := by simp [BitVec.ult, hkv] at hk0; cxx_omega
     subst hk00
     simp only [List.drop_zero] at hvalL
     obtain ⟨dM, hdM⟩ := vectorAt_data hvM
-    have hdMb : ∀ b, dM.block = some b → M1.next < b ∧ b ≠ Mr.next ∧ b ≠ Mr.next + 1 ∧ b < M.next :=
+    have hdMb : ∀ b, dM.block = some b → M1.next < b ∧ b ≠ Mr.next ∧ b < M.next :=
       fun b hb => hstoM dM b hdM hb
     have hretM : M.read (.loc rb rp) = some (.struct [v0, v1]) := by
       rw [Mem.read_of_val_eq (hfrM rb (by cxx_omega)), Mem.read_of_val_eq (hA1 rb hrb)]; exact hret
@@ -960,45 +938,36 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
       (fun m8 hb8 hw8 ht8 hwf8 hn8 hf8 hvd8 hp8 => ?_)
     have hold8 : ∀ b, b < M1.next → b ≠ rb → m8.val b = M.val b := fun b hb hbr => by
       rw [hf8 b hbr, hf7' b hb hbr]
-    have hWE8 : (m8.val (Mr.next + 1)).isSome = true := by
-      rw [hf8 _ (by cxx_omega), hf7 _ (by cxx_omega) (by cxx_omega) (by cxx_omega) (fun d hd e => by
-        rw [vectorData_unique hd hdM] at e; have := hdMb _ e; cxx_omega)]
-      exact Mem.val_isSome_of_read hWE
     have hP8 : (m8.val Mr.next).isSome = true := by
       rw [hf8 _ (by cxx_omega), hf7 _ (by cxx_omega) (by cxx_omega) (by cxx_omega) (fun d hd e => by
         rw [vectorData_unique hd hdM] at e; have := hdMb _ e; cxx_omega)]
       exact Mem.val_isSome_of_read hP
-    refine ⟨hWE8, by rw [Mem.val_deallocate_ne (by cxx_omega)]; exact hP8, ?_⟩
+    refine ⟨hP8, ?_⟩
     -- `~vector()` of the moved-from `data`, then the frees.
-    have hr9 : ((m8.deallocate (Mr.next + 1)).deallocate Mr.next).read (.loc M1.next []) =
-        some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
-      rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_deallocate_other (by cxx_omega),
-        Mem.read_of_val_eq (hf8 _ (by cxx_omega))]; exact hraw
-    have hwf9 := Mem.wf_deallocate (Mem.wf_deallocate hwf8 (b := Mr.next + 1) (by cxx_omega)) (b := Mr.next)
-      (by simp; cxx_omega)
+    have hr9 : (m8.deallocate Mr.next).read (.loc M1.next []) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
+      rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_of_val_eq (hf8 _ (by cxx_omega))]; exact hraw
+    have hwf9 := Mem.wf_deallocate hwf8 (b := Mr.next) (by cxx_omega)
     refine wp_vector_dtor hwf9 (vectorAt_empty_of_read hr9) _ _ (fun m10 hkm10 hn10 _ => ?_)
     have hfr10 := hkm10.val_of_next_eq hwf9 hn10
     have hwf10 := hkm10.wf
     simp only [Mem.deallocate_next] at hn10
-    have hm10 : ∀ b, m10.val b = ((m8.deallocate (Mr.next + 1)).deallocate Mr.next).val b := fun b =>
+    have hm10 : ∀ b, m10.val b = (m8.deallocate Mr.next).val b := fun b =>
       hfr10 b (fun d hd => by
         unfold vectorData at hd; rw [Mem.read_field _ _ _ 0 hr9] at hd; simp at hd; subst hd; simp [Ptr.block])
-    have hF : ∀ b, b ≠ M1.next → b ≠ m.next → b ≠ Mr.next → b ≠ Mr.next + 1 →
-        ((m10.deallocate M1.next).deallocate m.next).val b = m8.val b := fun b h1 h2 h3 h4 => by
-      rw [Mem.val_deallocate_ne h2, Mem.val_deallocate_ne h1, hm10,
-        Mem.val_deallocate_ne h3, Mem.val_deallocate_ne h4]
+    have hF : ∀ b, b ≠ M1.next → b ≠ m.next → b ≠ Mr.next →
+        ((m10.deallocate M1.next).deallocate m.next).val b = m8.val b := fun b h1 h2 h3 => by
+      rw [Mem.val_deallocate_ne h2, Mem.val_deallocate_ne h1, hm10, Mem.val_deallocate_ne h3]
     have hD10 : (m10.val M1.next).isSome = true := by
-      rw [hm10, Mem.val_deallocate_ne (by cxx_omega), Mem.val_deallocate_ne (by cxx_omega),
-        hf8 _ (by cxx_omega)]
+      rw [hm10, Mem.val_deallocate_ne (by cxx_omega), hf8 _ (by cxx_omega)]
       exact Mem.val_isSome_of_read hraw
     have hA10 : ((m10.deallocate M1.next).val m.next).isSome = true := by
       rw [Mem.val_deallocate_ne (by cxx_omega), hm10, Mem.val_deallocate_ne (by cxx_omega),
-        Mem.val_deallocate_ne (by cxx_omega), hold8 _ (by cxx_omega) (by cxx_omega), hfrM _ (by cxx_omega)]
+        hold8 _ (by cxx_omega) (by cxx_omega), hfrM _ (by cxx_omega)]
       exact Mem.val_isSome_of_read hs1
     refine ⟨hD10, hA10, ?_⟩
     -- The result.
     have hsto8 : ∀ d, vectorData m8 (.loc rb (rp ++ [0])) d → ∀ b, d.block = some b →
-        M1.next < b ∧ b ≠ Mr.next ∧ b ≠ Mr.next + 1 ∧ b < M.next := by
+        M1.next < b ∧ b ≠ Mr.next ∧ b < M.next := by
       intro d hd b hb
       obtain ⟨d7, hd7⟩ := vectorAt_data hvy
       have := hvd8 d7 hd7
@@ -1007,40 +976,28 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
     have hkeep : ∀ d, vectorData m8 (.loc rb (rp ++ [0])) d → ∀ b, d.block = some b →
         ((m10.deallocate M1.next).deallocate m.next).val b = m8.val b := by
       intro d hd b hb
-      obtain ⟨h1, h2, h3, -⟩ := hsto8 d hd b hb
-      exact hF b (by cxx_omega) (by cxx_omega) h2 h3
+      obtain ⟨h1, h2, -⟩ := hsto8 d hd b hb
+      exact hF b (by cxx_omega) (by cxx_omega) h2
     refine ⟨(if signOf cs = 1 then -1 else 1) * (digitsValue B ds : Int), ?_, ys, if ys = [] then 0 else signOf cs,
-      bigIntAt_congr hb8 (hF rb (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega)) hkeep,
+      bigIntAt_congr hb8 (hF rb (by cxx_omega) (by cxx_omega) (by cxx_omega)) hkeep,
       hw8, ?_, Mem.wf_deallocate (Mem.wf_deallocate hwf10 (b := M1.next) (by cxx_omega)) (b := m.next) (by simp; cxx_omega),
       by simp; cxx_omega,
       fun b hb hbr => ?_, fun d b hd hb => ?_, fun q hq => by
-        rw [Mem.read_of_val_eq (hF rb (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega)), hp8 q hq, hp7 q hq,
+        rw [Mem.read_of_val_eq (hF rb (by cxx_omega) (by cxx_omega) (by cxx_omega)), hp8 q hq, hp7 q hq,
           Mem.read_of_val_eq (hfrM rb (by cxx_omega)), Mem.read_of_val_eq (hA1 rb hrb)]⟩
     · rw [parseSpec_eq _ _ hne, ← hB, hval, hds]; rfl
     · rw [ht8, hvaly, hvalL]; split <;> simp
-    · rw [hF b (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega), hold8 b (by cxx_omega) hbr, hfrM b (by cxx_omega), hA1 b hb]
+    · rw [hF b (by cxx_omega) (by cxx_omega) (by cxx_omega), hold8 b (by cxx_omega) hbr, hfrM b (by cxx_omega), hA1 b hb]
     · have hd8 : vectorData m8 (.loc rb (rp ++ [0])) d :=
-        (viewData_of_val (hF _ (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega))).mp hd
+        (viewData_of_val (hF _ (by cxx_omega) (by cxx_omega) (by cxx_omega))).mp hd
       have := hsto8 d hd8 b hb
       cxx_omega
   have hk0' : 0 < k := by simp [BitVec.ult, hkv] at hk0; cxx_omega
-  refine ⟨_, hWE, _, Storable.ofVal_toVal _, ?_⟩
-  have hWEa : (M.allocate (Storable.toVal wsz)).read (.loc (Mr.next + 1) []) =
-      some (.bv 64 (BitVec.ofNat 64 k)) := by rw [alloc_read_old _ _ _ (by cxx_omega), hWE]; rfl
-  rw [wp_min_lessU hWEa (by simp [Mem.read_loc, Mem.val_allocate]; rfl)]
-  have hmin : ∃ v, (M.allocate (Storable.toVal wsz)).read
-      (if wsz.toNat < (BitVec.ofNat 64 k).toNat then .loc M.next [] else .loc (Mr.next + 1) []) = some v ∧
-      Storable.ofVal v = some (BitVec.ofNat 64 (min k S)) := by
-    rw [hkv]
+  have hmin : (if wsz.ult (BitVec.ofNat 64 k) = true then wsz else BitVec.ofNat 64 k) = BitVec.ofNat 64 (min k S) := by
     by_cases hlt : S < k
-    · rw [ite_eq_left (by cxx_omega)]
-      refine ⟨_, by simp [Mem.read_loc, Mem.val_allocate]; rfl, ?_⟩
-      rw [Nat.min_eq_right (by cxx_omega), ← hS, BitVec.ofNat_toNat, BitVec.setWidth_eq]; rfl
-    · rw [ite_eq_right (by cxx_omega), Nat.min_eq_left (by cxx_omega), hWEa]; exact ⟨_, rfl, rfl⟩
-  obtain ⟨vm, hvm, hofm⟩ := hmin
-  refine ⟨vm, hvm, _, hofm, by simp [Mem.val_allocate], Storable.toVal (BitVec.ofNat 64 k),
-    by rw [Mem.read_deallocate_other (by cxx_omega), hWEa]; rfl, _, Storable.ofVal_toVal _, ?_⟩
-  simp only [Mem.deallocate_next, Mem.allocate_next]
+    · rw [ite_eq_left (by simp [BitVec.ult, hkv, hS]; exact hlt), Nat.min_eq_right (by cxx_omega), ← hS, BitVec.ofNat_toNat,
+        BitVec.setWidth_eq]
+    · rw [ite_eq_right (by simp [BitVec.ult, hkv, hS]; cxx_omega), Nat.min_eq_left (by cxx_omega)]
   have hws : BitVec.ofNat 64 k - BitVec.ofNat 64 (min k S) = BitVec.ofNat 64 (k - min k S) := by
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_sub, hkv, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by cxx_omega : min k S < 2 ^ 64),
@@ -1051,18 +1008,15 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
     rw [BitVec.toNat_sub, hkv, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by cxx_omega : min k S < 2 ^ 64),
       Nat.mod_eq_of_lt (by cxx_omega : k - min k S < 2 ^ 64)]
     cxx_omega
-  rw [hws, hwl]
+  rw [hmin, hws, hwl]
+  simp only [Mem.deallocate_next]
   -- The memory before `number_chunk` is made, and the view of the digits there.
-  have hMc : ∀ b, b < M.next → (((M.allocate (Storable.toVal wsz)).deallocate M.next).allocate
-      CppClass.std.string_view_i8.indeterminate).val b = M.val b := fun b hb => by
-    rw [alloc_val ((M.allocate (Storable.toVal wsz)).deallocate M.next) _ b (by simp; cxx_omega),
-      Mem.val_deallocate_ne (by cxx_omega), alloc_val _ _ b hb]
-  have hwfc := Mem.wf_allocate (Mem.wf_deallocate (Mem.wf_allocate hwfM (Storable.toVal wsz)) (b := M.next) (by simp))
-    CppClass.std.string_view_i8.indeterminate
-  have hM1c : ∀ b, b < M1.next → (((M.allocate (Storable.toVal wsz)).deallocate M.next).allocate
-      CppClass.std.string_view_i8.indeterminate).val b = M1.val b := fun b hb => by
-    rw [hMc b (by cxx_omega), hfrM b hb]
-  -- `number_chunk = number_str.substr(window_start, window_len)`, in block `M.next + 1`.
+  have hMc : ∀ b, b < M.next → (M.allocate CppClass.std.string_view_i8.indeterminate).val b = M.val b :=
+    alloc_val _ _
+  have hwfc := Mem.wf_allocate hwfM CppClass.std.string_view_i8.indeterminate
+  have hM1c : ∀ b, b < M1.next → (M.allocate CppClass.std.string_view_i8.indeterminate).val b = M1.val b :=
+    fun b hb => by rw [hMc b (by cxx_omega), hfrM b hb]
+  -- `number_chunk = number_str.substr(window_start, window_len)`, in block `M.next`.
   have hvc := viewAt_frame hv1 hwf1 hM1c
   cxx_step
   case hold => simp [Mem.read_loc, Mem.val_allocate]; rfl
@@ -1077,14 +1031,14 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
   have hnd := hcMd.next_eq
   have hfrd := hcMd.val_lt
   have hpathd := hcMd.paths
-  simp only [Mem.allocate_next, Mem.deallocate_next] at hnd hfrd
+  simp only [Mem.allocate_next] at hnd hfrd
   have hwsv : (BitVec.ofNat 64 (k - min k S)).toNat = k - min k S := Nat.mod_eq_of_lt (by cxx_omega)
   have hlnv : (BitVec.ofNat 64 (min k S)).toNat = min k S := Nat.mod_eq_of_lt (by cxx_omega)
   rw [hwsv, hlnv] at hvd
   rw [hwsv] at hdd
   have hMd : ∀ b, b < M.next → Md.val b = M.val b := fun b hb => by
     rw [hfrd b (by cxx_omega) (by simp [Ptr.block]; cxx_omega), hMc b hb]
-  have hdc : viewData Md (.loc (M.next + 1) []) (.loc cb1 [ci1 + (k - min k S)]) := by
+  have hdc : viewData Md (.loc M.next []) (.loc cb1 [ci1 + (k - min k S)]) := by
     have := hdd _ ((viewData_of_val (hM1c _ (by cxx_omega))).mpr hdv1)
     rwa [show (Ptr.loc cb1 [ci1]).offset ((k - min k S : Nat) : Int) = .loc cb1 [ci1 + (k - min k S)] by
       simp [Ptr.offset]; cxx_omega] at this
@@ -1163,7 +1117,7 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
       (Storable.toVal (cvt (BitVec.ofInt 64 (ch.length, (digitsValue B ch : Int)).2)))).val Mh.next).isSome = true := by
     simp [Mem.val_allocate]
   have hN1 : (((Mh.deallocate Md.next).allocate
-      (Storable.toVal (cvt (BitVec.ofInt 64 (ch.length, (digitsValue B ch : Int)).2)))).val (M.next + 1)).isSome =
+      (Storable.toVal (cvt (BitVec.ofInt 64 (ch.length, (digitsValue B ch : Int)).2)))).val M.next).isSome =
       true := by
     rw [alloc_val _ _ _ (by simp; cxx_omega), Mem.val_deallocate_ne (by cxx_omega), hfrh _ (by cxx_omega),
       Mem.val_write_other _ _ _ _ _ _ hwg (by cxx_omega)]
@@ -1179,29 +1133,20 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
   have hdMi := hvdi dM hdM
   have hJ : ∀ b, b < Mi.next → b ≠ M1.next → dM.block ≠ some b → Mj.val b = Mi.val b := fun b hb h1 h2 =>
     hfrj b hb (by simp [Ptr.block]; cxx_omega) (fun d hd => by rw [vectorData_unique hd hdMi]; exact h2)
-  have hdMb : ∀ b, dM.block = some b → M1.next < b ∧ b ≠ Mr.next ∧ b ≠ Mr.next + 1 ∧ b < M.next :=
+  have hdMb : ∀ b, dM.block = some b → M1.next < b ∧ b ≠ Mr.next ∧ b < M.next :=
     fun b hb => hstoM dM b hdM hb
   have hstoJ : ∀ d b, vectorData Mj (.loc M1.next []) d → d.block = some b →
-      (M1.next < b ∧ b ≠ Mr.next ∧ b ≠ Mr.next + 1 ∧ b < M.next) ∨ (Mi.next ≤ b ∧ b < Mj.next) := by
+      (M1.next < b ∧ b ≠ Mr.next ∧ b < M.next) ∨ (Mi.next ≤ b ∧ b < Mj.next) := by
     intro d b hd hb
     have hlt := vectorData_blk_lt hvj hd hwfj b hb
     by_cases hbi : b < Mi.next
     · left; rw [vectorData_unique (hdj d b hd hb hbi) hdMi] at hb; exact hdMb b hb
     · right; cxx_omega
-  have hY : Mh.next ≥ M.next + 3 := by cxx_omega
-  have hrWE : (Mj.deallocate Mh.next).read (.loc (Mr.next + 1) []) = some (Storable.toVal (BitVec.ofNat 64 k)) := by
-    rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_of_val_eq (hJ _ (by cxx_omega) (by cxx_omega)
-      (fun e => by have := hdMb _ e; cxx_omega)), Mem.read_of_val_eq (hMi _ (by cxx_omega) (by cxx_omega)), hWE]
-  obtain ⟨Ml, hwl⟩ := Mem.write_exists (Mj.deallocate Mh.next) (Mr.next + 1) []
-    (Storable.toVal (BitVec.ofNat 64 (k - min k S))) _ hrWE
-  have hMm : ∀ b, b ≠ M.next + 1 → b ≠ Mr.next + 1 → b ≠ Mh.next →
-      (Ml.deallocate (M.next + 1)).val b = Mj.val b :=
-    fun b h1 h2 h3 => by
-      rw [Mem.val_deallocate_ne h1, Mem.val_write_other _ _ _ _ _ _ hwl (Ne.symm h2),
-        Mem.val_deallocate_ne h3]
-  have hnl : Ml.next = Mj.next := by rw [Mem.write_next _ _ _ _ hwl]; rfl
-  refine ⟨by rw [hJ _ (by cxx_omega) (by cxx_omega) (fun e => by have := hdMb _ e; cxx_omega)]; exact hYs, Ml, hwl,
-    by rw [Mem.val_write_other _ _ _ _ _ _ hwl (by cxx_omega), Mem.val_deallocate_ne (by cxx_omega),
+  have hY : Mh.next ≥ M.next + 2 := by cxx_omega
+  have hMm : ∀ b, b ≠ M.next → b ≠ Mh.next → ((Mj.deallocate Mh.next).deallocate M.next).val b = Mj.val b :=
+    fun b h1 h3 => by rw [Mem.val_deallocate_ne h1, Mem.val_deallocate_ne h3]
+  refine ⟨by rw [hJ _ (by cxx_omega) (by cxx_omega) (fun e => by have := hdMb _ e; cxx_omega)]; exact hYs,
+    by rw [Mem.val_deallocate_ne (by cxx_omega),
       hJ _ (by cxx_omega) (by cxx_omega) (fun e => by have := hdMb _ e; cxx_omega)]; exact hN1, ?_, ?_⟩
   · -- The invariant, for `window_start` and one more limb.
     have hx : (cvt (BitVec.ofNat 64 (digitsValue B ch))).toNat = digitsValue B ch := by
@@ -1212,41 +1157,36 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
       rw [this, List.take_append_drop]
     have hpow : B ^ (ds.drop k).length = 2 ^ (W * L.length) := by
       rw [List.length_drop, ← hkL', Nat.pow_mul, hBS, ← Nat.pow_mul]
-    obtain ⟨hvm', hvdm⟩ := vec_keep (M' := Ml.deallocate (M.next + 1)) hvj (fun b hb => hMm b (by
-        rcases hb with rfl | ⟨d, hd', hb'⟩
-        · cxx_omega
-        · rcases hstoJ d b hd' hb' with h | h <;> cxx_omega) (by
+    obtain ⟨hvm', hvdm⟩ := vec_keep (M' := (Mj.deallocate Mh.next).deallocate M.next) hvj (fun b hb => hMm b (by
         rcases hb with rfl | ⟨d, hd', hb'⟩
         · cxx_omega
         · rcases hstoJ d b hd' hb' with h | h <;> cxx_omega) (by
         rcases hb with rfl | ⟨d, hd', hb'⟩
         · cxx_omega
         · rcases hstoJ d b hd' hb' with h | h <;> cxx_omega))
-    refine ⟨k - min k S, L ++ [cvt (BitVec.ofNat 64 (digitsValue B ch))], by cxx_omega, ?_, ?_, ?_,
+    refine ⟨k - min k S, L ++ [cvt (BitVec.ofNat 64 (digitsValue B ch))], by cxx_omega, ?_, ?_, rfl,
       ⟨BitVec.ofNat 64 ch.length, ?_⟩,
       ?_, ?_, ?_,
-      Mem.wf_deallocate (Mem.wf_write (Mem.wf_deallocate hwfj (by cxx_omega)) hwl) (by cxx_omega), by cxx_omega⟩
+      Mem.wf_deallocate (Mem.wf_deallocate hwfj (by cxx_omega)) (by simp; cxx_omega), by cxx_omega⟩
     · by_cases hlt : S < k
       · right; rw [List.length_append, List.length_singleton, Nat.mul_succ]; cxx_omega
       · left; cxx_omega
     · rw [value_append_single, hx, hvalL, hsplit, digitsValue_append, hpow, Nat.mul_comm (digitsValue B ch),
         Nat.add_comm]
-    · rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_write_same _ _ _ _ _ hwl]
-    · rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_write_other _ _ _ _ _ _ _ hwl (.inl (by cxx_omega)),
+    · rw [Mem.read_deallocate_other (by cxx_omega),
         Mem.read_deallocate_other (by cxx_omega), Mem.read_of_val_eq (hJ _ (by cxx_omega) (by cxx_omega)
           (fun e => by have := hdMb _ e; cxx_omega)), hPi]
     · simpa [List.map_append] using hvm'
     · intro d b hd hb
       have hdj' : vectorData Mj (.loc M1.next []) d :=
-        (viewData_of_val (b := M1.next) (hMm _ (by cxx_omega) (by cxx_omega) (by cxx_omega))).mp hd
+        (viewData_of_val (b := M1.next) (hMm _ (by cxx_omega) (by cxx_omega))).mp hd
       rcases hstoJ d b hdj' hb with h | h
-      · exact ⟨h.1, h.2.1, h.2.2.1, by cxx_omega⟩
-      · exact ⟨by cxx_omega, by cxx_omega, by cxx_omega, by cxx_omega⟩
+      · exact ⟨h.1, h.2.1, by cxx_omega⟩
+      · exact ⟨by cxx_omega, by cxx_omega, by cxx_omega⟩
     · intro b hb
-      rw [hMm b (by cxx_omega) (by cxx_omega) (by cxx_omega), hJ b (by cxx_omega) (by cxx_omega) (fun e => by have := hdMb _ e; cxx_omega),
+      rw [hMm b (by cxx_omega) (by cxx_omega), hJ b (by cxx_omega) (by cxx_omega) (fun e => by have := hdMb _ e; cxx_omega),
         hMi b (by cxx_omega) (by cxx_omega), hfrM b hb]
   · -- The measure: `window_end` decreases.
-    rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_write_same _ _ _ _ _ hwl, hWE]
     show (BitVec.ofNat 64 (k - min k S)).toNat < (BitVec.ofNat 64 k).toNat
     rw [hkv, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by cxx_omega)]
     cxx_omega
@@ -1817,16 +1757,8 @@ theorem fromStringAny_correct (vind : Val) (cvt : BitVec 32 → BitVec W)
   have hhs : hs = (c == 45 || c == 43) := by rw [hhs0, signExtend_45, signExtend_43]
   simp -zeta -failIfUnchanged only [Cxx.wp_bind, Cxx.wp_alloc, Cxx.wp_tryFinally]
   -- `data` in block `D = m.next`, an empty vector.
-  rw [vector.ctor, wp_storeVal]
-  obtain ⟨Mv, hwv⟩ := Mem.write_exists (m.allocate vind) m.next [] (.struct [.ptr .null, .bv 64 0, .bv 64 0]) vind
-    (by simp [Mem.read_loc, Mem.val_allocate])
-  refine ⟨Mv, hwv, ?_⟩
-  have hrv := Mem.read_write_same _ _ _ _ _ hwv
+  refine wp_vector_ctor_fresh hwf _ _ (fun Mv hrv hwfv hnv hVv => ?_)
   have hvv : vectorAt 64 Mv (.loc m.next []) [] := vectorAt_empty_of_read hrv
-  have hwfv := Mem.wf_write (Mem.wf_allocate hwf vind) hwv
-  have hnv : Mv.next = m.next + 1 := by rw [Mem.write_next _ _ _ _ hwv]; simp
-  have hVv : ∀ b, b < m.next → Mv.val b = m.val b := fun b hb => by
-    rw [Mem.val_write_other _ _ _ _ _ _ hwv (by cxx_omega), alloc_val _ _ b hb]
   extract_lets jpK
   refine wp_of_jp jpK _ _ _ _ (fun _ M => ∃ L : List (BitVec W), vectorAt 64 M (.loc m.next []) (L.map Storable.toVal) ∧
       value L = digitsValue base.toNat (if hasSign (c :: rest) then [] else [c]) ∧

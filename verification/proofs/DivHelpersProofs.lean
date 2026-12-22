@@ -332,9 +332,10 @@ theorem div_unsigned_small_correct (sa da sb db : Ptr)
   have hlast : ys.getLast hbne = ys[ys.length - 1] := List.getLast_eq_getElem hbne
   have hbase := div_unsigned_basecase_correct sa da sb db xs ys rb rp m hwf ha hb hxl hyl hbne htop
     v0 v1 hret
-  cxx_vcgen [Cpp.yabil.bigint.arithmetic.div_unsigned, span.empty, span.back,
+  cxx_vcgen [Cpp.yabil.bigint.arithmetic.div_unsigned,
     Cpp.yabil.utils.«GlobalInstance<yabil::bigint::BigIntConfig<true>>».«instance»]
-  refine ⟨_, Mem.read_field _ _ _ 1 hb.1, _, Storable.ofVal_toVal _, fun hne => ?_, fun he => ?_⟩
+  rw [wp_span_empty hb]
+  refine ⟨fun hne => ?_, fun he => ?_⟩
   rotate_left
   · exfalso; apply he
     simp only [beq_eq_false_iff_ne, ne_eq]
@@ -343,8 +344,7 @@ theorem div_unsigned_small_correct (sa da sb db : Ptr)
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by cxx_omega)] at this
     have : ys.length = 0 := this.trans rfl
     cxx_omega
-  rw [wp_span_fields hb]
-  refine ⟨fun _ => ?_, fun h => absurd hpos h⟩
+  rw [wp_span_back hb hbne]
   have hoff : ((ys.length : Int) - 1) = ((ys.length - 1 : Nat) : Int) := by cxx_omega
   simp only [hoff]
   refine ⟨_, read_offset_arrayAt (hb.2.2 hpos) _ (by cxx_omega), _, Storable.ofVal_toVal _, ?_⟩
