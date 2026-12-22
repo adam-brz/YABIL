@@ -1,7 +1,7 @@
 /-
 Proofs about the remaining string parsers of libs/bigint/src/impl/StrConversion.cpp, for 64- and 32-bit limbs:
 `from_string_8` (line 289), `from_string_10` (line 322), the dispatch `impl::from_string` (line 415) and the
-constructor `BigInt(const std::string_view &, unsigned)` of libs/bigint/src/BigInt.cpp (line 29).
+constructor `BigInt(const std::string_view &, unsigned)` of libs/bigint/src/BigInt.cpp (line 48).
 
 `from_string_8` adds each window of 21 octal digits, from the end, shifted by 63 bits more than the last
 (`result += BigInt{chunk} << shift`); `from_string_10` adds each window of `conversion_decimal_places_count` digits
@@ -73,7 +73,7 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
   have hret1 : M1.read (.loc rb rp) = some (.struct [v0, v1]) := by
     rw [Mem.read_of_val_eq (hA1 rb hrb)]; exact hret
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim) (ctor_default_correct rb rp M1 hwf1 v0 v1 hret1)
-  obtain ⟨hb2, hraw2, hwf2, hn2, hf2⟩ := h2
+  obtain ⟨hb2, hraw2, hwf2, hn2, hf2, hp2⟩ := h2
   -- The digits stay where they are while nothing below `M1.next` but `result` changes.
   have hview : ∀ M : Mem, (∀ b, b < M1.next → b ≠ rb → M.val b = M1.val b) →
       viewAt 64 M (.loc m.next [0]) (digitsOf cs) ∧ viewData M (.loc m.next [0]) (.loc cb1 [ci1]) := fun M hM => by
@@ -100,7 +100,8 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
       (∀ d b, vectorData M (.loc rb (rp ++ [0])) d → d.block = some b → M1.next + 2 ≤ b ∧ b < M.next) ∧
       M.read (.loc (M1.next + 1) []) = some (Storable.toVal (BitVec.ofNat 64 k)) ∧
       (∃ x : BitVec 64, M.read (.loc M1.next []) = some (Storable.toVal x)) ∧
-      (∀ b, b < M1.next → b ≠ rb → M.val b = M1.val b) ∧ M.wf ∧ M1.next + 2 ≤ M.next)
+      (∀ b, b < M1.next → b ≠ rb → M.val b = M1.val b) ∧ M.wf ∧ M1.next + 2 ≤ M.next ∧
+      (∀ q, PathDisjoint rp q → M.read (.loc rb q) = m.read (.loc rb q)))
     (fun _ M => match M.read (.loc (M1.next + 1) []) with | some (.bv _ x) => x.toNat | _ => 0)
   · have hfa : ∀ b, b < M1.next → ((M2.allocate (Storable.toVal (0#64))).allocate
         (Storable.toVal (BitVec.ofNat 64 ds.length))).val b = M2.val b := fun b hb => by
@@ -108,13 +109,14 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
     refine ⟨ds.length, 0, [], 0, Nat.le_refl _, .inr (by simp), rfl,
       (bigint_keep hb2 (hfa rb (by cxx_omega)) (fun d b hd hb => absurd hb (hraw2' d b hd))).1,
       ⟨by simp [Normalized], fun _ => rfl, .inl rfl⟩, by simp [toInt, value, digitsValue], ?_, ?_, ⟨0#64, ?_⟩, ?_,
-      Mem.wf_allocate (Mem.wf_allocate hwf2 _) _, by simp; cxx_omega⟩
+      Mem.wf_allocate (Mem.wf_allocate hwf2 _) _, by simp; cxx_omega,
+      fun q hq => by rw [Mem.read_of_val_eq (hfa rb (by cxx_omega)), hp2 q hq, Mem.read_of_val_eq (hA1 rb hrb)]⟩
     · intro d b hd hb
       exact absurd hb (hraw2' d b ((viewData_of_val (hfa rb (by cxx_omega))).mp hd))
     · simp [Mem.read_loc, Mem.val_allocate, hn2]
     · simp [Mem.read_loc, Mem.val_allocate, hn2]
     · intro b hb hbr; rw [hfa b hb, hf2 b hbr]
-  rintro sh M ⟨k, n, xs, sx, hk, hkn, hsh, hbx, hwx, htx, hsx, hWE, ⟨x, hP⟩, hfrM, hwfM, hnM⟩
+  rintro sh M ⟨k, n, xs, sx, hk, hkn, hsh, hbx, hwx, htx, hsx, hWE, ⟨x, hP⟩, hfrM, hwfM, hnM, hpM⟩
   cxx_vcgen
   have hkv : (BitVec.ofNat 64 k).toNat = k := Nat.mod_eq_of_lt (by cxx_omega)
   refine ⟨_, hWE, _, Storable.ofVal_toVal _, fun hk0 => ?_, fun hk0 => ?_⟩
@@ -126,7 +128,7 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
       rw [Mem.read_of_val_eq (hfrM _ (by cxx_omega) (by cxx_omega))]; exact hs1
     refine ⟨_, hsM, signOf cs, Storable.ofVal_toVal _, ?_⟩
     refine set_sign_correct rb rp xs sx M hbx hwx hwfM (signOf cs) (by unfold signOf; split <;> simp) _ _
-      (fun m8 hb8 hw8 ht8 hwf8 hn8 hf8 hvd8 => ?_)
+      (fun m8 hb8 hw8 ht8 hwf8 hn8 hf8 hvd8 hp8 => ?_)
     have hF : ∀ b, b ≠ M1.next + 1 → b ≠ M1.next → b ≠ m.next →
         (((m8.deallocate (M1.next + 1)).deallocate M1.next).deallocate m.next).val b = m8.val b :=
       fun b h1 h2 h3 => by rw [Mem.val_deallocate_ne h3, Mem.val_deallocate_ne h2, Mem.val_deallocate_ne h1]
@@ -145,12 +147,13 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
         have := hsto8 d b hd hb; exact hF b (by cxx_omega) (by cxx_omega) (by cxx_omega)),
       hw8, ?_, Mem.wf_deallocate (Mem.wf_deallocate (Mem.wf_deallocate hwf8 (b := M1.next + 1) (by cxx_omega))
         (b := M1.next) (by simp; cxx_omega)) (b := m.next) (by simp; cxx_omega), by simp; cxx_omega,
-      fun b hb hbr => ?_, fun d b hd hb => ?_⟩
+      fun b hb hbr => ?_, fun d b hd hb => ?_, fun q hq => ?_⟩
     · rw [parseSpec_eq _ _ hne, show validDigits 8 cs = true from hval, hds]; rfl
     · rw [ht8, value_eq_of_toInt htx]; split <;> simp
     · rw [hF b (by cxx_omega) (by cxx_omega) (by cxx_omega), hf8 b hbr, hfrM b (by cxx_omega) hbr, hA1 b hb]
     · have := hsto8 d b ((viewData_of_val (hF rb (by cxx_omega) (by cxx_omega) (by cxx_omega))).mp hd) hb
       cxx_omega
+    · rw [Mem.read_of_val_eq (hF rb (by cxx_omega) (by cxx_omega) (by cxx_omega)), hp8 q hq, hpM q hq]
   have hk0' : 0 < k := by simp [BitVec.ult, hkv] at hk0; cxx_omega
   have hkn' : 21 * n = ds.length - k := hkn.resolve_left (by cxx_omega)
   subst hsh
@@ -286,7 +289,7 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
     rw [BitVec.ofInt_natCast, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hfit64]
   refine wp_consequence (fun _ M4 h4 => ?_) (fun _ _ h => h.elim)
     (ctor_uint64_correct _ [] _ 0#8 (.inl rfl) _ hwfu u0 u1 (by simpa only [Mem.allocate_next] using hu))
-  obtain ⟨ys, sy, hby, hwy, hty, hwf4, hn4, hfr4, hst4⟩ := h4
+  obtain ⟨ys, sy, hby, hwy, hty, hwf4, hn4, hfr4, hst4, -⟩ := h4
   simp only [Mem.allocate_next] at hn4 hfr4 hst4
   rw [hcv] at hty
   simp only [signed] at hty
@@ -301,7 +304,7 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
     (shl_correct (M3.next + 1) [] M3.next [] ys sy (BitVec.ofNat 64 (63 * n)) M4 hwf4 hby hwy.2.2
       (by rw [hsh63]; have := Nat.div_le_self (63 * n) W; cxx_omega) t0 t1 hT4 (by cxx_omega)
       (fun d hd e => by have := hst4 d hd _ e; cxx_omega))
-  obtain ⟨zs, sz, hbz, hwz, htz, hby5, hk5, hst5⟩ := h5
+  obtain ⟨zs, sz, hbz, hwz, htz, hby5, hk5, hst5, -⟩ := h5
   have hwf5 := hk5.wf
   have hn5 := hk5.next_le
   have hfr5 := hk5.val
@@ -332,7 +335,7 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
       (fun d hd e => by have := hsx5 d _ hd e; cxx_omega)
       (fun d hd e => by have := hzst d rb hd e; cxx_omega)
       (fun dx dy hdx hdy b hb hb' => by have := hsx5 dx b hdx hb; have := hzst dy b hdy hb'; cxx_omega))
-  obtain ⟨-, xs', sx', hbx', hwx', htx', hwf6, hn6, hfr6, hst6⟩ := h6
+  obtain ⟨-, xs', sx', hbx', hwx', htx', hwf6, hn6, hfr6, hst6, hp6⟩ := h6
   have hf6 : ∀ b, b < M5.next → b ≠ rb → (b < M1.next + 2 ∨ M.next ≤ b) → M6.val b = M5.val b :=
     fun b hb hbr hbl => hfr6 b hb hbr (fun d hd e => by have := hsx5 d b hd e; cxx_omega)
   -- `~BigInt()` of `__t16` and its free, then of `__t17`.
@@ -401,7 +404,7 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
       rw [List.length_drop, ← hkn', Nat.pow_mul, show (8 : Nat) ^ 21 = 2 ^ 63 by decide, ← Nat.pow_mul]
     refine ⟨k - min k 21, n + 1, xs', sx', by cxx_omega, ?_, ?_, hbxf.1, hwx', ?_, fun d b hd hb => ?_, ?_,
       ⟨BitVec.ofNat 64 ch.length, ?_⟩, fun b hb hbr => ?_,
-      Mem.wf_deallocate (Mem.wf_write hwf8 hwl) (by cxx_omega), by first | cxx_omega | (simp; cxx_omega)⟩
+      Mem.wf_deallocate (Mem.wf_write hwf8 hwl) (by cxx_omega), by first | cxx_omega | (simp; cxx_omega), fun q hq => ?_⟩
     · by_cases hlt : 21 < k
       · right; cxx_omega
       · left; cxx_omega
@@ -420,6 +423,8 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
         Mem.read_of_val_eq (hf6 _ (by cxx_omega) (by cxx_omega) (.inl (by cxx_omega))), Mem.read_of_val_eq (hf35 _ (by cxx_omega)), hPh]
     · rw [hfin b (by cxx_omega) (by cxx_omega) (.inl (by cxx_omega)), hf6 b (by cxx_omega) hbr (.inl (by cxx_omega)), hf35 b (by cxx_omega),
         hM3 b (by cxx_omega) (by cxx_omega), hfrM b hb hbr]
+    · rw [Mem.read_of_val_eq (hfin rb (by cxx_omega) (by cxx_omega) (.inl (by cxx_omega))), hp6 q hq,
+        Mem.read_of_val_eq (hf35 rb (by cxx_omega)), Mem.read_of_val_eq (hM3 rb (by cxx_omega) (by cxx_omega)), hpM q hq]
   · -- The measure: `window_end` decreases.
     rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_write_same _ _ _ _ _ hwl, hWE]
     show (BitVec.ofNat 64 (k - min k 21)).toNat < (BitVec.ofNat 64 k).toNat
@@ -504,6 +509,8 @@ def fromString10 (wsz cbv : BitVec 64) (str : Ptr) (__ret : Ptr) : CxxM Unit := 
                 let __t23 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
                 let __t24 : CxxM Unit := do
                   free __t23
+                -- `BigInt{conversion_base}` is `BigInt(uint64_t)`: `ctor<unsigned long>` with libstdc++, whose body
+                -- is that of `ctor<unsigned long long>`, so `from_string_10_eq` holds by `rfl` with both libraries.
                 (onThrow (Cpp.yabil.bigint.BigInt.«ctor<unsigned long long>» __t23 cbv (0#8)) __t24)
                 let __t26 : CxxM Unit := do
                   Cpp.yabil.bigint.BigInt.dtor __t23
@@ -587,12 +594,12 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
   have hret1 : M1.read (.loc rb rp) = some (.struct [v0, v1]) := by
     rw [Mem.read_of_val_eq (hA1 rb hrb)]; exact hret
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim) (ctor_default_correct rb rp M1 hwf1 v0 v1 hret1)
-  obtain ⟨hb2, hraw2, hwf2, hn2, hf2⟩ := h2
+  obtain ⟨hb2, hraw2, hwf2, hn2, hf2, hp2⟩ := h2
   -- `decimal_place` in block `M2.next`: `BigInt{1}`.
   obtain ⟨d0, d1, hdp⟩ := alloc_bigint_read M2
   refine wp_consequence (fun _ M3 h3 => ?_) (fun _ _ h => h.elim)
     (ctor_int_correct M2.next [] 1#32 _ (Mem.wf_allocate hwf2 _) d0 d1 hdp)
-  obtain ⟨ps0, sp0, hbp0, hwp0, htp0, hwf3, hn3, hfr3, hst3⟩ := h3
+  obtain ⟨ps0, sp0, hbp0, hwp0, htp0, hwf3, hn3, hfr3, hst3, -⟩ := h3
   simp only [Mem.allocate_next] at hn3 hfr3 hst3
   have hf23 : ∀ b, b < M2.next → M3.val b = M2.val b := fun b hb => by
     rw [hfr3 b (by cxx_omega) (by cxx_omega), alloc_val _ _ b hb]
@@ -631,7 +638,8 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
         d.block = some b → e.block ≠ some b) ∧
       M.read (.loc (M3.next + 1) []) = some (Storable.toVal (BitVec.ofNat 64 k)) ∧
       (∃ x : BitVec 64, M.read (.loc M3.next []) = some (Storable.toVal x)) ∧
-      (∀ b, b < M1.next → b ≠ rb → M.val b = M1.val b) ∧ M.wf ∧ M3.next + 2 ≤ M.next)
+      (∀ b, b < M1.next → b ≠ rb → M.val b = M1.val b) ∧ M.wf ∧ M3.next + 2 ≤ M.next ∧
+      (∀ q, PathDisjoint rp q → M.read (.loc rb q) = m.read (.loc rb q)))
     (fun _ M => match M.read (.loc (M3.next + 1) []) with | some (.bv _ x) => x.toNat | _ => 0)
   · have hfa : ∀ b, b < M3.next → ((M3.allocate (Storable.toVal (0#64))).allocate
         (Storable.toVal (BitVec.ofNat 64 ds.length))).val b = M3.val b := fun b hb => by
@@ -644,7 +652,9 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
       (hfa rb (by cxx_omega)) (fun d b hd hb => absurd hb (hraw2' d b ((viewData_of_val hrb3).mp hd)))
     refine ⟨ds.length, 0, [], ps0, 0, sp0, Nat.le_refl _, .inr (by simp), hbr.1,
       ⟨by simp [Normalized], fun _ => rfl, .inl rfl⟩, by simp [toInt, value, digitsValue], ?_, hbp.1, hwp0,
-      by rw [htp0]; rfl, ?_, ?_, ?_, ⟨0#64, ?_⟩, ?_, Mem.wf_allocate (Mem.wf_allocate hwf3 _) _, by simp⟩
+      by rw [htp0]; rfl, ?_, ?_, ?_, ⟨0#64, ?_⟩, ?_, Mem.wf_allocate (Mem.wf_allocate hwf3 _) _, by simp,
+      fun q hq => by
+        rw [Mem.read_of_val_eq (hfa rb (by cxx_omega)), Mem.read_of_val_eq hrb3, hp2 q hq, Mem.read_of_val_eq (hA1 rb hrb)]⟩
     · intro d b hd hb
       exact absurd hb (hraw2' d b ((viewData_of_val hrb3).mp ((hbr.2 d).mp hd)))
     · intro d b hd hb
@@ -656,7 +666,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
     · simp [Mem.read_loc, Mem.val_allocate]
     · intro b hb hbr; rw [hfa b (by cxx_omega), hfr13 b hb hbr]
   rintro ⟨⟩ M ⟨k, n, xs, ps, sx, sp, hk, hkn, hbx, hwx, htx, hsx, hbp, hwp, htp, hsp, hap, hWE, ⟨x, hP⟩, hfrM,
-    hwfM, hnM⟩
+    hwfM, hnM, hpM⟩
   cxx_vcgen
   have hkv : (BitVec.ofNat 64 k).toNat = k := Nat.mod_eq_of_lt (by cxx_omega)
   refine ⟨_, hWE, _, Storable.ofVal_toVal _, fun hk0 => ?_, fun hk0 => ?_⟩
@@ -668,7 +678,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
       rw [Mem.read_of_val_eq (hfrM _ (by cxx_omega) (by cxx_omega))]; exact hs1
     refine ⟨_, hsM, signOf cs, Storable.ofVal_toVal _, ?_⟩
     refine set_sign_correct rb rp xs sx M hbx hwx hwfM (signOf cs) (by unfold signOf; split <;> simp) _ _
-      (fun m8 hb8 hw8 ht8 hwf8 hn8 hf8 hvd8 => ?_)
+      (fun m8 hb8 hw8 ht8 hwf8 hn8 hf8 hvd8 hp8 => ?_)
     refine ⟨by rw [hf8 _ (by cxx_omega)]; exact Mem.val_isSome_of_read hWE,
       by rw [Mem.val_deallocate_ne (by cxx_omega), hf8 _ (by cxx_omega)]; exact Mem.val_isSome_of_read hP, ?_⟩
     -- `~BigInt()` of `decimal_place`, and the frees.
@@ -711,13 +721,14 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
       bigIntAt_congr hb8 hrbf (fun d hd b hb => by
         have := hsto8 d b hd hb; exact hfin b (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega) this.2.2),
       hw8, ?_, Mem.wf_deallocate hwf9' (b := m.next) (by simp at hn9 ⊢; cxx_omega), by simp at hn9 ⊢; cxx_omega,
-      fun b hb hbr => ?_, fun d b hd hb => ?_⟩
+      fun b hb hbr => ?_, fun d b hd hb => ?_, fun q hq => ?_⟩
     · rw [parseSpec_eq _ _ hne, show validDigits 10 cs = true from hval, hds]; rfl
     · rw [ht8, value_eq_of_toInt htx]; split <;> simp
     · rw [hfin b (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega) (hnps b (by cxx_omega)), hf8 b hbr, hfrM b (by cxx_omega) hbr,
         hA1 b hb]
     · have := hsto8 d b ((viewData_of_val hrbf).mp hd) hb
       cxx_omega
+    · rw [Mem.read_of_val_eq hrbf, hp8 q hq, hpM q hq]
   have hk0' : 0 < k := by simp [BitVec.ult, hkv] at hk0; cxx_omega
   have hkn' : S * n = ds.length - k := hkn.resolve_left (by cxx_omega)
   refine ⟨_, hWE, _, Storable.ofVal_toVal _, ?_⟩
@@ -852,7 +863,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
     rw [BitVec.ofInt_natCast, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hfit64]
   refine wp_consequence (fun _ M4 h4 => ?_) (fun _ _ h => h.elim)
     (ctor_uint64_correct _ [] _ 0#8 (.inl rfl) _ hwfu u0 u1 (by simpa only [Mem.allocate_next] using hu))
-  obtain ⟨ys, sy, hby, hwy, hty, hwf4, hn4, hfr4, hst4⟩ := h4
+  obtain ⟨ys, sy, hby, hwy, hty, hwf4, hn4, hfr4, hst4, -⟩ := h4
   simp only [Mem.allocate_next] at hn4 hfr4 hst4
   rw [hcv] at hty
   simp only [signed] at hty
@@ -871,7 +882,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
     (operator_mul_correct (Mw.next + 1) [] M2.next [] Mw.next [] ys ps sy sp M4 hwf4 hby hbp4.1 hwy.2.2 hwp.2.2
       (by cxx_omega) (by cxx_omega) t0 t1 hT4 (by cxx_omega) (by cxx_omega) (fun d hd e => by have := hst4 d hd _ e; cxx_omega)
       (fun d hd e => by have := hsp d _ ((hbpw.2 d).mp ((hbp4.2 d).mp hd)) e; cxx_omega))
-  obtain ⟨zs, sz, hbz, hwz, htz, hby5, hbp5, hwf5, hn5, hfr5, hst5⟩ := h5
+  obtain ⟨zs, sz, hbz, hwz, htz, hby5, hbp5, hwf5, hn5, hfr5, hst5, -⟩ := h5
   have hf45 : ∀ b, b < Mw.next → M5.val b = Mw.val b := fun b hb => by
     rw [hfr5 b (by cxx_omega) (by cxx_omega), hf4 b hb]
   -- The objects of the loop, in `M5`: `result`, `decimal_place` (whose storage is that of `M`).
@@ -901,7 +912,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
       (fun d hd e => by have := hsx d _ ((hrb5 d).mp hd) e; cxx_omega)
       (fun d hd e => by have := hzst d rb hd e; cxx_omega)
       (fun dx dy hdx hdy b hb hb' => by have := hsx dx b ((hrb5 dx).mp hdx) hb; have := hzst dy b hdy hb'; cxx_omega))
-  obtain ⟨-, xs', sx', hbx', hwx', htx', hwf6, hn6, hfr6, hst6⟩ := h6
+  obtain ⟨-, xs', sx', hbx', hwx', htx', hwf6, hn6, hfr6, hst6, hp6⟩ := h6
   have hf6 : ∀ b, b < M5.next → b ≠ rb → (∀ d, vectorData M (.loc rb (rp ++ [0])) d → d.block ≠ some b) →
       M6.val b = M5.val b := fun b hb hbr hbl => hfr6 b hb hbr (fun d hd => hbl d ((hrb5 d).mp hd))
   have hnr : ∀ b, (b < M3.next + 2 ∨ M.next ≤ b) →
@@ -954,7 +965,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
   obtain ⟨w0, w1, hw⟩ := alloc_bigint_read M8
   refine wp_consequence (fun _ M9 h9 => ?_) (fun _ _ h => h.elim)
     (ctor_uint64_correct M8.next [] cbv 0#8 (.inl rfl) _ (Mem.wf_allocate hwf8 _) w0 w1 hw)
-  obtain ⟨ws, sw, hbw, hww, htw, hwf9, hn9, hfr9, hst9⟩ := h9
+  obtain ⟨ws, sw, hbw, hww, htw, hwf9, hn9, hfr9, hst9, -⟩ := h9
   simp only [Mem.allocate_next] at hn9 hfr9 hst9
   have htw' : toInt ws sw = ((10 ^ S : Nat) : Int) := by rw [htw, signed, hcbv]; simp
   have hf9 : ∀ b, b < M8.next → M9.val b = M8.val b := fun b hb => by
@@ -965,7 +976,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
     (by rw [value_eq_of_toInt (v := 10 ^ S) htw']; exact Nat.lt_of_lt_of_le hS64 (by decide))
   refine wp_consequence (fun _ M10 h10 => ?_) (fun _ _ h => h.elim)
     (mulAssign_correct M2.next [] M8.next [] ps ws sp sw M9 hwf9 hbp9.1 hbw hwp.2.2 hww.2.2 (by cxx_omega) (by cxx_omega))
-  obtain ⟨-, ps', sp', hbp', hwp', htp', hwf10, hn10, hfr10, hst10⟩ := h10
+  obtain ⟨-, ps', sp', hbp', hwp', htp', hwf10, hn10, hfr10, hst10, -⟩ := h10
   have hps9 : ∀ d, vectorData M9 (.loc M2.next ([] ++ [0])) d ↔ vectorData M (.loc M2.next ([] ++ [0])) d :=
     fun d => (hbp9.2 d).trans ((hbp8.2 d).trans (hdp5 d))
   have hf10 : ∀ b, b < M9.next → b ≠ M2.next →
@@ -1041,7 +1052,8 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
       rw [List.length_drop, ← hkn', Nat.pow_mul]
     refine ⟨k - min k S, n + 1, xs', ps', sx', sp', by cxx_omega, ?_, hbxf.1, hwx', ?_, fun d b hd hb => ?_, hbpf.1, hwp',
       ?_, fun d b hd hb => ?_, fun d e b hd he hb => ?_, ?_, ⟨BitVec.ofNat 64 ch.length, ?_⟩, fun b hb hbr => ?_,
-      Mem.wf_deallocate (Mem.wf_write hwf11 hwl) (by cxx_omega), by first | cxx_omega | (simp; cxx_omega)⟩
+      Mem.wf_deallocate (Mem.wf_write hwf11 hwl) (by cxx_omega), by first | cxx_omega | (simp; cxx_omega),
+      fun q hq => ?_⟩
     · by_cases hlt : S < k
       · right; rw [Nat.mul_succ]; cxx_omega
       · left; cxx_omega
@@ -1066,6 +1078,9 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
         Mem.read_of_val_eq (hM6 _ (by cxx_omega) (by cxx_omega) (.inl (by cxx_omega))), hPh]
     · rw [hfl b (by cxx_omega) (by cxx_omega), hF611 b (.inl (by cxx_omega)) (by cxx_omega) (hnps b (.inl (by cxx_omega))),
         hM6 b (by cxx_omega) hbr (.inl (by cxx_omega)), hMw b (by cxx_omega) (by cxx_omega), hfrM b hb hbr]
+    · rw [Mem.read_of_val_eq (hfl rb (by cxx_omega) (by cxx_omega)),
+        Mem.read_of_val_eq (hF611 rb (.inl (by cxx_omega)) (by cxx_omega) (hnps rb (.inl (by cxx_omega)))), hp6 q hq,
+        Mem.read_of_val_eq (hf45 rb (by cxx_omega)), Mem.read_of_val_eq (hMw rb (by cxx_omega) (by cxx_omega)), hpM q hq]
   · -- The measure: `window_end` decreases.
     rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_write_same _ _ _ _ _ hwl, hWE]
     show (BitVec.ofNat 64 (k - min k S)).toNat < (BitVec.ofNat 64 k).toNat
@@ -1125,10 +1140,11 @@ theorem from_string_correct (str : Ptr) (cs : List (BitVec 8)) (hlen : cs.length
     obtain ⟨m1, hw⟩ := Mem.write_exists m rb rp CppClass.yabil.bigint.BigInt.zero _ hret
     refine ⟨m1, hw, wp_consequence (fun _ m2 h2 => ?_) (fun _ _ h => h.elim)
       (ctor_default_correct rb rp m1 (Mem.wf_write hwf hw) _ _ (by rw [Mem.read_write_same _ _ _ _ _ hw]; rfl))⟩
-    obtain ⟨hb2, hraw, hwf2, hn2, hf2⟩ := h2
+    obtain ⟨hb2, hraw, hwf2, hn2, hf2, hp2⟩ := h2
     refine ⟨0, rfl, [], 0, hb2, ⟨by simp [Normalized], fun _ => rfl, .inl rfl⟩, by simp [toInt, value], hwf2,
       by rw [hn2, Mem.write_next _ _ _ _ hw]; exact Nat.le_refl _, fun b _ hbr => by
-        rw [hf2 b hbr, Mem.val_write_other _ _ _ _ _ _ hw (Ne.symm hbr)], fun d b hd hb => ?_⟩
+        rw [hf2 b hbr, Mem.val_write_other _ _ _ _ _ _ hw (Ne.symm hbr)], fun d b hd hb => ?_,
+      fun q hq => by rw [hp2 q hq, Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inr hq)]⟩
     unfold vectorData at hd; rw [Mem.read_field _ _ _ 0 hraw] at hd; simp at hd; subst hd; simp [Ptr.block] at hb
   have hne : cs ≠ [] := fun e => h0 (by subst e; rfl)
   refine ⟨fun h2 => ?_, fun h2 => ⟨fun h8 => ?_, fun h8 => ⟨fun h10 => ?_, fun h10 => ⟨fun h16 => ?_,
@@ -1206,7 +1222,7 @@ theorem ctor_string_correct (tb : Nat) (tp : List Nat) (str : Ptr) (cs : List (B
       (fun d hd' e => by
         rw [viewData_unique hd' (hv2.2 _ hd)] at e; simp [Ptr.block] at e; cxx_omega))
   · -- `*this = std::move(tmp)`, then `~BigInt()` of the emptied temporary and its free.
-    obtain ⟨n, hpn, ys, sy, hby, hwy, hty, hwf3, hn3, hfr3, hst3⟩ := h3
+    obtain ⟨n, hpn, ys, sy, hby, hwy, hty, hwf3, hn3, hfr3, hst3, -⟩ := h3
     simp only [Mem.allocate_next] at hn3 hfr3 hst3
     have hf3 : ∀ b, b < m2.next → M3.val b = m2.val b := fun b hb => by rw [hfr3 b (by cxx_omega) (by cxx_omega), hA b hb]
     have hraw3 : M3.read (.loc tb (tp ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
@@ -1218,7 +1234,7 @@ theorem ctor_string_correct (tb : Nat) (tp : List Nat) (str : Ptr) (cs : List (B
     refine wp_consequence (fun _ M4 h4 => ?_) (fun _ _ h => h.elim)
       (move_assign_correct tb tp m2.next [] [] ys 0 sy M3 hwf3 hx3 hby (by cxx_omega)
         (fun d hd e => by have := hst3 d tb hd e; cxx_omega) (fun d₀ hd₀ b hb => absurd hb (hnull d₀ hd₀ b)))
-    obtain ⟨-, hbt4, hr4, hs4, hvd4, hfr4, hwf4, hn4, -, -⟩ := h4
+    obtain ⟨-, hbt4, hr4, ⟨⟨-, hs4⟩, -⟩, hvd4, hfr4, hwf4, hn4, hp4, -⟩ := h4
     have hnull4 : ∀ d, vectorData M4 (.loc m2.next ([] ++ [0])) d → ∀ b, d.block ≠ some b := fun d hd b => by
       unfold vectorData at hd; rw [Mem.read_field _ _ _ 0 hr4] at hd; simp at hd; subst hd; simp [Ptr.block]
     refine bigint_dtor (zs := []) hwf4 ⟨by simpa using vectorAt_empty_of_read hr4, hs4⟩ _ _
@@ -1233,9 +1249,11 @@ theorem ctor_string_correct (tb : Nat) (tp : List Nat) (str : Ptr) (cs : List (B
       rw [Mem.val_deallocate_ne hb, hf5]
     refine ⟨n, hpn, ys, sy, bigIntAt_congr hbt4 (hF tb (by cxx_omega)) (fun d hd b hb => hF b (by
         have := hsto d b hd hb; cxx_omega)), hwy, hty, Mem.wf_deallocate hwf5 (b := m2.next) (by cxx_omega),
-      by simp; cxx_omega, fun b hb hbt => ?_, fun d b hd hb => ?_⟩
+      by simp; cxx_omega, fun b hb hbt => ?_, fun d b hd hb => ?_, fun q hq => ?_⟩
     · rw [hF b (by cxx_omega), hfr4 b hbt (by cxx_omega) (fun d₀ hd₀ => hnull d₀ hd₀ b), hf3 b (by cxx_omega), hf2 b hbt]
     · have := hsto d b ((viewData_of_val (hF tb (by cxx_omega))).mp hd) hb; cxx_omega
+    · rw [Mem.read_of_val_eq (hF tb (by cxx_omega)), hp4 q hq, Mem.read_of_val_eq (hf3 tb (by cxx_omega)),
+        ctor_init_paths hw1 hw2 q hq]
   · -- The free of the temporary, then `~vector()` of `this`'s still empty vector.
     obtain ⟨hpn, hty, hwf3, hn3, hfr3, hlive3⟩ := h3
     simp only [Mem.allocate_next] at hn3 hfr3

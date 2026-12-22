@@ -9,6 +9,7 @@ import PowModProofs
 open Cxx CxxStd
 namespace DivAssignProofs
 open BigIntBasics BigIntMembers CtorProofs DivOperatorProofs DivideProofs Limbs OperatorMulProofs PowModProofs
+  ThrowProofs
 
 /-- The temporary of `*this = *this op other`, a `BigInt` allocated at `m.next`: the operands and the return slot as
 `op` needs them. -/
@@ -36,7 +37,7 @@ theorem divAssign_correct (tb : Nat) (tp : List Nat) (ob : Nat)
   obtain ⟨hwf0, hx0, hy0', v0, v1, hret⟩ := temp_setup tb tp ob op xs ys sx sy m hwf hx hy
   refine wp_consequence (fun _ M1 h => ?_) (fun _ _ h => h.elim)
     (div_correct tb tp ob op m.next [] xs ys sx sy _ hwf0 hx0 hy0' hwx hwy hxl hyl hy0 _ _ hret)
-  obtain ⟨zs, sz, hz, hwfz, hval, hwf1, hn1, hfr1, hfresh1⟩ := h
+  obtain ⟨zs, sz, hz, hwfz, hval, hwf1, hn1, hfr1, hfresh1, -⟩ := h
   simp only [Mem.allocate_next] at hn1 hfr1 hfresh1
   exact assign_tail tb tp xs sx m hwf hx _ M1 zs sz hz hwfz hval hwf1 hn1 hfr1 hfresh1
 
@@ -53,7 +54,7 @@ theorem modAssign_correct (tb : Nat) (tp : List Nat) (ob : Nat)
   obtain ⟨hwf0, hx0, hy0', v0, v1, hret⟩ := temp_setup tb tp ob op xs ys sx sy m hwf hx hy
   refine wp_consequence (fun _ M1 h => ?_) (fun _ _ h => h.elim)
     (mod_correct tb tp ob op m.next [] xs ys sx sy _ hwf0 hx0 hy0' hwx hwy hxl hyl hy0 _ _ hret)
-  obtain ⟨zs, sz, hz, hwfz, hval, hwf1, hn1, hfr1, hfresh1⟩ := h
+  obtain ⟨zs, sz, hz, hwfz, hval, hwf1, hn1, hfr1, hfresh1, -⟩ := h
   simp only [Mem.allocate_next] at hn1 hfr1 hfresh1
   exact assign_tail tb tp xs sx m hwf hx _ M1 zs sz hz hwfz hval hwf1 hn1 hfr1 hfresh1
 
@@ -63,7 +64,7 @@ theorem modAssign_correct (tb : Nat) (tp : List Nat) (ob : Nat)
 abbrev ThrowsZero (m : Mem) (e : Exn) (m' : Mem) : Prop :=
   e.type = "std::invalid_argument" ∧ m'.wf ∧ m.next ≤ m'.next ∧ ∀ b, b < m.next → m'.val b = m.val b
 
-/-- **`x.divide(y)` for `y == 0`** throws `std::invalid_argument` before any other step. -/
+/-- **`x.divide(y)` for `y == 0`** throws `std::invalid_argument` and no existing block changes. -/
 theorem divide_throws_zero (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (rb : Nat) (rp : List Nat) (m : Mem)
     (hwf : m.wf) (hy : vectorAt 64 m (.loc ob (op ++ [0])) (([] : List (BitVec W)).map Storable.toVal))
     (Q : Unit → Mem → Prop) :

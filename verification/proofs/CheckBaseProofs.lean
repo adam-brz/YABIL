@@ -1,7 +1,9 @@
 /-
 Proofs about `check_base` of libs/bigint/src/impl/StrConversion.cpp (line 47) and the functions that call it first,
 for 64- and 32-bit limbs: for a base outside 2 to 16, `to_string`, `to_str`, `from_string` and `BigInt(str, base)` throw
-`std::invalid_argument` with the message `"Invalid base: " + std::to_string(base) + ". It must be from 2 to 16."`.
+an exception of type `std::invalid_argument`. The theorems state the type of the exception only, not its message
+(`"Invalid base: " + std::to_string(base) + ". It must be from 2 to 16."` in the code), which the proof steps through
+but does not keep.
 -/
 import Gen.Bigint
 import CxxTactic
@@ -24,8 +26,13 @@ def BaseLits (m : Mem) : Prop :=
   m.read Cpp.string_literal_118337B9EFCDC335 = some (.array ((invalidBase ++ [0]).map Storable.toVal)) ∧
   m.read Cpp.string_literal_606C3C47FB11027A = some (.array ((mustBe ++ [0]).map Storable.toVal))
 
-/-- **`check_base(base)`** for a base outside 2 to 16 builds its message in three strings, throws
-`std::invalid_argument` and destroys the strings on the way out. -/
+/-- `BaseLits` holds in `Cpp.initialMem impl`, the memory the program starts with, on every implementation `impl`. -/
+theorem baseLits_initial (impl : Implementation) : BaseLits (Cpp.initialMem impl) := by
+  simp only [BaseLits, Cpp.string_literal_118337B9EFCDC335.eq_loc, Cpp.string_literal_606C3C47FB11027A.eq_loc]
+  simp [Cpp.initialMem, Mem.read_loc, invalidBase, mustBe]
+
+/-- **`check_base(base)`** for a base outside 2 to 16 throws an exception of type `std::invalid_argument` (the
+code builds its message in three strings and destroys them on the way out; the theorem states only the type). -/
 theorem check_base_throws (base : BitVec 32) (hb : base.toNat < 2 ∨ 16 < base.toNat) (m : Mem) (hwf : m.wf)
     (hl : BaseLits m) (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
     (hE : ∀ e M', e.type = "std::invalid_argument" → M'.wf → m.next ≤ M'.next → (∀ b, b < m.next → M'.val b = m.val b) →

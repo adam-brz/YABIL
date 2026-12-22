@@ -13,6 +13,25 @@
 namespace yabil::bigint
 {
 
+BigInt::BigInt(BigInt &&other) noexcept : data(std::move(other.data)), sign(other.sign)
+{
+    // A moved-from vector is empty: with the sign reset, other is 0.
+    other.sign = Sign::Plus;
+}
+
+BigInt &BigInt::operator=(BigInt &&other) noexcept
+{
+    if (this != &other)
+    {
+        data = std::move(other.data);
+        // A moved-from vector is only valid but unspecified after an assignment: make other 0.
+        other.data.clear();
+        sign = other.sign;
+        other.sign = Sign::Plus;
+    }
+    return *this;
+}
+
 BigInt::BigInt(std::vector<bigint_base_t> &&raw_data, Sign sign) : data(std::move(raw_data)), sign(sign)
 {
     normalize();

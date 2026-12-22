@@ -210,7 +210,7 @@ theorem abs_assign_correct (nb : Nat) (xs : List (BitVec W)) (sx : BitVec 8) (M0
   refine wp_consequence (fun _ m1 h => ?_) (fun _ _ h => h)
     (abs_correct nb [] xs sx _ hwf0 hx0 hxl M0.next [] v0 v1 hret (fun d hd e => by
       rw [vectorData_unique hd hdx0] at e; have := hdxl _ e; cxx_omega))
-  obtain ⟨zs, sz, hz, hwz, hval, hwf1, hn1, hfr1, hfresh1⟩ := h
+  obtain ⟨zs, sz, hz, hwz, hval, hwf1, hn1, hfr1, hfresh1, -⟩ := h
   simp only [Mem.allocate_next] at hn1 hfr1 hfresh1
   have hx1 : bigIntAt m1 nb [] xs sx := bigIntAt_congr hx0 (hfr1 nb (by cxx_omega) (by cxx_omega))
     (fun d hd b hb => by
@@ -226,7 +226,7 @@ theorem abs_assign_correct (nb : Nat) (xs : List (BitVec W)) (sx : BitVec 8) (M0
         rw [vectorData_unique hd₀ hdx1] at e
         have := hdxl _ e
         exact ⟨by cxx_omega, fun d hd e' => by rw [vectorData_unique hd hdz] at e'; have := hdzf _ e'; cxx_omega⟩))
-  obtain ⟨-, hz2, he2, hs2, hvd2, hfr2, hwf2, hn2, -, -⟩ := h
+  obtain ⟨-, hz2, he2, ⟨⟨-, hs2⟩, -⟩, hvd2, hfr2, hwf2, hn2, -, -⟩ := h
   refine wp_consequence (fun _ m3 h => ⟨h.1, ?_⟩) (fun _ _ h => h) (empty_dtor_free hwf2 he2 hs2
     (fun M => M.wf ∧ M.next = m2.next ∧ ∀ b, b ≠ M0.next → M.val b = m2.val b) _ (fun M a b c => ⟨a, b, c⟩))
   obtain ⟨hwfM, hnM, hfrM⟩ := h.2
@@ -378,7 +378,7 @@ theorem euclid_loop_correct (nb ob : Nat) (A0 B0 : List (BitVec W))
   refine wp_consequence (fun _ M4 h => ?_) (fun _ _ h => h.elim)
     (mod_correct nb [] ob [] (mc.next + 2) [] A B 0 0 M3 hM3wf hA3 hB3 hwAc hwBc hAlc hBlc hBne
       v0 v1 hR3)
-  obtain ⟨Rm, sr, hRm, hwRm, hvRm, hwf4, hn4, hfr4, hfresh4⟩ := h
+  obtain ⟨Rm, sr, hRm, hwRm, hvRm, hwf4, hn4, hfr4, hfresh4, -⟩ := h
   rw [toInt_zero, toInt_zero, tmod_nat] at hvRm
   have hsr : sr = 0 := sign_zero_of_nonneg Rm sr hwRm (by rw [hvRm]; cxx_omega)
   subst hsr
@@ -403,7 +403,7 @@ theorem euclid_loop_correct (nb ob : Nat) (A0 B0 : List (BitVec W))
     (pair_ctor_copy_move_bigint_correct (mc.next + 1) [] ob [] (mc.next + 2) B Rm 0 0 M4 hwf4 a0 a1 c0 c1 hP4 hB4 hRm
       (by cxx_omega) (by cxx_omega) (fun d hd e => by rw [vectorData_unique hd hdb4] at e; have := hdbl _ e; cxx_omega)
       (fun d hd e => by rw [vectorData_unique hd hdr] at e; have := hdrf _ e; cxx_omega))
-  obtain ⟨hP0, hP1, hRe, hRs, hP0f, hP1d, hfr5, hwf5, hn5⟩ := h
+  obtain ⟨hP0, hP1, hRe, hRs, hP0f, hP1d, hfr5, hwf5, hn5, -⟩ := h
   have hM3T : M3.val mc.next = m2.val mc.next := by
     rw [← hM3]; simp only [Mem.val_allocate, Mem.allocate_next]; rw [if_neg (by cxx_omega), if_neg (by cxx_omega)]
   have hT5 : M5.val mc.next = m2.val mc.next := by
@@ -423,7 +423,7 @@ theorem euclid_loop_correct (nb ob : Nat) (A0 B0 : List (BitVec W))
         rw [vectorData_unique hd₀ hda5] at e
         have := hdal b e
         exact ⟨by cxx_omega, fun d hd e' => by have := hP0f d hd b e'; cxx_omega⟩))
-  obtain ⟨-, hA6, hP0e, hP0s, hvd6, hfr6, hwf6, hn6, hpT6, hpO6⟩ := h
+  obtain ⟨-, hA6, hP0e, ⟨⟨-, hP0s⟩, -⟩, hvd6, hfr6, hwf6, hn6, hpT6, hpO6⟩ := h
   -- `other = std::move(pair.second)`.
   have hnotA : ∀ b, da.block ≠ some b → ∀ d₀, vectorData M5 (.loc nb ([] ++ [0])) d₀ → d₀.block ≠ some b :=
     fun b h d₀ hd₀ => by rw [vectorData_unique hd₀ hda5]; exact h
@@ -445,17 +445,13 @@ theorem euclid_loop_correct (nb ob : Nat) (A0 B0 : List (BitVec W))
   have hdr5e : dr5 = dr := vectorData_unique hdr5 (hP1d dr hdr)
   rw [hdr5e] at hdr5
   have h01 : PathDisjoint [0] [1] := PathDisjoint.of_ne_head [] [] (by decide)
-  have hdisP : PathDisjoint ([0] ++ [0]) ([1] ++ [0]) :=
-    (PathDisjoint.append_left (PathDisjoint.append_left h01 0).symm 0).symm
-  have hdisP1 : PathDisjoint ([0] ++ [0]) ([1] ++ [1]) :=
-    (PathDisjoint.append_left (PathDisjoint.append_left h01 0).symm 1).symm
-  have hP1_6 : bigIntAt M6 (mc.next + 1) [1] Rm 0 := ⟨vectorAt_of_read hP1.1 hdr5 (hpO6 _ hdisP) (fun b hb => by
+  have hP1_6 : bigIntAt M6 (mc.next + 1) [1] Rm 0 := ⟨vectorAt_of_read hP1.1 hdr5 (hpO6 _ (PathDisjoint.append_left h01.symm 0).symm) (fun b hb => by
       have := hdrf b hb
       exact hfr6 b (by cxx_omega) (by cxx_omega) (hnotA b (fun e => by
-        have := hdal b e; cxx_omega))), by rw [hpO6 _ hdisP1]; exact hP1.2⟩
+        have := hdal b e; cxx_omega))), by rw [hpO6 _ (PathDisjoint.append_left h01.symm 1).symm]; exact hP1.2⟩
   have hdr6 : vectorData M6 (.loc (mc.next + 1) ([1] ++ [0])) dr := by
     have h := hdr5; unfold vectorData at h ⊢; simp only [Ptr.field_loc] at h ⊢
-    rw [hpO6 _ (PathDisjoint.append_left hdisP.symm 0).symm]; exact h
+    rw [hpO6 _ (PathDisjoint.append_left (PathDisjoint.append_left h01.symm 0) 0).symm]; exact h
   refine wp_consequence (fun _ M7 h => ?_) (fun _ _ h => h.elim)
     (move_assign_correct ob [] (mc.next + 1) [1] B Rm 0 0 M6 hwf6 hB6 hP1_6 (by cxx_omega)
       (fun d hd e => by rw [vectorData_unique hd hdr6] at e; have := hdrf ob e; cxx_omega)
@@ -466,7 +462,7 @@ theorem euclid_loop_correct (nb ob : Nat) (A0 B0 : List (BitVec W))
   obtain ⟨-, hB7, hP1e, -, hvd7, hfr7, hwf7, hn7, -, hpO7⟩ := h
   -- `~pair()` (both members were moved from), the remainder's destructor, the frees.
   have hP0n7 : M7.read (.loc (mc.next + 1) ([0] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
-    rw [hpO7 _ hdisP.symm]; exact hP0e
+    rw [hpO7 _ (PathDisjoint.append_left h01 0).symm]; exact hP0e
   refine wp_consequence (fun _ m8 h => ⟨h.1, ?_⟩) (fun _ _ h => h)
     (bigint_pair_dtor_free hwf7 (vectorAt_empty_of_read hP0n7) (vectorAt_empty_of_read hP1e)
       (fun d0 _ h0 _ b hb => by rw [vectorData_null_block hP0n7 h0] at hb; simp at hb)
@@ -560,7 +556,8 @@ theorem euclid_loop_correct (nb ob : Nat) (A0 B0 : List (BitVec W))
 set_option maxRecDepth 8000 in
 set_option maxHeartbeats 20000000 in
 /-- **`math::gcd(number, other)`** (by-value parameters at `nb` and `ob`, result in the live `ret`): the canonical
-non-negative gcd of the two values. Below `m.next`, only `ret`, the parameters and their storages change. -/
+non-negative gcd of the two values. Below `m.next`, only `ret`, the parameters and their storages change, and the
+rest of `ret`'s block (the paths disjoint from `rp`) reads the same. -/
 theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
     (xs ys : List (BitVec W)) (sx sy : BitVec 8) (m : Mem) (hwf : m.wf)
     (hx : bigIntAt m nb [] xs sx) (hy : bigIntAt m ob [] ys sy) (hwx : WellFormed xs sx) (hwy : WellFormed ys sy)
@@ -572,9 +569,10 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
     wpOk (Cpp.yabil.math.gcd (.loc nb []) (.loc ob []) (.loc rb rp)) (fun _ m' =>
       ∃ zs : List (BitVec W), ∃ sz : BitVec 8, bigIntAt m' rb rp zs sz ∧ WellFormed zs sz ∧
         toInt zs sz = (Int.gcd (toInt xs sx) (toInt ys sy) : Int) ∧ m'.wf ∧ m.next ≤ m'.next ∧
-        ∀ b, b < m.next → b ≠ rb → b ≠ nb → b ≠ ob →
+        (∀ b, b < m.next → b ≠ rb → b ≠ nb → b ≠ ob →
           (∀ d, vectorData m (.loc nb ([] ++ [0])) d → d.block ≠ some b) →
-          (∀ d, vectorData m (.loc ob ([] ++ [0])) d → d.block ≠ some b) → m'.val b = m.val b) m := by
+          (∀ d, vectorData m (.loc ob ([] ++ [0])) d → d.block ≠ some b) → m'.val b = m.val b) ∧
+        (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))) m := by
   cxx_vcgen [Cpp.yabil.math.gcd, Cpp.yabil.bigint.BigInt.raw_data]
   have hnb : nb < m.next := Mem.blk_lt_of_read hwf hx.2
   have hob : ob < m.next := Mem.blk_lt_of_read hwf hy.2
@@ -620,9 +618,10 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
   have hfrAB : ∀ b, b < m.next → b ≠ nb → b ≠ ob → (∀ d, vectorData m (.loc nb ([] ++ [0])) d → d.block ≠ some b) →
       (∀ d, vectorData m (.loc ob ([] ++ [0])) d → d.block ≠ some b) → MB.val b = m.val b := fun b hb h1 h2 h3 h4 => by
     rw [hfrB b (by cxx_omega) h2 (fun d hd => by rw [vectorData_unique hd hdyA]; exact h4 dy hdyv), hfrA b hb h1 h3]
+  have hrbB : MB.val rb = m.val rb := hfrAB rb hrb hrn hro (fun d hd e => (hdx d hd rb e).1 rfl)
+    (fun d hd e => (hdy d hd rb e).1 rfl)
   have hretB : MB.read (.loc rb rp) = some (.struct [v0, v1]) := by
-    rw [Mem.read_of_val_eq (hfrAB rb hrb hrn hro (fun d hd e => (hdx d hd rb e).1 rfl)
-      (fun d hd e => (hdy d hd rb e).1 rfl))]; exact hret
+    rw [Mem.read_of_val_eq hrbB]; exact hret
   have hvx : value xa = (toInt xs sx).natAbs := by rw [hvxA, natAbs_toInt]
   have hvy : value ya = (toInt ys sy).natAbs := by rw [hvyB, natAbs_toInt]
   -- The result frame, from the frame below `MB.next`.
@@ -635,20 +634,22 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
   · -- `number` is zero: the result is `other` (moved).
     have hx0 : value xa = 0 := by simp [toInt] at h0; cxx_omega
     refine wp_consequence (fun _ m' h => ?_) (fun _ _ h => h)
-      (ctor_move_correct rb rp ob [] ya 0 MB hwfB hyB v0 v1 hretB hro (fun d hd e => by
+      (ctor_move_paths rb rp ob [] ya 0 MB hwfB hyB v0 v1 hretB hro (fun d hd e => by
         rw [vectorData_unique hd hdbB] at e; have := hdbf _ e; cxx_omega))
-    obtain ⟨hz, -, -, -, hfr', hwf', hn'⟩ := h
-    refine ⟨ya, 0, hz, hwyB, ?_, hwf', by cxx_omega, hfin m' (fun b _ h1 _ h3 => hfr' b h1 h3)⟩
+    obtain ⟨hz, -, -, -, hfr', hwf', hn', hp', -⟩ := h
+    refine ⟨ya, 0, hz, hwyB, ?_, hwf', by cxx_omega, hfin m' (fun b _ h1 _ h3 => hfr' b h1 h3),
+      fun q hq => by rw [hp' q hq, Mem.read_of_val_eq hrbB]⟩
     rw [toInt_zero, hvy, Int.natAbs_eq_zero.mp (by cxx_omega : (toInt xs sx).natAbs = 0), Int.gcd_zero_left]
   have hxa0 : value xa ≠ 0 := by simp [toInt] at h0; cxx_omega
   refine is_zero_iff_correct ob [] ya 0 MB hyB hwyB _ _ ⟨fun h1 => ?_, fun h1 => ?_⟩
   · -- `other` is zero: the result is `number` (moved).
     have hy0 : value ya = 0 := by simp [toInt] at h1; cxx_omega
     refine wp_consequence (fun _ m' h => ?_) (fun _ _ h => h)
-      (ctor_move_correct rb rp nb [] xa 0 MB hwfB hxB v0 v1 hretB hrn (fun d hd e => by
+      (ctor_move_paths rb rp nb [] xa 0 MB hwfB hxB v0 v1 hretB hrn (fun d hd e => by
         rw [vectorData_unique hd hdaB] at e; have := hdaf _ e; cxx_omega))
-    obtain ⟨hz, -, -, -, hfr', hwf', hn'⟩ := h
-    refine ⟨xa, 0, hz, hwxA, ?_, hwf', by cxx_omega, hfin m' (fun b _ h1 h2 _ => hfr' b h1 h2)⟩
+    obtain ⟨hz, -, -, -, hfr', hwf', hn', hp', -⟩ := h
+    refine ⟨xa, 0, hz, hwxA, ?_, hwf', by cxx_omega, hfin m' (fun b _ h1 h2 _ => hfr' b h1 h2),
+      fun q hq => by rw [hp' q hq, Mem.read_of_val_eq hrbB]⟩
     rw [toInt_zero, hvx, Int.natAbs_eq_zero.mp (by cxx_omega : (toInt ys sy).natAbs = 0), Int.gcd_zero_right]
   have hya0 : value ya ≠ 0 := by simp [toInt] at h1; cxx_omega
   simp only [Ptr.field_loc, List.nil_append]
@@ -767,7 +768,7 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
   -- `number >>= k`.
   refine wp_consequence (fun _ M5 h => ?_) (fun _ _ h => h.elim)
     (shrAssign_correct nb [] xa 0 k M4 hM4wf hxM4 (Or.inl rfl) (by cxx_omega))
-  obtain ⟨-, xb, sxb, hxb5, hwxb, hvxb, hwf5, hn5, hd5, hfr5⟩ := h
+  obtain ⟨-, xb, sxb, hxb5, hwxb, hvxb, hwf5, hn5, hd5, hfr5, -⟩ := h
   simp only [show ¬((0 : BitVec 8) = 1) from by decide, ite_false] at hvxb
   have hsxb : sxb = 0 := sign_zero_of_nonneg xb sxb hwxb (by rw [hvxb]; exact Int.natCast_nonneg _)
   subst hsxb
@@ -790,7 +791,7 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
   -- `other >>= k`.
   refine wp_consequence (fun _ M6 h => ?_) (fun _ _ h => h.elim)
     (shrAssign_correct ob [] ya 0 k M5 hwf5 hyM5 (Or.inl rfl) (by cxx_omega))
-  obtain ⟨-, yb, syb, hyb6, hwyb, hvyb, hwf6, hn6, hd6, hfr6⟩ := h
+  obtain ⟨-, yb, syb, hyb6, hwyb, hvyb, hwf6, hn6, hd6, hfr6, -⟩ := h
   simp only [show ¬((0 : BitVec 8) = 1) from by decide, ite_false] at hvyb
   have hsyb : syb = 0 := sign_zero_of_nonneg yb syb hwyb (by rw [hvyb]; exact Int.natCast_nonneg _)
   subst hsyb
@@ -867,10 +868,11 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
             ∃ zs sz, bigIntAt ((m'.deallocate P1).deallocate MB.next) rb rp zs sz ∧ WellFormed zs sz ∧
               toInt zs sz = ↑((toInt xs sx).gcd (toInt ys sy)) ∧ ((m'.deallocate P1).deallocate MB.next).wf ∧
               m.next ≤ ((m'.deallocate P1).deallocate MB.next).next ∧
-              ∀ b, b < m.next → b ≠ rb → b ≠ nb → b ≠ ob →
+              (∀ b, b < m.next → b ≠ rb → b ≠ nb → b ≠ ob →
                 (∀ d, vectorData m (.loc nb ([] ++ [0])) d → d.block ≠ some b) →
                 (∀ d, vectorData m (.loc ob ([] ++ [0])) d → d.block ≠ some b) →
-                ((m'.deallocate P1).deallocate MB.next).val b = m.val b)
+                ((m'.deallocate P1).deallocate MB.next).val b = m.val b) ∧
+              (∀ q, PathDisjoint rp q → ((m'.deallocate P1).deallocate MB.next).read (.loc rb q) = m.read (.loc rb q)))
           (fun _ m' => (m'.val P1).isSome = true ∧ ((m'.deallocate P1).val MB.next).isSome = true ∧ False) m')
         (fun _ m' => (m'.val P1).isSome = true ∧ ((m'.deallocate P1).val MB.next).isSome = true ∧ False) M := by
     intro M hwfM hnM hfrM
@@ -878,9 +880,6 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
     have hyM : bigIntAt M ob [] yb 0 := bigIntAt_frame hyb6 hwf6 hfrM
     have hdaM : vectorData M (.loc nb ([] ++ [0])) da := vectorData_frame' hdaM6 (by cxx_omega) hfrM
     have hdbM : vectorData M (.loc ob ([] ++ [0])) db := vectorData_frame' hdbM6 (by cxx_omega) hfrM
-    have hretM : M.read (.loc rb rp) = some (.struct [v0, v1]) := by
-      rw [Mem.read_of_val_eq (hfrM rb (by cxx_omega)), Mem.read_of_val_eq (hfrm6 rb hrb hrn hro
-        (fun d hd e => (hdx d hd rb e).1 rfl) (fun d hd e => (hdy d hd rb e).1 rfl))]; exact hret
     refine euclid_loop_correct nb ob xb yb M hwfM hxM hyM hwxb hwyb (by cxx_omega) (by cxx_omega) hno
       (fun d hd b hb => by rw [vectorData_unique hd hdaM] at hb; have := hdal' b hb; cxx_omega)
       (fun d hd b hb => by rw [vectorData_unique hd hdbM] at hb; have := hdbl' b hb; cxx_omega)
@@ -891,10 +890,13 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
     have hnotda : ∀ b, b < MB.next → b < m.next ∨ MA.next ≤ b →
         (∀ d, vectorData M (.loc nb ([] ++ [0])) d → d.block ≠ some b) := fun b _ hb d hd => by
       rw [vectorData_unique hd hdaM]; intro e; have := hdal' b e; cxx_omega
+    have hrbc : mc.val rb = m.val rb := by
+      rw [hfrc rb (by cxx_omega) hrn hro (hnotda rb (by cxx_omega) (Or.inl hrb))
+        (fun d hd => by rw [vectorData_unique hd hdbM]; intro e; have := hdbl' rb e; cxx_omega),
+        hfrM rb (by cxx_omega), hfrm6 rb hrb hrn hro (fun d hd e => (hdx d hd rb e).1 rfl)
+          (fun d hd e => (hdy d hd rb e).1 rfl)]
     have hretc : mc.read (.loc rb rp) = some (.struct [v0, v1]) := by
-      rw [Mem.read_of_val_eq (hfrc rb (by cxx_omega) hrn hro (hnotda rb (by cxx_omega) (Or.inl hrb))
-        (fun d hd => by rw [vectorData_unique hd hdbM]; intro e; have := hdbl' rb e; cxx_omega))]
-      exact hretM
+      rw [Mem.read_of_val_eq hrbc]; exact hret
     have hrsx : ∀ d, vectorData mc (.loc nb ([] ++ [0])) d → d.block ≠ some rb := fun d hd e => by
       rcases (hsGc d hd rb e).2.2 with ⟨d0, hd0, e0⟩ | ⟨d0, hd0, e0⟩ | hle
       · rw [vectorData_unique hd0 hdaM] at e0; have := hdal' rb e0; cxx_omega
@@ -902,7 +904,7 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
       · cxx_omega
     refine wp_consequence (fun _ m' h => ?_) (fun _ _ h => h.elim)
       (shl_correct nb [] rb rp G 0 k mc hwfc hGc (Or.inl rfl) (by cxx_omega) v0 v1 hretc hrn hrsx)
-    obtain ⟨zs, sz, hz, hwz, hvz, -, hk', hfs'⟩ := h
+    obtain ⟨zs, sz, hz, hwz, hvz, -, hk', hfs', hp'⟩ := h
     have hwf' := hk'.wf
     have hn' := hk'.next_le
     have hfr' := hk'.val
@@ -914,7 +916,9 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
     have hdbne : ∀ b, MB.next ≤ b → ∀ d, vectorData M (.loc ob ([] ++ [0])) d → d.block ≠ some b :=
       fun b hb d hd => by rw [vectorData_unique hd hdbM]; intro e; have := hdbl' b e; cxx_omega
     refine ⟨?_, ?_, zs, sz, ?_, hwz, ?_, Mem.wf_deallocate (Mem.wf_deallocate hwf' (by cxx_omega)) (by simp; cxx_omega),
-      by simp; cxx_omega, fun b hb h1 h2 h3 h4 h5 => ?_⟩
+      by simp; cxx_omega, fun b hb h1 h2 h3 h4 h5 => ?_, fun q hq => by
+        rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_deallocate_other (by cxx_omega), hp' q hq,
+          Mem.read_of_val_eq hrbc]⟩
     · rw [hkeep P1 (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega) (Or.inr (by cxx_omega)) (hdbne P1 (by cxx_omega))]
       exact hc2M6
     · rw [Mem.val_deallocate_ne (by cxx_omega), hkeep _ (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega) (Or.inr (by cxx_omega))
@@ -928,14 +932,14 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
     · rw [Mem.val_deallocate_ne (by cxx_omega), Mem.val_deallocate_ne (by cxx_omega), hkeep b (by cxx_omega) h1 h2 h3 (Or.inl hb)
         (fun d hd => by rw [vectorData_unique hd hdbM]; intro e; have := hdbl' b e; cxx_omega)]
       exact hfrm6 b hb h2 h3 h4 h5
-  -- `if (number.is<long long>() && other.is<long long>())`.
+  -- `if (number.is<int64_t>() && other.is<int64_t>())`.
   refine is_int64_correct nb [] xb 0 M6 hxb6 hwxb hwf6 (hWl _ (by cxx_omega)) _ _
     (fun M7 r hwf7 hfr7 hn7 hr => ⟨fun ht => ?_, fun _ => hloop M7 hwf7 hn7 hfr7⟩)
   have hyb7 := bigIntAt_frame hyb6 hwf6 hfr7
   refine is_int64_correct ob [] yb 0 M7 hyb7 hwyb hwf7 (hWl _ (by cxx_omega)) _ _
     (fun M8 r' hwf8 hfr8 hn8 hr' => ⟨fun ht' => ?_, fun _ => hloop M8 hwf8 (by cxx_omega)
       (fun b hb => by rw [hfr8 b (by cxx_omega), hfr7 b hb])⟩)
-  -- The fast path: `std::gcd` of the two `long long`s, shifted back.
+  -- The fast path: `std::gcd` of the two `int64_t`s, shifted back.
   have hfr86 : ∀ b, b < M6.next → M8.val b = M6.val b := fun b hb => by rw [hfr8 b (by cxx_omega), hfr7 b hb]
   have hxb8 := bigIntAt_frame hxb6 hwf6 hfr86
   have hyb8 := bigIntAt_frame hyb6 hwf6 hfr86
@@ -959,7 +963,7 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
   refine wp_consequence (fun _ M9 h => ?_) (fun _ _ h => h.elim)
     (ctor_int64_correct M8.next [] _ _ (Mem.wf_allocate hwf8 _) _ _
       (by simp [Mem.read_loc, Mem.val_allocate, CppClass.yabil.bigint.BigInt.indeterminate]; exact ⟨rfl, rfl⟩))
-  obtain ⟨ts, st, ht9, hwt, htt, hwf9, hn9, hfr9, hfs9⟩ := h
+  obtain ⟨ts, st, ht9, hwt, htt, hwf9, hn9, hfr9, hfs9, -⟩ := h
   simp only [Mem.allocate_next] at hn9 hfr9 hfs9
   rw [BitVec.toInt_eq_toNat_of_lt (by rw [BitVec.toNat_ofNat]; cxx_omega), BitVec.toNat_ofNat,
     Nat.mod_eq_of_lt (by cxx_omega)] at htt
@@ -978,7 +982,7 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
     (shl_correct M8.next [] rb rp ts 0 k M9 hwf9 ht9 (Or.inl rfl) (by cxx_omega) v0 v1
       (by rw [Mem.read_of_val_eq (hfr98 rb (by cxx_omega))]; exact hrM8) (by cxx_omega)
       (fun d hd e => by rw [vectorData_unique hd hdt] at e; have := hdtb rb e; cxx_omega))
-  obtain ⟨zs, sz, hz, hwz, hvz, ht10, hk10, hfs10⟩ := h
+  obtain ⟨zs, sz, hz, hwz, hvz, ht10, hk10, hfs10, hp10⟩ := h
   have hwf10 := hk10.wf
   have hn10 := hk10.next_le
   have hfr10 := hk10.val
@@ -997,7 +1001,12 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
   have hkeepF : ∀ b, b < M6.next → b ≠ rb → M11.val b = M6.val b := fun b hb h1 => by
     rw [hfr11 b (by cxx_omega) (hnot b (Or.inl (by cxx_omega))), hfr10 b (by cxx_omega) h1, hfr98 b (by cxx_omega), hfr86 b hb]
   refine ⟨?_, ?_, zs, sz, ?_, hwz, ?_, Mem.wf_deallocate (Mem.wf_deallocate hwf11 (by cxx_omega)) (by simp; cxx_omega),
-    by simp; cxx_omega, fun b hb h1 h2 h3 h4 h5 => ?_⟩
+    by simp; cxx_omega, fun b hb h1 h2 h3 h4 h5 => ?_, fun q hq => by
+      rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_deallocate_other (by cxx_omega),
+        Mem.read_of_val_eq (hfr11 rb (by cxx_omega) (hnot rb (Or.inl (by cxx_omega)))),
+        hp10 q hq, Mem.read_of_val_eq (hfr98 rb (by cxx_omega)), Mem.read_of_val_eq (hfr86 rb (by cxx_omega)),
+        Mem.read_of_val_eq (hfrm6 rb hrb hrn hro (fun d hd e => (hdx d hd rb e).1 rfl)
+          (fun d hd e => (hdy d hd rb e).1 rfl))]⟩
   · rw [hkeepF P1 (by cxx_omega) (by cxx_omega)]; exact hc2M6
   · rw [Mem.val_deallocate_ne (by cxx_omega), hkeepF _ (by cxx_omega) (by cxx_omega)]; exact hc1M6
   · exact bigIntAt_congr hz (by

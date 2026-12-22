@@ -181,18 +181,20 @@ theorem ctor_dw_correct (tb : Nat) (tp : List Nat) (number : BitVec (2 * W)) (s 
   simp only [Ptr.field_loc]
   obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
   obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
+  have hp2 := ctor_init_paths hw1 hw2
   refine ⟨m1, hw1, m2, hw2, fun hz => ?_, fun hz => ?_⟩
   · have hn0 : number = 0 := beq_iff_eq.mp hz
     have h0 : signed s number.toNat = 0 := by simp [hn0, signed]
     rw [h0]
-    exact ctor_zero hwf2 hn2 he hs2 hf2
+    exact ctor_zero hwf2 hn2 he hs2 hf2 hp2
   · have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
     apply (wp_vector_checkReserve (vectorAt_empty_of_read he) _ _ _ (.inr (max_size_ok (by decide))) _ _).2
     refine wp_vector_reserve Val.indeterminate (vectorAt_empty_of_read he) hwf2 (2#64) _ _
       (fun M d c hr hcap hc hst hv hMwf hnext hfr hold hpath _ => ?_)
     have hnull : ∀ d0, vectorData m2 (.loc tb (tp ++ [0])) d0 → d0 = .null := fun d0 hd0 => vectorData_of_empty he hd0
     have hB : Building m tb tp [] s M := by
-      refine ⟨⟨hv, by rw [hpath _ hdis]; exact hs2⟩, hMwf, by cxx_omega, htb, fun b hb hne => ?_, fun d' hd' b hb => ?_⟩
+      refine ⟨⟨hv, by rw [hpath _ hdis]; exact hs2⟩, hMwf, by cxx_omega, htb, fun b hb hne => ?_, fun d' hd' b hb => ?_,
+        fun q hq => by rw [hpath _ (hq.append_left 0), hp2 q hq]⟩
       · rw [hfr b (by cxx_omega) hne (fun d0 hd0 e => by rw [hnull d0 hd0] at e; simp [Ptr.block] at e), hf2 b hne]
       · have hdd : d' = d := vectorData_unique hd' (by unfold vectorData; rw [Mem.read_field _ _ _ 0 hr]; rfl)
         subst hdd
@@ -663,7 +665,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
         (fun hp e => by have := arrayAt_blk_lt (ha.2.2 hp) hwf _ e; cxx_omega)
         (.struct [.indeterminate, .indeterminate, .indeterminate]) .indeterminate
         (by simp [Mem.read_loc, Mem.val_allocate]))
-    obtain ⟨zA, sA, hAt1, hAw1, hAv1, hwf1, hn1, hf1, hfr1⟩ := h1
+    obtain ⟨zA, sA, hAt1, hAw1, hAv1, hwf1, hn1, hf1, hfr1, -⟩ := h1
     simp only [Mem.allocate_next] at hn1 hf1 hfr1
     have hm1 : ∀ b, b < m.next → M1.val b = m.val b := fun b hb => by rw [hf1 b (by cxx_omega) (by cxx_omega), hA0 b hb]
     -- `const BigInt B{b}` at `a2 = M1.next`.
@@ -676,7 +678,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
         (fun hp e => by have := arrayAt_blk_lt (hb.2.2 hp) hwf _ e; cxx_omega)
         (.struct [.indeterminate, .indeterminate, .indeterminate]) .indeterminate
         (by simp [Mem.read_loc, Mem.val_allocate]))
-    obtain ⟨zB, sB, hBt2, hBw2, hBv2, hwf2, hn2, hf2, hfr2⟩ := h2
+    obtain ⟨zB, sB, hBt2, hBw2, hBv2, hwf2, hn2, hf2, hfr2, -⟩ := h2
     simp only [Mem.allocate_next] at hn2 hf2 hfr2
     have hm2 : ∀ b, b < M1.next → M2.val b = M1.val b := fun b hb => by
       rw [hf2 b (by cxx_omega) (by cxx_omega), hB0 b hb]
@@ -742,7 +744,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
         (.struct [.indeterminate, .indeterminate, .indeterminate]) .indeterminate
         (by simp [Mem.read_loc, Mem.val_allocate]) (by cxx_omega)
         (fun d hd e => by rw [vectorData_unique hd hdB3] at e; have := hdB2b _ e; cxx_omega))
-    obtain ⟨zBm, sBm, hBmt4, hBmw4, hBmv4, hB4, hk4, hfr4⟩ := h4
+    obtain ⟨zBm, sBm, hBmt4, hBmw4, hBmv4, hB4, hk4, hfr4, -⟩ := h4
     have hwf4 := hk4.wf
     have hn4 := hk4.next_le
     have hf4 := hk4.val
@@ -1046,7 +1048,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
         (ctor_dw_correct _ [] q 0 (Or.inl rfl) _ (by cxx_wf)
           (.struct [.indeterminate, .indeterminate, .indeterminate]) .indeterminate
           (by simp [Mem.read_loc, Mem.val_allocate]))
-      obtain ⟨x40, s40, hT40, hT40w, hT40v, hwfN1, hnN1, hfN1, hfrN1⟩ := h1
+      obtain ⟨x40, s40, hT40, hT40w, hT40v, hwfN1, hnN1, hfN1, hfrN1, -⟩ := h1
       simp only [Mem.allocate_next, Mem.deallocate_next] at hnN1 hfN1 hfrN1
       have hN1M : ∀ b, b < M.next → N1.val b = M.val b := fun b hb => by
         rw [hfN1 b (by cxx_omega) (by cxx_omega)]
@@ -1072,7 +1074,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
           (fun d hd e => by
             rw [hBdk N1 (by rw [hN1M _ (by cxx_omega), hMB _ (by cxx_omega) (by cxx_omega)]) d hd] at e
             have := hdB2b _ e; cxx_omega))
-      obtain ⟨zP, sP, hP2, hPw, hPv, hT40_2, hB2', hwfN2, hnN2, hfN2, hfrN2⟩ := h2
+      obtain ⟨zP, sP, hP2, hPw, hPv, hT40_2, hB2', hwfN2, hnN2, hfN2, hfrN2, -⟩ := h2
       have hPv' : toInt zP sP = ((q.toNat * value ys : Nat) : Int) := by
         rw [hPv, hT40v]; simp [signed, toInt]
       have hvzP : value zP = q.toNat * value ys := by
@@ -1091,7 +1093,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
           (.struct [.indeterminate, .indeterminate, .indeterminate]) .indeterminate
           (by rw [Mem.read_loc, hfN2 _ (by cxx_omega) (by cxx_omega), hfN1 _ (by cxx_omega) (by cxx_omega)]; simp [Mem.val_allocate])
           (by cxx_omega) (fun d hd e => by have := hfrN2 d hd _ e; cxx_omega))
-      obtain ⟨zT, sT, hT3, hTw, hTv, hP3, hkN3, hfrN3⟩ := h3
+      obtain ⟨zT, sT, hT3, hTw, hTv, hP3, hkN3, hfrN3, -⟩ := h3
       have hwfN3 := hkN3.wf
       have hnN3 := hkN3.next_le
       have hfN3 := hkN3.val
@@ -1134,7 +1136,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
           (fun d1 d2 h1 h2 b e1 e2 => by
             rw [vectorData_unique h1 hdA3] at e1; rw [vectorData_unique h2 hdT] at e2
             have := hdAl _ e1; have := (hdTb _ e2).1; cxx_omega))
-      obtain ⟨-, zA4, sA4, hA4', hAw4, hAv4, hwfN4, hnN4, hfN4, hstN4⟩ := h4
+      obtain ⟨-, zA4, sA4, hA4', hAw4, hAv4, hwfN4, hnN4, hfN4, hstN4, -⟩ := h4
       have hN4k : ∀ b, b < N3.next → b ≠ m.next → dA.block ≠ some b → N4.val b = N3.val b := fun b hb h1 h2 =>
         hfN4 b hb h1 (fun d hd e => by rw [vectorData_unique hd hdA3] at e; exact h2 e)
       have hdAM : ∀ b, dA.block = some b → b < M.next := hdAl
@@ -1374,7 +1376,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
             (fun d hd e => by
               rw [hBdk _ (by rw [hXa _ (by cxx_omega), hXB _ (by cxx_omega) (by cxx_omega)]) d hd] at e
               have := hdB2b _ e; cxx_omega))
-        obtain ⟨zS, sS, hS1, hSw, hSv, hB1', hkY1, hfrY1⟩ := h1
+        obtain ⟨zS, sS, hS1, hSw, hSv, hB1', hkY1, hfrY1, -⟩ := h1
         have hwfY1 := hkY1.wf
         have hnY1 := hkY1.next_le
         have hfY1 := hkY1.val
@@ -1411,7 +1413,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
             (fun d1 d2 h1 h2 b e1 e2 => by
               rw [vectorData_unique h1 hdXY1] at e1; rw [vectorData_unique h2 hdS] at e2
               have := hdXb _ e1; have := (hdSb _ e2).1; cxx_omega))
-        obtain ⟨-, zY, sY, hAY2, hAwY, hAvY, hwfY2, hnY2, hfY2, hstY2⟩ := h2
+        obtain ⟨-, zY, sY, hAY2, hAwY, hAvY, hwfY2, hnY2, hfY2, hstY2, -⟩ := h2
         have hY2k : ∀ b, b < Y1.next → b ≠ m.next → dX.block ≠ some b → Y2.val b = Y1.val b := fun b hb h1 h2 =>
           hfY2 b hb h1 (fun d hd e => by rw [vectorData_unique hd hdXY1] at e; exact h2 e)
         have hSY2 : bigIntAt Y2 X.next [] zS sS := bigIntAt_congr hS1
@@ -1490,7 +1492,7 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
           (fun d1 d2 h1 h2 b e1 e2 => by
             rw [vectorData_unique h1 hdA5] at e1; rw [vectorData_unique h2 hdBm5] at e2
             have := hdA1b _ e1; have := hdBmb _ e2; cxx_omega))
-      obtain ⟨-, zs6, sz6, hAt6, hAw6, hAv6, hwf6, hn6, hf6, hst6⟩ := h6
+      obtain ⟨-, zs6, sz6, hAt6, hAw6, hAv6, hwf6, hn6, hf6, hst6, -⟩ := h6
       have hval6 : toInt zs6 sz6 = (value xs : Int) - ((value ys * 2 ^ (W * mm) : Nat) : Int) := by
         rw [hAv6, ← hzBm, ← hzA]; simp [toInt]
       generalize hPd : value ys * 2 ^ (W * mm) = P at hval6 hge5

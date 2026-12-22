@@ -70,3 +70,27 @@ TEST_F(BigIntXorOperator_tests, inplaceXorForShortBigInt)
     big_int1 ^= big_int2;
     EXPECT_EQ(0x000f00, big_int1.to<int64_t>());
 }
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wself-assign-overloaded"
+
+TEST_F(BigIntXorOperator_tests, inplaceXorWithAnyNumberWithItselfGivesZero)
+{
+    for (int i = -20; i < 20; ++i)
+    {
+        BigInt n(i);
+        n ^= n;
+        EXPECT_EQ(n, BigInt());
+        EXPECT_EQ(Sign::Plus, n.get_sign());
+    }
+}
+
+TEST_F(BigIntXorOperator_tests, inplaceXorOfLongNegativeNumberWithItselfGivesZero)
+{
+    BigInt n(std::vector<bigint_base_t>{0xf0f0, 0xf0f0, 0xf0f0}, Sign::Minus);
+    n ^= n;
+    EXPECT_TRUE(n.raw_data().empty());
+    EXPECT_EQ(Sign::Plus, n.get_sign());
+}
+
+#pragma GCC diagnostic pop

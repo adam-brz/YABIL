@@ -321,89 +321,93 @@ theorem toNat_append_32 (a b : BitVec 32) : (b ++ a).toNat = a.toNat + 2 ^ 32 * 
   rw [BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt a.isLt, Nat.shiftLeft_eq]
   cxx_omega
 
-/-- **`x.to<uint64_t>()`**: the magnitude modulo `2^64` (one limb for 64-bit limbs, two for 32-bit
-limbs; the code differs per configuration, so the proof tries both). -/
-theorem to_uint64_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
+/-- **`x.to<T>()`** for a 64-bit unsigned `T` (`unsigned long` and `unsigned long long`, one of which is `uint64_t`):
+the magnitude modulo `2^64` (one limb for 64-bit limbs, two for 32-bit limbs; the code differs per configuration,
+so the proof tries both). -/
+theorem to_uint64_correct {f : Ptr → CxxM (BitVec 64)} (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
     (h : bigIntAt m tb tp xs s) (Q : BitVec 64 → Mem → Prop) (E : Exn → Mem → Prop)
-    (hq : Q (BitVec.ofNat 64 (value xs)) m) :
-    wp (cxx_fn% yabil.bigint.BigInt.to "unsigned long" (.loc tb tp)) Q E m := by
-  cxx_unfold
-  rw [wp_bind]
-  refine is_zero_correct tb tp xs m h.1 _ _ ?_
-  by_cases h0 : xs = []
-  · subst h0; simpa [wp_pure, value] using hq
-  · simp only [h0, decide_false, Bool.false_eq_true, ite_false]
-    cxx_vcgen
-    have hn : 0 < xs.length := List.length_pos_iff.mpr h0
-    simp only [Ptr.field_loc]
-    obtain ⟨x, rest, rfl⟩ := List.exists_cons_of_ne_nil h0
-    first
-    | -- 64-bit limbs: the low limb.
-      refine wp_vector_index h.1 (0#64) (by simp) _ _ (fun d hd => ?_)
-      refine ⟨_, by simpa using read_offset_arrayAt (vectorAt_arrayAt h.1 hd hn) 0 hn, x, Storable.ofVal_toVal _, ?_⟩
-      have hx : BitVec.ofNat 64 (value (x :: rest)) = x := by
-        apply BitVec.eq_of_toNat_eq
-        simp only [value, BitVec.toNat_ofNat]
-        rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt x.isLt]
-      rw [hx] at hq; exact hq
-    | -- 32-bit limbs: the two low limbs.
-      have hl := vectorAt_length_lt h.1
-      simp only [List.length_map, List.length_cons] at hl
-      have hlen : (BitVec.ofNat 64 (rest.length + 1)).toNat = rest.length + 1 := toNat_ofNat_lt hl
-      rw [wp_forever_step]
-      simp only [wp_bind, List.length_map, List.length_cons]
-      rw [wp_vector_size h.1]
-      simp only [List.length_map, List.length_cons, BitVec.ult, hlen]
-      simp only [show (0#64).toNat = 0 from rfl, show (2#64).toNat = 2 from rfl, Nat.zero_lt_succ, decide_true,
-        Bool.and_true, Bool.true_eq_false, ite_false]
-      rw [wp_bind]
-      refine wp_vector_index h.1 (0#64) (by simp) _ _ (fun d hd => ?_)
-      have hA := vectorAt_arrayAt h.1 hd hn
-      rw [wp_bind, wp_load]
-      refine ⟨_, by simpa using read_offset_arrayAt hA 0 hn, x, Storable.ofVal_toVal _, ?_⟩
-      simp only [wp_bind, wp_shiftAmount, wp_pure]
-      refine ⟨by decide, by decide, ?_⟩
-      rw [wp_forever_step]
-      simp only [wp_bind]
-      rw [wp_vector_size h.1]
-      simp only [List.length_map, List.length_cons, BitVec.ult, hlen]
-      cases rest with
-      | nil =>
-        simp only [show (0#64 + 1#64).toNat = 1 from rfl, show (2#64).toNat = 2 from rfl, List.length_nil,
-          Nat.lt_irrefl, decide_false, Bool.false_and, ite_true, wp_pure]
-        rw [show BitVec.toNat (0#64 * 32#64) = 0 from rfl, or_one]
-        have hv : BitVec.ofNat 64 (value [x]) = BitVec.setWidth 64 x := by
-          apply BitVec.eq_of_toNat_eq; simp [value, BitVec.toNat_setWidth]
-        rw [hv] at hq; exact hq
-      | cons y r =>
-        have h1 : 1 < (x :: y :: r).length := by simp
-        simp only [show (0#64 + 1#64).toNat = 1 from rfl, show (2#64).toNat = 2 from rfl, List.length_cons,
-          show 1 < r.length + 1 + 1 by cxx_omega, decide_true, show decide (1 < 2) = true from rfl, Bool.and_true,
-          Bool.true_eq_false, ite_false]
+    (hq : Q (BitVec.ofNat 64 (value xs)) m)
+    (hf : ToU64 f := by first | with_reducible exact .inl rfl | with_reducible exact .inr rfl) :
+    wp (f (.loc tb tp)) Q E m := by
+  rcases hf with rfl | rfl
+  all_goals
+    cxx_unfold
+    rw [wp_bind]
+    refine is_zero_correct tb tp xs m h.1 _ _ ?_
+    by_cases h0 : xs = []
+    · subst h0; simpa [wp_pure, value] using hq
+    · simp only [h0, decide_false, Bool.false_eq_true, ite_false]
+      cxx_vcgen
+      have hn : 0 < xs.length := List.length_pos_iff.mpr h0
+      simp only [Ptr.field_loc]
+      obtain ⟨x, rest, rfl⟩ := List.exists_cons_of_ne_nil h0
+      first
+      | -- 64-bit limbs: the low limb.
+        refine wp_vector_index h.1 (0#64) (by simp) _ _ (fun d hd => ?_)
+        refine ⟨_, by simpa using read_offset_arrayAt (vectorAt_arrayAt h.1 hd hn) 0 hn, x, Storable.ofVal_toVal _, ?_⟩
+        have hx : BitVec.ofNat 64 (value (x :: rest)) = x := by
+          apply BitVec.eq_of_toNat_eq
+          simp only [value, BitVec.toNat_ofNat]
+          rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt x.isLt]
+        rw [hx] at hq; exact hq
+      | -- 32-bit limbs: the two low limbs.
+        have hl := vectorAt_length_lt h.1
+        simp only [List.length_map, List.length_cons] at hl
+        have hlen : (BitVec.ofNat 64 (rest.length + 1)).toNat = rest.length + 1 := toNat_ofNat_lt hl
+        rw [wp_forever_step]
+        simp only [wp_bind, List.length_map, List.length_cons]
+        rw [wp_vector_size h.1]
+        simp only [List.length_map, List.length_cons, BitVec.ult, hlen]
+        simp only [show (0#64).toNat = 0 from rfl, show (2#64).toNat = 2 from rfl, Nat.zero_lt_succ, decide_true,
+          Bool.and_true, Bool.true_eq_false, ite_false]
         rw [wp_bind]
-        refine wp_vector_index h.1 (0#64 + 1#64) (by simp) _ _ (fun d' hd' => ?_)
-        rw [vectorData_unique hd' hd, wp_bind, wp_load]
-        refine ⟨_, by simpa using read_offset_arrayAt hA 1 h1, y, Storable.ofVal_toVal _, ?_⟩
+        refine wp_vector_index h.1 (0#64) (by simp) _ _ (fun d hd => ?_)
+        have hA := vectorAt_arrayAt h.1 hd hn
+        rw [wp_bind, wp_load]
+        refine ⟨_, by simpa using read_offset_arrayAt hA 0 hn, x, Storable.ofVal_toVal _, ?_⟩
         simp only [wp_bind, wp_shiftAmount, wp_pure]
         refine ⟨by decide, by decide, ?_⟩
         rw [wp_forever_step]
         simp only [wp_bind]
         rw [wp_vector_size h.1]
-        simp only [show (0#64 + 1#64 + 1#64).toNat = 2 from rfl, show (2#64).toNat = 2 from rfl,
-          Nat.lt_irrefl, decide_false, Bool.and_false, ite_true, wp_pure]
-        rw [show BitVec.toNat (0#64 * 32#64) = 0 from rfl, show BitVec.toNat ((0#64 + 1#64) * 32#64) = 32 from rfl,
-          or_two]
-        have hv : BitVec.ofNat 64 (value (x :: y :: r)) = y ++ x := by
-          apply BitVec.eq_of_toNat_eq
-          rw [toNat_append_32]
-          simp only [value, BitVec.toNat_ofNat]
-          have hx := x.isLt
-          have hy := y.isLt
-          simp only [W, CppType.yabil.bigint.bigint_base_t.width] at hx hy ⊢
-          rw [show x.toNat + 2 ^ 32 * (y.toNat + 2 ^ 32 * value r) = (x.toNat + 2 ^ 32 * y.toNat) + 2 ^ 64 * value r by
-            rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.pow_add]; cxx_omega]
-          rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by cxx_omega)]
-        rw [hv] at hq; exact hq
+        simp only [List.length_map, List.length_cons, BitVec.ult, hlen]
+        cases rest with
+        | nil =>
+          simp only [show (0#64 + 1#64).toNat = 1 from rfl, show (2#64).toNat = 2 from rfl, List.length_nil,
+            Nat.lt_irrefl, decide_false, Bool.false_and, ite_true, wp_pure]
+          rw [show BitVec.toNat (0#64 * 32#64) = 0 from rfl, or_one]
+          have hv : BitVec.ofNat 64 (value [x]) = BitVec.setWidth 64 x := by
+            apply BitVec.eq_of_toNat_eq; simp [value, BitVec.toNat_setWidth]
+          rw [hv] at hq; exact hq
+        | cons y r =>
+          have h1 : 1 < (x :: y :: r).length := by simp
+          simp only [show (0#64 + 1#64).toNat = 1 from rfl, show (2#64).toNat = 2 from rfl, List.length_cons,
+            show 1 < r.length + 1 + 1 by cxx_omega, decide_true, show decide (1 < 2) = true from rfl, Bool.and_true,
+            Bool.true_eq_false, ite_false]
+          rw [wp_bind]
+          refine wp_vector_index h.1 (0#64 + 1#64) (by simp) _ _ (fun d' hd' => ?_)
+          rw [vectorData_unique hd' hd, wp_bind, wp_load]
+          refine ⟨_, by simpa using read_offset_arrayAt hA 1 h1, y, Storable.ofVal_toVal _, ?_⟩
+          simp only [wp_bind, wp_shiftAmount, wp_pure]
+          refine ⟨by decide, by decide, ?_⟩
+          rw [wp_forever_step]
+          simp only [wp_bind]
+          rw [wp_vector_size h.1]
+          simp only [show (0#64 + 1#64 + 1#64).toNat = 2 from rfl, show (2#64).toNat = 2 from rfl,
+            Nat.lt_irrefl, decide_false, Bool.and_false, ite_true, wp_pure]
+          rw [show BitVec.toNat (0#64 * 32#64) = 0 from rfl, show BitVec.toNat ((0#64 + 1#64) * 32#64) = 32 from rfl,
+            or_two]
+          have hv : BitVec.ofNat 64 (value (x :: y :: r)) = y ++ x := by
+            apply BitVec.eq_of_toNat_eq
+            rw [toNat_append_32]
+            simp only [value, BitVec.toNat_ofNat]
+            have hx := x.isLt
+            have hy := y.isLt
+            simp only [W, CppType.yabil.bigint.bigint_base_t.width] at hx hy ⊢
+            rw [show x.toNat + 2 ^ 32 * (y.toNat + 2 ^ 32 * value r) = (x.toNat + 2 ^ 32 * y.toNat) + 2 ^ 64 * value r by
+              rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.pow_add]; cxx_omega]
+            rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by cxx_omega)]
+          rw [hv] at hq; exact hq
 
 /-- **`x.to<unsigned int>()`**: the magnitude modulo `2^32` (the low limb, truncated with 64-bit limbs). -/
 theorem to_uint32_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
@@ -458,19 +462,22 @@ theorem to_int32_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : 
   rw [wp_pure, signed_result xs s hwf.2.2]
   exact hq
 
-/-- **`x.to<int64_t>()`** (`long long` with libc++, `long` with libstdc++): `x` modulo `2^64`, as a two's
-complement `int64_t`. -/
-theorem to_int64_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
+/-- **`x.to<T>()`** for a 64-bit signed `T` (`long` and `long long`, one of which is `int64_t`): `x` modulo `2^64`,
+as a two's complement `int64_t`. -/
+theorem to_int64_correct {f : Ptr → CxxM (BitVec 64)} (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
     (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s) (Q : BitVec 64 → Mem → Prop) (E : Exn → Mem → Prop)
-    (hq : Q (BitVec.ofInt 64 (toInt xs s)) m) :
-    wp (cxx_fn% yabil.bigint.BigInt.to "<long" (.loc tb tp)) Q E m := by
-  cxx_unfold
-  rw [wp_bind]
-  refine to_uint64_correct tb tp xs s m h _ _ ?_
-  rw [wp_bind]
-  refine is_negative_correct tb tp xs s m h hwf _ _ ?_
-  rw [wp_pure, signed_result xs s hwf.2.2]
-  exact hq
+    (hq : Q (BitVec.ofInt 64 (toInt xs s)) m)
+    (hf : ToI64 f := by first | with_reducible exact .inl rfl | with_reducible exact .inr rfl) :
+    wp (f (.loc tb tp)) Q E m := by
+  rcases hf with rfl | rfl
+  all_goals
+    cxx_unfold
+    rw [wp_bind]
+    refine to_uint64_correct tb tp xs s m h _ _ ?_
+    rw [wp_bind]
+    refine is_negative_correct tb tp xs s m h hwf _ _ ?_
+    rw [wp_pure, signed_result xs s hwf.2.2]
+    exact hq
 
 /-- **`x.is_zero()`** of a canonical `BigInt` is whether it stands for 0. -/
 theorem is_zero_iff_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)

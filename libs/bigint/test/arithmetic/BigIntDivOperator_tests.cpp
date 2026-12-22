@@ -2,9 +2,13 @@
 #include <yabil/bigint/BigInt.h>
 #include <yabil/bigint/BigIntGlobalConfig.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 using namespace yabil::bigint;
 
@@ -16,6 +20,22 @@ BigInt recursive_division_divisor()
     const auto digit_count = BigIntGlobalConfig::instance().recursive_div_threshold + 1;
     std::vector<bigint_base_t> digits(digit_count, static_cast<bigint_base_t>(0x0123456789abcdefULL));
     digits.back() = (bigint_base_t{1} << (BigInt::digit_size_bits - 1)) | 1;
+    return BigInt(std::move(digits));
+}
+
+/// A number of exactly \p digit_count pseudo-random digits.
+BigInt number_with_digits(const std::size_t digit_count, std::uint64_t seed)
+{
+    std::vector<bigint_base_t> digits(digit_count);
+    for (auto &digit : digits)
+    {
+        seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+        digit = static_cast<bigint_base_t>(seed >> 13);
+    }
+    if (!digits.empty())
+    {
+        digits.back() |= 1;
+    }
     return BigInt(std::move(digits));
 }
 
@@ -411,6 +431,11 @@ TEST_F(BigIntDivOperator_tests, fastModuloByDigitAboveHalfDigitWidth)
     EXPECT_EQ(divisor - 2, dividend % divisor);
 }
 
+TEST_F(BigIntDivOperator_tests, fastModuloIgnoresSignOfDividend)
+{
+    EXPECT_EQ(bigint_base_t{1}, BigInt(-7) % bigint_base_t{3});
+}
+
 TEST_F(BigIntDivOperator_tests, divideExactMultipleRecursively)
 {
     const BigInt divisor = recursive_division_divisor();
@@ -445,4 +470,57 @@ TEST_F(BigIntDivOperator_tests, divideShorterByLongerBeyondRecursionThreshold)
     const auto [quotient, remainder] = dividend.divide(divisor);
     EXPECT_EQ(BigInt(), quotient);
     EXPECT_EQ(dividend, remainder);
+}
+
+TEST_F(BigIntDivOperator_tests, divideWithSmallRecursionAndKaratsubaThresholdsGivesQuotientAndRemainder)
+{
+    [](auto &config)
+    {
+        if constexpr (std::is_const_v<decltype(config.recursive_div_threshold)>)
+        {
+            GTEST_SKIP() << "Thresholds are compile-time constants in this build.";
+        }
+        else
+        {
+            std::vector<std::pair<BigInt, BigInt>> operands;
+            for (const std::size_t dividend_digits : {1, 2, 3, 5, 8, 13, 20, 33})
+            {
+                for (const std::size_t divisor_digits : {1, 2, 3, 5, 8, 13})
+                {
+                    operands.emplace_back(number_with_digits(dividend_digits, dividend_digits),
+                                          number_with_digits(divisor_digits, 1000 + divisor_digits));
+                }
+            }
+            std::vector<std::pair<BigInt, BigInt>> expected;
+            for (const auto &[dividend, divisor] : operands)
+            {
+                expected.push_back(dividend.divide(divisor));
+            }
+
+            const auto default_div_threshold = config.recursive_div_threshold;
+            const auto default_karatsuba_threshold = config.karatsuba_threshold;
+            std::vector<std::vector<std::pair<BigInt, BigInt>>> results;
+            for (const std::size_t div_threshold : {0, 1, 2})
+            {
+                for (const std::size_t karatsuba_threshold : {std::size_t{0}, std::size_t{1}, std::size_t{2},
+                                                              std::size_t{3}, default_karatsuba_threshold})
+                {
+                    config.recursive_div_threshold = div_threshold;
+                    config.karatsuba_threshold = karatsuba_threshold;
+                    auto &threshold_results = results.emplace_back();
+                    for (const auto &[dividend, divisor] : operands)
+                    {
+                        threshold_results.push_back(dividend.divide(divisor));
+                    }
+                }
+            }
+            config.recursive_div_threshold = default_div_threshold;
+            config.karatsuba_threshold = default_karatsuba_threshold;
+
+            for (const auto &threshold_results : results)
+            {
+                EXPECT_EQ(expected, threshold_results);
+            }
+        }
+    }(BigIntGlobalConfig::instance());
 }

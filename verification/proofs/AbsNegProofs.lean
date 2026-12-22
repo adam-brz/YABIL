@@ -77,6 +77,7 @@ theorem ctor_span_correct (tb : Nat) (tp : List Nat) (sp da : Ptr) (xs : List (B
   simp only [Ptr.field_loc]
   obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes 0 hthis
   obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
+  have hp2 := ctor_init_paths hw1 hw2
   refine ⟨m1, hw1, m2, hw2, ?_⟩
   -- Four cells: the reverse iterators `__t1`, `__t2`, then `__t5` and the lambda `__t8` (allocated after the span reads).
   have hspb' : ∀ b, sp.block = some b → b ≠ tb := fun b hb e => hspb (e ▸ hb)
@@ -203,7 +204,7 @@ theorem ctor_span_correct (tb : Nat) (tp : List Nat) (sp da : Ptr) (xs : List (B
   have hd4' : vectorData (M4.deallocate D.next) (.loc tb (tp ++ [0])) d4 :=
     vectorData_frame hd4 (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hF5 _ (by cxx_omega))
   refine set_sign_correct tb tp (xs.take k) 0 _ hbig ⟨hnt, fun _ => rfl, Or.inl rfl⟩
-    (Mem.wf_deallocate hwf4 (by cxx_omega)) s hs _ _ (fun M5 hb5 hw5 hv5 hwf5 hn5 hf5 hd5 => ?_)
+    (Mem.wf_deallocate hwf4 (by cxx_omega)) s hs _ _ (fun M5 hb5 hw5 hv5 hwf5 hn5 hf5 hd5 hp5 => ?_)
   have hcell : M5.val (m2.next + 1 + 1 + 1 + 1) = some (Storable.toVal (da.offset k)) := by
     rw [hf5 _ (by cxx_omega), hF5 _ (by cxx_omega), hM4 _ (by cxx_omega) (by cxx_omega), hA _ _ _ (by cxx_omega), hDc]
   have hF6 : ∀ b, b ≠ m2.next + 1 + 1 + 1 + 1 → (M5.deallocate (m2.next + 1 + 1 + 1 + 1)).val b = M5.val b :=
@@ -211,12 +212,15 @@ theorem ctor_span_correct (tb : Nat) (tp : List Nat) (sp da : Ptr) (xs : List (B
   have hd5' := hd5 d4 hd4'
   refine ⟨by rw [hcell]; rfl, xs.take k, _, bigIntAt_congr hb5 (hF6 tb (by cxx_omega)) (fun d hd b hb => by
       rw [vectorData_unique hd hd5'] at hb; exact hF6 b (by have := hd4f b hb; cxx_omega)),
-    hw5, by rw [hv5, hvt], Mem.wf_deallocate hwf5 (by rw [hn5]; simp; cxx_omega), by simp [hn5]; cxx_omega, fun b hb hne => ?_, fun d hd b hb => ?_⟩
+    hw5, by rw [hv5, hvt], Mem.wf_deallocate hwf5 (by rw [hn5]; simp; cxx_omega), by simp [hn5]; cxx_omega, fun b hb hne => ?_,
+    fun d hd b hb => ?_, fun q hq => ?_⟩
   · rw [hF6 b (by cxx_omega), hf5 b hne, hF5 b (by cxx_omega), hM4 b (by cxx_omega) hne, hEf b hb, hf2 b hne]
   · have hd6 : vectorData M5 (.loc tb (tp ++ [0])) d :=
       vectorData_frame hd (fun b' hb' => by simp [Ptr.block] at hb'; subst hb'; exact (hF6 _ (by cxx_omega)).symm)
     rw [vectorData_unique hd6 hd5'] at hb
     have := hd4f b hb; cxx_omega
+  · rw [Mem.read_of_val_eq (hF6 tb (by cxx_omega)), hp5 q hq, Mem.read_of_val_eq (hF5 tb (by cxx_omega)),
+      hpath4 tb (tp ++ [0]) rfl q (hq.append_left 0), Mem.read_of_val_eq (hEf tb htb), hp2 q hq]
 
 /-- **`BigInt::abs()`**, built in the return slot `ret` (outside `this`'s block and storage): the canonical `BigInt` of
 `|x|` (`value xs`), through a span over `this`'s limbs and the span constructor. -/
@@ -250,13 +254,15 @@ theorem abs_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx : BitV
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h)
     (ctor_span_correct rb rp (.loc m.next []) d xs 0 (Or.inl rfl) M1 hwf1 hsp hxl (by simp [Ptr.block]; cxx_omega)
       (fun _ e => hrs d hd' e) v0 v1 hret1)
-  obtain ⟨zs, sz, hz, hwz, hvz, hwf2, hn2, hfr2, hfrs2⟩ := h2
+  obtain ⟨zs, sz, hz, hwz, hvz, hwf2, hn2, hfr2, hfrs2, hp2⟩ := h2
   rw [hn1] at hn2 hfr2 hfrs2
   have hF : ∀ b, b ≠ m.next → (M2.deallocate m.next).val b = M2.val b := fun b hb => by
     simp [Mem.val_deallocate, hb]
   refine ⟨by rw [hfr2 _ (by cxx_omega) (by cxx_omega)]; exact Mem.val_isSome_of_read hsp.1, zs, sz, ?_, hwz,
     by rw [hvz]; simp [signed], Mem.wf_deallocate hwf2 (by cxx_omega), by simp; cxx_omega, fun b hb hne => ?_,
-    fun d' hd2 b hb => ?_⟩
+    fun d' hd2 b hb => ?_, fun q hq => by
+      rw [Mem.read_of_val_eq (hF rb (by cxx_omega)), hp2 q hq, Mem.read_of_val_eq (hf1 rb (by cxx_omega)),
+        Mem.read_of_val_eq (hA _ rb hrb)]⟩
   · obtain ⟨dz, hdz⟩ := vectorAt_data hz.1
     exact bigIntAt_congr hz (hF rb (by cxx_omega)) (fun d0 hd0 b hb => by
       rw [vectorData_unique hd0 hdz] at hb; exact hF b (by have := hfrs2 dz hdz b hb; cxx_omega))
@@ -278,16 +284,17 @@ theorem neg_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx : BitV
   unfold Cpp.yabil.bigint.BigInt.«operator-() const»
   simp only [wp_bind, Ptr.field_loc, wp_load, wp_pure]
   refine wp_consequence (fun _ M1 h1 => ?_) (fun _ _ h => h)
-    (ctor_copy_correct rb rp tb tp xs sx m hwf hx v0 v1 hret hrt hrs)
-  obtain ⟨hz1, hwf1, hn1, hfr1, hfrs1⟩ := h1
+    (ctor_copy_paths rb rp tb tp xs sx m hwf hx v0 v1 hret hrt hrs)
+  obtain ⟨hz1, hwf1, hn1, hfr1, hfrs1, hp1⟩ := h1
   have htb : tb < m.next := Mem.blk_lt_of_read hwf hx.2
   have hs1 : M1.read (.loc tb (tp ++ [1])) = some (.bv 8 sx) := by
     rw [Mem.read_of_val_eq (hfr1 tb htb (Ne.symm hrt))]; exact hx.2
   have hns : (if (sx == 0#8) = true then 1#8 else 0#8) = 0 ∨ (if (sx == 0#8) = true then 1#8 else 0#8) = 1 := by
     split <;> simp
   refine ⟨_, hs1, sx, Storable.ofVal_toVal _, set_sign_correct rb rp xs sx M1 hz1 hwx hwf1 _ hns _ _
-    (fun M2 hb2 hw2 hv2 hwf2 hn2 hf2 hd2 => ?_)⟩
-  refine ⟨xs, _, hb2, hw2, ?_, hwf2, by cxx_omega, fun b hb hne => by rw [hf2 b hne, hfr1 b hb hne], fun d hd b hb => ?_⟩
+    (fun M2 hb2 hw2 hv2 hwf2 hn2 hf2 hd2 hp2 => ?_)⟩
+  refine ⟨xs, _, hb2, hw2, ?_, hwf2, by cxx_omega, fun b hb hne => by rw [hf2 b hne, hfr1 b hb hne], fun d hd b hb => ?_,
+    fun q hq => by rw [hp2 q hq, hp1 q hq]⟩
   · rw [hv2]
     rcases hwx.2.2 with rfl | rfl <;> simp [toInt]
   · obtain ⟨d1, hd1⟩ := vectorAt_data hz1.1

@@ -23,7 +23,8 @@ theorem toInt_mul_sign (xs ys zs : List (BitVec W)) (sx sy : BitVec 8) (hsx : sx
 
 /-- **`BigInt::operator*`**: for canonical `x` (`this`) and `y` (`other`) of fewer than `2^56`
 limbs, `x * y`, constructed in the return slot `ret`, is canonical and stands for the integer product; `x` and
-`y` are unchanged. -/
+`y` are unchanged, only `ret`'s block changes below `m.next`, the limbs are in fresh storage, and the rest of `ret`'s
+block (the paths disjoint from `rp`) reads the same. -/
 theorem operator_mul_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     (op : List Nat) (rb : Nat) (rp : List Nat) (xs ys : List (BitVec W)) (sx sy : BitVec 8) (m : Mem) (hwf : m.wf)
     (hx : bigIntAt m tb tp xs sx) (hy : bigIntAt m ob op ys sy) (hsx01 : sx = 0 ∨ sx = 1) (hsy01 : sy = 0 ∨ sy = 1)
@@ -35,7 +36,8 @@ theorem operator_mul_correct (tb : Nat) (tp : List Nat) (ob : Nat)
       ∃ zs : List (BitVec W), ∃ sz : BitVec 8, bigIntAt m' rb rp zs sz ∧ WellFormed zs sz ∧
         toInt zs sz = toInt xs sx * toInt ys sy ∧ bigIntAt m' tb tp xs sx ∧ bigIntAt m' ob op ys sy ∧ m'.wf ∧
         m.next ≤ m'.next ∧ (∀ b', b' < m.next → b' ≠ rb → m'.val b' = m.val b') ∧
-        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b')) m := by
+        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+        (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))) m := by
   obtain ⟨hvx, hsx⟩ := hx
   obtain ⟨hvy, hsy⟩ := hy
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator*»]
@@ -100,7 +102,7 @@ theorem operator_mul_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     (mul_unsigned_karatsuba_spec _ _ d1 d2 xs ys m.next [] m2 hwf2 hs1' hs2 hxl hyl _
       hret2 (by simp [Ptr.block]) (by simp [Ptr.block]; cxx_omega) (fun _ e => by have := hdxl _ e; cxx_omega)
       (fun _ e => by have := hdyl _ e; cxx_omega))
-  obtain ⟨zs, hvz, -, hzv, hk3, hfr3⟩ := h
+  obtain ⟨zs, hvz, -, hzv, hk3, hfr3, -⟩ := h
   have hwf3 := hk3.wf
   have hn3 := hk3.next_le
   have hf3 := hk3.val
@@ -110,9 +112,9 @@ theorem operator_mul_correct (tb : Nat) (tp : List Nat) (ob : Nat)
   refine ⟨_, hsx3, sx, by simp, _, hsy3, sy, by simp, ?_⟩
   have hret3 : m3.read (.loc rb rp) = some (.struct [v0, v1]) := by rw [Mem.read_of_val_eq (hf3' _ hrb)]; exact hret
   refine wp_consequence (fun _ m4 h => ?_) (fun _ _ h => h.elim)
-    (ctor_vector_sign_correct rb rp m.next [] zs _ m3 hwf3 v0 v1 hret3 hvz (by cxx_omega)
+    (ctor_vector_sign_paths rb rp m.next [] zs _ m3 hwf3 v0 v1 hret3 hvz (by cxx_omega)
       (fun d hd e => by have := hfr3 d hd rb e; cxx_omega))
-  obtain ⟨zs', hvz4, hsz4, hzv', hnz', hraw4, hk4, hvd4⟩ := h
+  obtain ⟨zs', hvz4, hsz4, hzv', hnz', hraw4, hk4, hvd4, -, hp4⟩ := h
   have hwf4 := hk4.wf
   have hn4 := hk4.next_le
   have hk4m : KeepsExcept (· = rb) m m4 := by cxx_kept
@@ -142,7 +144,8 @@ theorem operator_mul_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     zs', if zs' = [] then 0 else (if (sx == sy) = true then 0#8 else 1#8), ⟨?_, ?_⟩, ⟨hnz', fun h => by simp [h], ?_⟩, ?_,
     (hkeep _ tb tp xs sx d1 ⟨hvx, hsx⟩ hdx htb (Ne.symm hrt) hdxl hrx (fun b hb hne => by rw [hM b hb, hk4m.val b hb hne])).1,
     (hkeep _ ob op ys sy d2 ⟨hvy, hsy⟩ hdy hob (Ne.symm hro) hdyl hry (fun b hb hne => by rw [hM b hb, hk4m.val b hb hne])).1,
-    by cxx_wf, by simp; cxx_omega, fun b hb hne => by rw [hM b hb, hk4m.val b hb hne], fun d hd b' hb' => ?_⟩
+    by cxx_wf, by simp; cxx_omega, fun b hb hne => by rw [hM b hb, hk4m.val b hb hne], fun d hd b' hb' => ?_,
+    fun q hq => by rw [Mem.read_of_val_eq hMrb, hp4 q hq, Mem.read_of_val_eq (hf3' rb hrb)]⟩
   · have h5 : vectorAt 64 m5 (.loc rb (rp ++ [0])) (zs'.map Storable.toVal) :=
       vectorAt_frame hvz4 hwf4 (fun b _ => hm5 b)
     refine vectorAt_deallocate_struct (vectorAt_deallocate_struct (vectorAt_deallocate_struct h5
@@ -164,13 +167,15 @@ theorem operator_mul_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     have := hfr3 dz hdz b' hb'; cxx_omega
 
 /-- What `*this = *this op other` leaves (`operator*=`, `/=`, `%=`): it returns `this`, canonical for `n`; only the block
-of `this` and its old storage change below `m.next`, and the new limbs are in fresh storage. -/
+of `this` and its old storage change below `m.next`, the new limbs are in fresh storage, and the rest of the block of
+`this` (the paths disjoint from `tp`) reads the same. -/
 abbrev AssignPost (m : Mem) (tb : Nat) (tp : List Nat) (n : Int) (r : Ptr) (m' : Mem) : Prop :=
   r = .loc tb tp ∧ ∃ zs : List (BitVec W), ∃ sz : BitVec 8, bigIntAt m' tb tp zs sz ∧ WellFormed zs sz ∧
     toInt zs sz = n ∧ m'.wf ∧ m.next ≤ m'.next ∧
     (∀ b', b' < m.next → b' ≠ tb → (∀ d₀, vectorData m (.loc tb (tp ++ [0])) d₀ → d₀.block ≠ some b') →
       m'.val b' = m.val b') ∧
-    (∀ d, vectorData m' (.loc tb (tp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b')
+    (∀ d, vectorData m' (.loc tb (tp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+    (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))
 
 /-- The end of `*this = *this op other`: the temporary at `m.next` (allocated after `m`, canonical for `n` in fresh
 storage in `M1`) is moved into `this` (vector, then sign), and the emptied temporary is destroyed. -/
@@ -202,28 +207,53 @@ theorem assign_tail (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx : BitV
     vectorData_frame hdx (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hM1 _ htb)
   obtain ⟨dz, hdz⟩ := vectorAt_data hz.1
   have hdzf := hfresh1 dz hdz
-  -- `*this = std::move(tmp)`: the vector, then the sign.
+  have htz : tb ≠ m.next := by cxx_omega
+  rw [wp_ptrEq_objects (bigIntAt_obj hx1) (bigIntAt_obj hz) (Or.inl htz)]
+  refine ⟨fun _ => ?_, fun h => absurd (by simp [htz] : (Ptr.loc tb tp == Ptr.loc m.next []) = false) h⟩
+  -- `*this = std::move(tmp)`: the vector, `tmp.data.clear()`, then the signs.
   refine wp_vector_assign_move _ tb (tp ++ [0]) m.next ([] ++ [0]) _ _ M1 hwf1 hx1.1 hz.1 (by cxx_omega)
     (fun d hd e => by rw [vectorData_unique hd hdz] at e; have := hdzf _ e; cxx_omega)
     (fun d₀ hd₀ b e => by
       rw [vectorData_unique hd₀ hdx1] at e
       have := hdxl _ e
       exact ⟨by cxx_omega, fun d hd e' => by rw [vectorData_unique hd hdz] at e'; have := hdzf _ e'; cxx_omega⟩) _ _
-    (fun m2 hv2 hro2 hdat2 hk2 hn2 hpath2 hpathO2 => ?_)
-  have hfr2 := fun b h1 h2 h3 => hk2.val_of_next_eq hwf1 hn2 b ⟨h1, h2, h3⟩
-  have hwf2 := hk2.wf
-  replace hpath2 := hpath2.loc
-  replace hpathO2 := hpathO2.loc
+    (fun m2a hv2a hro2a hdat2a hk2 hn2a hpath2a hpathO2a => ?_)
+  refine wp_vector_clear_empty hro2a _ _ (fun m2 hro2 hc2 => ?_)
+  have hc2tb : m2.val tb = m2a.val tb := hc2.val tb (fun e => htz (by simpa [Ptr.block] using e.symm))
+  have hc2d : ∀ b, dz.block = some b → m2.val b = m2a.val b := fun b hb => hc2.val b (fun e => by
+    have := hdzf b hb; simp [Ptr.block] at e; cxx_omega)
+  have hv2 := vectorAt_congr hv2a (hdat2a dz hdz) (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hc2tb) hc2d
+  have hdat2 : ∀ d, vectorData M1 (.loc m.next ([] ++ [0])) d → vectorData m2 (.loc tb (tp ++ [0])) d :=
+    fun d hd => vectorData_frame (hdat2a d hd) (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hc2tb)
+  have hfr2 : ∀ b, b ≠ tb → b ≠ m.next → (∀ d₀, vectorData M1 (.loc tb (tp ++ [0])) d₀ → d₀.block ≠ some b) →
+      m2.val b = M1.val b := fun b h1 h2 h3 => by
+    rw [hc2.val b (fun e => h2 (by simpa [Ptr.block] using e.symm)), hk2.val_of_next_eq hwf1 hn2a b ⟨h1, h2, h3⟩]
+  have hwf2 := hc2.wf hk2.wf
+  have hn2 : m2.next = M1.next := hc2.next_eq.trans hn2a
+  have hpath2 : ∀ q, PathDisjoint (tp ++ [0]) q → m2.read (.loc tb q) = M1.read (.loc tb q) := fun q hq => by
+    rw [Mem.read_of_val_eq hc2tb]; exact hpath2a.loc q hq
+  have hpathO2 : ∀ q, PathDisjoint ([] ++ [0]) q → m2.read (.loc m.next q) = M1.read (.loc m.next q) :=
+    fun q hq => by rw [hc2.paths.loc q hq]; exact hpathO2a.loc q hq
   have hs2 : m2.read (.loc m.next ([] ++ [1])) = some (.bv 8 sz) := by rw [hpathO2 _ hdis0]; exact hz.2
   have hsx2 : m2.read (.loc tb (tp ++ [1])) = some (.bv 8 sx) := by rw [hpath2 _ hdis]; exact hx1.2
-  obtain ⟨m3, hw3⟩ := Mem.write_exists m2 tb (tp ++ [1]) (Storable.toVal sz) _ hsx2
-  refine ⟨_, hs2, _, Storable.ofVal_toVal _, m3, hw3, ?_⟩
-  have hwf3 := Mem.wf_write hwf2 hw3
-  have hf3 : ∀ b, b ≠ tb → m3.val b = m2.val b := fun b hb => Mem.val_write_other _ _ _ _ _ _ hw3 (Ne.symm hb)
+  obtain ⟨m3a, hw3a⟩ := Mem.write_exists m2 tb (tp ++ [1]) (Storable.toVal sz) _ hsx2
+  have hs3a : m3a.read (.loc m.next ([] ++ [1])) = some (.bv 8 sz) := by
+    rw [Mem.read_write_other _ _ _ _ _ _ _ hw3a (Or.inl htz)]; exact hs2
+  obtain ⟨m3, hw3⟩ := Mem.write_exists m3a m.next ([] ++ [1]) (Storable.toVal (0#8)) _ hs3a
+  refine ⟨_, hs2, _, Storable.ofVal_toVal _, m3a, hw3a, m3, hw3, ?_⟩
+  have hwf3 := Mem.wf_write (Mem.wf_write hwf2 hw3a) hw3
+  have h3tb : m3.val tb = m3a.val tb := Mem.val_write_other _ _ _ _ _ _ hw3 (Ne.symm htz)
+  have hf3 : ∀ b, b ≠ tb → b ≠ m.next → m3.val b = m2.val b := fun b hb hb' => by
+    rw [Mem.val_write_other _ _ _ _ _ _ hw3 (Ne.symm hb'), Mem.val_write_other _ _ _ _ _ _ hw3a (Ne.symm hb)]
   have hro3 : m3.read (.loc m.next ([] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
-    rw [Mem.read_of_val_eq (hf3 _ (by cxx_omega))]; exact hro2
-  have hv3 := vectorAt_write_disjoint hv2 hw3 hdis
-  have hdz3 : vectorData m3 (.loc tb (tp ++ [0])) dz := vectorData_write_disjoint (hdat2 dz hdz) hw3 hdis
+    rw [Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr hdis0.symm), Mem.read_write_other _ _ _ _ _ _ _ hw3a (Or.inl htz)]
+    exact hro2
+  have hdz3a : vectorData m3a (.loc tb (tp ++ [0])) dz := vectorData_write_disjoint (hdat2 dz hdz) hw3a hdis
+  have hv3 := vectorAt_congr (vectorAt_write_disjoint hv2 hw3a hdis) hdz3a
+    (fun b hb => by simp [Ptr.block] at hb; subst hb; exact h3tb)
+    (fun b hb => Mem.val_write_other _ _ _ _ _ _ hw3 (fun e => by subst e; have := hdzf _ hb; cxx_omega))
+  have hdz3 : vectorData m3 (.loc tb (tp ++ [0])) dz :=
+    vectorData_frame hdz3a (fun b hb => by simp [Ptr.block] at hb; subst hb; exact h3tb)
   -- The moved-from temporary is empty: its destructor frees nothing.
   refine wp_vector_dtor hwf3 (vectorAt_empty_of_read hro3) _ _ (fun m4 hkm4 hn4 _ => ?_)
   have hfr4 := hkm4.val_of_next_eq hwf3 hn4
@@ -233,24 +263,27 @@ theorem assign_tail (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx : BitV
     simp at hd; subst hd; simp [Ptr.block] at e)
   have hF : ∀ b, b ≠ m.next → (m4.deallocate m.next).val b = m3.val b := fun b hb => by
     simp [Mem.val_deallocate, hb, hm4]
-  have hn3 : m3.next = M1.next := by rw [Mem.write_next _ _ _ _ hw3, hn2]
+  have hn3 : m3.next = M1.next := by rw [Mem.write_next _ _ _ _ hw3, Mem.write_next _ _ _ _ hw3a, hn2]
   refine ⟨by rw [hm4]; exact Mem.val_isSome_of_read hro3, rfl, zs, sz,
-    bigIntAt_congr ⟨hv3, Mem.read_write_same _ _ _ _ _ hw3⟩ (hF tb (by cxx_omega))
+    bigIntAt_congr ⟨hv3, by rw [Mem.read_of_val_eq h3tb]; exact Mem.read_write_same _ _ _ _ _ hw3a⟩ (hF tb (by cxx_omega))
       (fun d hd b hb => by rw [vectorData_unique hd hdz3] at hb; exact hF b (by have := hdzf _ hb; cxx_omega)),
     hwfz, hval, Mem.wf_deallocate hwf4 (by cxx_omega), by simp; cxx_omega, fun b hb hne hold => ?_,
-    fun d hd b hb => ?_⟩
-  · rw [hF b (by cxx_omega), hf3 b hne, hfr2 b hne (by cxx_omega) (fun d₀ hd₀ e => by
+    fun d hd b hb => ?_, fun q hq => ?_⟩
+  · rw [hF b (by cxx_omega), hf3 b hne (by cxx_omega), hfr2 b hne (by cxx_omega) (fun d₀ hd₀ e => by
       rw [vectorData_unique hd₀ hdx1] at e; exact hold dx hdx e),
       hfr1 b (by cxx_omega) (by cxx_omega), hA0 b hb]
   · have hd3 : vectorData m3 (.loc tb (tp ++ [0])) d :=
       vectorData_frame hd (fun b' hb' => by simp [Ptr.block] at hb'; subst hb'; exact (hF _ (by cxx_omega)).symm)
     rw [vectorData_unique hd3 hdz3] at hb
     have := hdzf _ hb; cxx_omega
+  · rw [Mem.read_of_val_eq (hF tb (by cxx_omega)), Mem.read_of_val_eq h3tb,
+      Mem.read_write_other _ _ _ _ _ _ _ hw3a (Or.inr (hq.append_left 1)), hpath2 q (hq.append_left 0),
+      Mem.read_of_val_eq (hM1 tb htb)]
 
 /-- **`BigInt::operator*=`** (`*this = *this * other`): the product is built in a temporary, moved into
 `this` (vector, then sign), and the emptied temporary is destroyed. Under `operator*`'s premises, `this` ends canonical
-and stands for the integer product; only the block of `this` and its old storage change below `m.next`, and the new
-limbs are in fresh storage. -/
+and stands for the integer product; only the block of `this` and its old storage change below `m.next`, the new
+limbs are in fresh storage, and the rest of the block of `this` (the paths disjoint from `tp`) reads the same. -/
 theorem mulAssign_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     (op : List Nat) (xs ys : List (BitVec W)) (sx sy : BitVec 8) (m : Mem) (hwf : m.wf)
     (hx : bigIntAt m tb tp xs sx) (hy : bigIntAt m ob op ys sy) (hsx01 : sx = 0 ∨ sx = 1) (hsy01 : sy = 0 ∨ sy = 1)
@@ -260,7 +293,8 @@ theorem mulAssign_correct (tb : Nat) (tp : List Nat) (ob : Nat)
         toInt zs sz = toInt xs sx * toInt ys sy ∧ m'.wf ∧ m.next ≤ m'.next ∧
         (∀ b', b' < m.next → b' ≠ tb → (∀ d₀, vectorData m (.loc tb (tp ++ [0])) d₀ → d₀.block ≠ some b') →
           m'.val b' = m.val b') ∧
-        (∀ d, vectorData m' (.loc tb (tp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b')) m := by
+        (∀ d, vectorData m' (.loc tb (tp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+        (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))) m := by
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator*=»]
   obtain ⟨hvx, hsx⟩ := hx
   obtain ⟨hvy, hsy⟩ := hy
@@ -289,7 +323,7 @@ theorem mulAssign_correct (tb : Nat) (tp : List Nat) (ob : Nat)
       (hkeep0 _ _ _ _ _ ⟨hvy, hsy⟩ hdy hob hdyl) hsx01 hsy01 hxl hyl _ _ hret (by cxx_omega) (by cxx_omega)
       (fun d hd e => by rw [vectorData_unique hd hdx0] at e; have := hdxl _ e; cxx_omega)
       (fun d hd e => by rw [vectorData_unique hd hdy0] at e; have := hdyl _ e; cxx_omega))
-  obtain ⟨zs, sz, hz, hwfz, hval, -, -, hwf1, hn1, hfr1, hfresh1⟩ := h
+  obtain ⟨zs, sz, hz, hwfz, hval, -, -, hwf1, hn1, hfr1, hfresh1, -⟩ := h
   simp only [Mem.allocate_next] at hn1 hfr1 hfresh1
   exact assign_tail tb tp xs sx m hwf ⟨hvx, hsx⟩ _ M1 zs sz hz hwfz hval hwf1 hn1 hfr1 hfresh1
 

@@ -570,7 +570,7 @@ theorem piece_len (p : BitVec W) (hp : p.toNat < CB) : (piece p).length ≤ 65 :
   have := decimal_part_len p hp
   simp only [piece, List.length_drop]; cxx_omega
 
-/-- `x + conversion_base` in the 64-bit `unsigned long long` of `std::to_string`, for a part `x < CB`. -/
+/-- `x + conversion_base` in the `uint64_t` of `std::to_string`, for a part `x < CB`. -/
 theorem add_CB (c : BitVec 64) (hc : c.toNat = CB) (z : BitVec 64) (n : Nat) (hz : z.toNat = n) (hn : n < CB) :
     (z + c).toNat = n + CB := by
   have : CB < 2 ^ 63 := by decide
@@ -1175,6 +1175,13 @@ theorem to_string_10_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (
     rw [hde, Ptr.offset_elem, Ptr.offset_elem]
     simp [Ptr.lastIndex]
     cxx_omega
+
+/-- The literal `"0"` (the hypothesis `hlit` of the `to_string` theorems) holds its characters in `Cpp.initialMem impl`,
+the memory the program starts with, on every implementation `impl`. -/
+theorem zero_literal_initial (impl : Implementation) :
+    (Cpp.initialMem impl).read Cpp.string_literal_4907F150260F32CE = some (.array [.bv 8 48, .bv 8 0]) := by
+  rw [Cpp.string_literal_4907F150260F32CE.eq_loc]
+  simp [Cpp.initialMem, Mem.read_loc]
 
 /-- **`to_string(number, 10)`**: `"0"` for zero (the literal `"0"` still holding its initial characters), else
 `to_string_10(number)`. -/

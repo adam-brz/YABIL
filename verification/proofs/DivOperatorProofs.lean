@@ -47,7 +47,7 @@ theorem divide_field_correct (tb : Nat) (tp : List Nat) (ob : Nat)
   refine wp_consequence (fun _ S1 h1 => ?_) (fun _ _ h => h)
     (divide_correct tb tp ob op M.next [] xs ys sx sy _ (Mem.wf_allocate hMwf _)
       (bigIntAt_frame hx hwf hM0) (bigIntAt_frame hy hwf hM0) hwx hwy hxl hyl hy0 _ _ _ _ hA0)
-  obtain ⟨qs, rs, sq, sr, hq1, hr1, hwq, hwr, htq, htr, hwf1, hn1, hf1, hfq1, hfr1, hap1⟩ := h1
+  obtain ⟨qs, rs, sq, sr, hq1, hr1, hwq, hwr, htq, htr, hwf1, hn1, hf1, hfq1, hfr1, hap1, -⟩ := h1
   simp only [Mem.allocate_next] at hn1 hf1 hfq1 hfr1
   obtain ⟨dq, hdqv⟩ := vectorAt_data hq1.1
   obtain ⟨dr, hdrv⟩ := vectorAt_data hr1.1
@@ -58,24 +58,24 @@ theorem divide_field_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     rw [Mem.read_of_val_eq (hf1 rb (by cxx_omega) (by cxx_omega)), Mem.read_of_val_eq (hM0 rb hrb)]; exact hret
   have hL1 : ∀ b, b < m.next → S1.val b = m.val b := fun b hb => by rw [hf1 b (by cxx_omega) (by cxx_omega), hM0 b hb]
   have hdis : PathDisjoint ([] ++ [0]) ([] ++ [1]) := PathDisjoint.append_singleton (by decide)
-  have h00_10 : PathDisjoint ([] ++ [0] ++ [0]) ([] ++ [1] ++ [0]) :=
-    PathDisjoint.append_left (PathDisjoint.append_left hdis.symm 0).symm 0
+  have h0_10 : PathDisjoint ([] ++ [0]) ([] ++ [1] ++ [0]) := (PathDisjoint.append_left hdis.symm 0).symm
+  have h1_00 : PathDisjoint ([] ++ [1]) ([] ++ [0] ++ [0]) := (PathDisjoint.append_left hdis 0).symm
   simp only [Ptr.field_loc]
   rcases hk with rfl | rfl
   · -- `.first`: move the quotient; the remainder's vector stays for the pair's destructor.
     refine wp_consequence (fun _ S2 h2 => ?_) (fun _ _ h => h.elim)
       (ctor_move_paths rb rp M.next ([] ++ [0]) qs sq S1 hwf1 hq1 v0 v1 hret1 (by cxx_omega)
         (fun d hd e => by rw [vectorData_unique hd hdqv] at e; have := hdqb _ e; cxx_omega))
-    obtain ⟨hq2, he2, hs2, hvd2, hf2, hwf2, hn2, -, hpO⟩ := h2
+    obtain ⟨hq2, he2, ⟨⟨-, hs2⟩, -⟩, hvd2, hf2, hwf2, hn2, hpT, hpO⟩ := h2
     have hr2 : vectorAt 64 S2 (.loc M.next ([] ++ [1] ++ [0])) (rs.map Storable.toVal) :=
-      vectorAt_of_read hr1.1 hdrv (hpO _ h00_10)
+      vectorAt_of_read hr1.1 hdrv (hpO _ h0_10)
         (fun b hb => by have := hdrb b hb; exact hf2 b (by cxx_omega) (by cxx_omega))
     refine bigint_pair_dtor_free hwf2 (vectorAt_empty_of_read he2) hr2
       (fun d0 d1 h0 h1 b hb e => by rw [vectorData_null_block he2 h0] at hb; simp at hb) _ _
       (fun S3 hwf3 hn3 hf3 => ?_)
     have hdrv2 : vectorData S2 (.loc M.next ([] ++ [1] ++ [0])) dr := by
       have h := hdrv; unfold vectorData at h ⊢; simp only [Ptr.field_loc] at h ⊢
-      rw [hpO _ (PathDisjoint.append_left h00_10.symm 0).symm]; exact h
+      rw [hpO _ (PathDisjoint.append_left h0_10.symm 0).symm]; exact h
     have hf32 : ∀ b, b ≠ M.next → dr.block ≠ some b → S3.val b = S2.val b := fun b h1 h2 =>
       hf3 b h1 (fun d hd e => by rw [vectorData_null_block he2 hd] at e; simp at e)
         (fun d hd e => by rw [vectorData_unique hd hdrv2] at e; exact h2 e)
@@ -83,7 +83,9 @@ theorem divide_field_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     refine ⟨qs, sq, bigIntAt_congr hq2 (hf32 _ (by cxx_omega) (fun e => by have := hdrb _ e; cxx_omega))
       (fun d hd b hb => by
         rw [vectorData_unique hd hdq2] at hb; have := hdqb b hb; exact hf32 b (by cxx_omega) (hqr b hb)),
-      hwq, by rw [htq]; rfl, hwf3, by cxx_omega, fun b hb hbr => ?_, fun d hd b hb => ?_⟩
+      hwq, by rw [htq]; rfl, hwf3, by cxx_omega, fun b hb hbr => ?_, fun d hd b hb => ?_, fun q hq => by
+        rw [Mem.read_of_val_eq (hf32 rb (by cxx_omega) (fun e => by have := hdrb _ e; cxx_omega)), hpT q hq,
+          Mem.read_of_val_eq (hL1 rb hrb)]⟩
     · rw [hf32 b (by cxx_omega) (fun e => by have := hdrb _ e; cxx_omega), hf2 b hbr (by cxx_omega), hL1 b hb]
     · have hd3 : vectorData S3 (.loc rb (rp ++ [0])) dq := vectorData_frame hdq2 (fun b' hb' => by
         simp [Ptr.block] at hb'; subst hb'; exact hf32 _ (by cxx_omega) (fun e => by have := hdrb _ e; cxx_omega))
@@ -92,16 +94,16 @@ theorem divide_field_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     refine wp_consequence (fun _ S2 h2 => ?_) (fun _ _ h => h.elim)
       (ctor_move_paths rb rp M.next ([] ++ [1]) rs sr S1 hwf1 hr1 v0 v1 hret1 (by cxx_omega)
         (fun d hd e => by rw [vectorData_unique hd hdrv] at e; have := hdrb _ e; cxx_omega))
-    obtain ⟨hr2, he2, hs2, hvd2, hf2, hwf2, hn2, -, hpO⟩ := h2
+    obtain ⟨hr2, he2, ⟨⟨-, hs2⟩, -⟩, hvd2, hf2, hwf2, hn2, hpT, hpO⟩ := h2
     have hq2 : vectorAt 64 S2 (.loc M.next ([] ++ [0] ++ [0])) (qs.map Storable.toVal) :=
-      vectorAt_of_read hq1.1 hdqv (hpO _ h00_10.symm)
+      vectorAt_of_read hq1.1 hdqv (hpO _ h1_00)
         (fun b hb => by have := hdqb b hb; exact hf2 b (by cxx_omega) (by cxx_omega))
     refine bigint_pair_dtor_free hwf2 hq2 (vectorAt_empty_of_read he2)
       (fun d0 d1 h0 h1 b hb e => by rw [vectorData_null_block he2 h1] at e; simp at e) _ _
       (fun S3 hwf3 hn3 hf3 => ?_)
     have hdqv2 : vectorData S2 (.loc M.next ([] ++ [0] ++ [0])) dq := by
       have h := hdqv; unfold vectorData at h ⊢; simp only [Ptr.field_loc] at h ⊢
-      rw [hpO _ (PathDisjoint.append_left h00_10 0).symm]; exact h
+      rw [hpO _ (PathDisjoint.append_left h1_00.symm 0).symm]; exact h
     have hf32 : ∀ b, b ≠ M.next → dq.block ≠ some b → S3.val b = S2.val b := fun b h1 h2 =>
       hf3 b h1 (fun d hd e => by rw [vectorData_unique hd hdqv2] at e; exact h2 e)
         (fun d hd e => by rw [vectorData_null_block he2 hd] at e; simp at e)
@@ -110,7 +112,9 @@ theorem divide_field_correct (tb : Nat) (tp : List Nat) (ob : Nat)
       (fun d hd b hb => by
         rw [vectorData_unique hd hdr2] at hb; have := hdrb b hb
         exact hf32 b (by cxx_omega) (fun e => hqr b e hb)),
-      hwr, by rw [htr]; rfl, hwf3, by cxx_omega, fun b hb hbr => ?_, fun d hd b hb => ?_⟩
+      hwr, by rw [htr]; rfl, hwf3, by cxx_omega, fun b hb hbr => ?_, fun d hd b hb => ?_, fun q hq => by
+        rw [Mem.read_of_val_eq (hf32 rb (by cxx_omega) (fun e => by have := hdqb _ e; cxx_omega)), hpT q hq,
+          Mem.read_of_val_eq (hL1 rb hrb)]⟩
     · rw [hf32 b (by cxx_omega) (fun e => by have := hdqb _ e; cxx_omega), hf2 b hbr (by cxx_omega), hL1 b hb]
     · have hd3 : vectorData S3 (.loc rb (rp ++ [0])) dr := vectorData_frame hdr2 (fun b' hb' => by
         simp [Ptr.block] at hb'; subst hb'; exact hf32 _ (by cxx_omega) (fun e => by have := hdqb _ e; cxx_omega))
@@ -149,9 +153,10 @@ theorem div_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     refine ⟨hnz, hno, ?_⟩
     refine wp_consequence (fun _ M2 h => ?_) (fun _ _ h => h)
       (ctor_int64_correct rb rp _ M1 hwf1 v0 v1 (by rw [Mem.read_of_val_eq (hfr1 rb hrb)]; exact hret))
-    obtain ⟨zs, sz, h1, h2, h3, h4, h5, h6, h7⟩ := h
+    obtain ⟨zs, sz, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
     exact ⟨zs, sz, h1, h2, by rw [h3, toInt_ofInt_i64 _ (tdiv_i64 _ _ hix hov)], h4, by cxx_omega,
-      fun b hb hbr => by rw [h6 b (by cxx_omega) hbr, hfr1 b hb], fun d hd b hb => by have := h7 d hd b hb; cxx_omega⟩
+      fun b hb hbr => by rw [h6 b (by cxx_omega) hbr, hfr1 b hb], fun d hd b hb => by have := h7 d hd b hb; cxx_omega,
+      fun q hq => by rw [h8 q hq, Mem.read_of_val_eq (hfr1 rb hrb)]⟩
   · -- `return divide(other).first`.
     exact wp_exn_false (divide_field_correct tb tp ob op rb rp xs ys sx sy m M1 hwf hx hy hwx hwy
       hxl hyl hy0 v0 v1 hret hwf1 hn1 hfr1 0 (Or.inl rfl))
@@ -169,13 +174,14 @@ theorem ctor_digit_correct (tb : Nat) (tp : List Nat) (number : BitVec W) (s : B
   simp only [Ptr.field_loc]
   obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
   obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
+  have hp2 := ctor_init_paths hw1 hw2
   refine ⟨m1, hw1, m2, hw2, fun hz => ?_, fun hz => ?_⟩
   · have hn0 : number = 0 := beq_iff_eq.mp hz
     have h0 : signed s number.toNat = 0 := by simp [hn0, signed]
     rw [h0]
-    exact ctor_zero hwf2 hn2 he hs2 hf2
+    exact ctor_zero hwf2 hn2 he hs2 hf2 hp2
   · refine ⟨_, by simp only [Mem.read_loc, Mem.val_allocate, ↓reduceIte]; rfl, _, Storable.ofVal_toVal _, ?_⟩
-    refine push_cell (building_init hwf2 hn2 htb he hs2 hf2) (by decide) _ _ (fun M1 hB1 => ?_)
+    refine push_cell (building_init hwf2 hn2 htb he hs2 hf2 hp2) (by decide) _ _ (fun M1 hB1 => ?_)
     -- The constructor's `try` around its body: the body returns normally.
     simp only [← wp_exceptT_run, wp_exceptT_pure, wp_pure]
     exact wp_of_wpOk (normalize_building_eq hs hB1 (by simp [value]))
@@ -213,9 +219,10 @@ theorem mod_correct (tb : Nat) (tp : List Nat) (ob : Nat)
     refine ⟨hnz, hno, ?_⟩
     refine wp_consequence (fun _ M2 h => ?_) (fun _ _ h => h)
       (ctor_int64_correct rb rp _ M1 hwf1 v0 v1 (by rw [Mem.read_of_val_eq (hfr1 rb hrb)]; exact hret))
-    obtain ⟨zs, sz, h1, h2, h3, h4, h5, h6, h7⟩ := h
+    obtain ⟨zs, sz, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
     exact ⟨zs, sz, h1, h2, by rw [h3, toInt_ofInt_i64 _ (tmod_i64 _ _ hix)], h4, by cxx_omega,
-      fun b hb hbr => by rw [h6 b (by cxx_omega) hbr, hfr1 b hb], fun d hd b hb => by have := h7 d hd b hb; cxx_omega⟩
+      fun b hb hbr => by rw [h6 b (by cxx_omega) hbr, hfr1 b hb], fun d hd b hb => by have := h7 d hd b hb; cxx_omega,
+      fun q hq => by rw [h8 q hq, Mem.read_of_val_eq (hfr1 rb hrb)]⟩
   have hx1 := bigIntAt_frame hx hwf hfr1
   have hy1 := bigIntAt_frame hy hwf hfr1
   have htail := divide_field_correct tb tp ob op rb rp xs ys sx sy m M1 hwf hx hy hwx hwy hxl hyl
@@ -249,10 +256,11 @@ theorem mod_correct (tb : Nat) (tp : List Nat) (ob : Nat)
   refine wp_consequence (fun _ M3 h => ?_) (fun _ _ h => h)
     (ctor_digit_correct rb rp r sx hwx.2.2 M2 hwf2 v0 v1
       (by rw [Mem.read_of_val_eq (hf2 rb (by cxx_omega)), Mem.read_of_val_eq (hfr1 rb hrb)]; exact hret))
-  obtain ⟨zs, sz, h1, h2, h3, h4, h5, h6, h7⟩ := h
+  obtain ⟨zs, sz, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   refine ⟨zs, sz, h1, h2, ?_, h4, by cxx_omega,
     fun b hb hbr => by rw [h6 b (by cxx_omega) hbr, hf2 b (by cxx_omega), hfr1 b hb], fun d hd b hb => by
-      have := h7 d hd b hb; cxx_omega⟩
+      have := h7 d hd b hb; cxx_omega, fun q hq => by
+      rw [h8 q hq, Mem.read_of_val_eq (hf2 rb (by cxx_omega)), Mem.read_of_val_eq (hfr1 rb hrb)]⟩
   subst hsy
   rw [h3, hr, show toInt xs sx = signed sx (value xs) from rfl,
     show toInt [d] 0 = signed 0 (value [d]) from rfl, tmod_signed]

@@ -26,3 +26,22 @@ TEST_F(MathModInverse_tests, modInverseForMinus1And3Equals2)
 {
     EXPECT_EQ(BigInt(2), mod_inverse(BigInt(-1), BigInt(3)));
 }
+
+TEST_F(MathModInverse_tests, modInverseForNegativeModulusThrows)
+{
+    ASSERT_THROW({ mod_inverse(BigInt(3), BigInt(-5)); }, std::invalid_argument);
+    ASSERT_THROW({ mod_inverse(BigInt(2), BigInt(-4)); }, std::invalid_argument);
+}
+
+TEST_F(MathModInverse_tests, modInverseForZeroModulusThrowsModulusMustBePositive)
+{
+    try
+    {
+        mod_inverse(BigInt(2), BigInt(0));
+        FAIL() << "mod_inverse(2, 0) did not throw";
+    }
+    catch (const std::invalid_argument &e)
+    {
+        EXPECT_STREQ("Modulus must be positive", e.what());
+    }
+}

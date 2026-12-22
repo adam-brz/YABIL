@@ -61,14 +61,16 @@ YABIL_MATH_EXPORT yabil::bigint::BigInt gcd(yabil::bigint::BigInt number, yabil:
 /// @brief Calculate extended gcd for two big integers
 /// @param a First \p BigInt number
 /// @param b Second \p BigInt number
-/// @return Greatest common divisor and Bezout coefficients
+/// @return Greatest common divisor (non-negative) and Bezout coefficients x, y with a * x + b * y equal to it
 YABIL_MATH_EXPORT auto extended_gcd(const yabil::bigint::BigInt &a, const yabil::bigint::BigInt &b)
     -> std::pair<yabil::bigint::BigInt, std::pair<yabil::bigint::BigInt, yabil::bigint::BigInt>>;
 
 /// @brief Calculate multiplicative inverse of a for modulo n
 /// @param a First \p BigInt number
 /// @param n \p BigInt Modulus
-/// @return \p BigInt Result of the inversion
+/// @return \p BigInt Result of the inversion, in [0, n)
+/// @throws std::invalid_argument if \p n is not positive
+/// @throws std::runtime_error if \p a is not invertible modulo \p n
 YABIL_MATH_EXPORT yabil::bigint::BigInt mod_inverse(const yabil::bigint::BigInt &a, const yabil::bigint::BigInt &n);
 
 /// @brief Calculate square root of given \p BigInt
@@ -80,6 +82,7 @@ YABIL_MATH_EXPORT yabil::bigint::BigInt sqrt(const yabil::bigint::BigInt &n);
 /// @param n Number to calculate root of
 /// @param k Degree of root to calculate
 /// @return Floor of k-th root from input number
+/// @throws std::invalid_argument if \p n is negative or \p k is not positive
 YABIL_MATH_EXPORT yabil::bigint::BigInt root(const yabil::bigint::BigInt &n, const yabil::bigint::BigInt &k);
 
 }  // namespace yabil::math

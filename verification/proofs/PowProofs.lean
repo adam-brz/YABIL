@@ -9,7 +9,7 @@ import PowModProofs
 open Cxx CxxStd
 namespace PowProofs
 open BigIntBasics BigIntMembers CompareProofs CtorProofs DivideProofs Limbs OperatorMulProofs PowModProofs ShiftProofs
-  SignParityProofs
+  SignParityProofs ThrowProofs
 
 /-- Two new blocks. -/
 def alloc2 (m : Mem) : Mem :=
@@ -93,11 +93,11 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
   have finish : ∀ (M : Mem) (zs : List (BitVec W)) (sz : BitVec 8), M.wf → M1.next ≤ M.next →
       (∀ c, c < M1.next → c ≠ rb → M.val c = M1.val c) → bigIntAt M rb rp zs sz → WellFormed zs sz →
       toInt zs sz = toInt xs sx ^ value ns → (∀ d, vectorData M (.loc rb (rp ++ [0])) d → ∀ c, d.block = some c →
-        M1.next ≤ c) →
+        M1.next ≤ c) → (∀ q, PathDisjoint rp q → M.read (.loc rb q) = m.read (.loc rb q)) →
       wp (Cpp.yabil.bigint.BigInt.dtor (.loc m.next []))
         (fun _ m' => (m'.val m.next).isSome = true ∧ CtorPost m rb rp (toInt xs sx ^ value ns) (m'.deallocate m.next))
         (fun _ _ => False) M := by
-    intro M zs sz hwfM hnM hfM hzM hwz hvz hsM
+    intro M zs sz hwfM hnM hfM hzM hwz hvz hsM hpM
     refine wp_consequence (fun _ m' h => ⟨h.1, ?_⟩) (fun _ _ h => h)
       (dtor_band hwfM (oO1.keep (fun c hc => hfM c (by cxx_omega) (by cxx_omega))) (by cxx_omega) _)
     obtain ⟨hwf2, hn2, hf2⟩ := h.2
@@ -105,14 +105,15 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
     exact ⟨zs, sz, bigIntAt_congr hzM hrv (fun d hd c e => hf2 c (by have := hsM d hd c e; cxx_omega)
         (Or.inr (hsM d hd c e))), hwz, hvz, hwf2, by cxx_omega,
       fun b hb hne => by rw [hf2 b (by cxx_omega) (Or.inl (by cxx_omega)), hfM b (by cxx_omega) hne, hf1 b hb],
-      fun d hd c e => by have := hsM d ((vectorData_iff hrv _ d).1 hd) c e; cxx_omega⟩
+      fun d hd c e => by have := hsM d ((vectorData_iff hrv _ d).1 hd) c e; cxx_omega,
+      fun q hq => by rw [Mem.read_of_val_eq hrv, hpM q hq]⟩
   refine is_zero_correct nb np ns M1 hn1'.1 _ _ ⟨fun hz => ?_, fun hz => ?_⟩
   · -- `n == 0`: `return one_const;`
     have hn0 : ns = [] := by simpa using hz
     refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
       (ctor_move_paths rb rp m.next [] os so M1 hwf1 ho v0 v1 hret1 (by cxx_omega)
         (fun d hd e => by have := hs1 rb ⟨d, hd, e⟩; cxx_omega))
-    obtain ⟨hz2, he2, hsg2, hvd2, hf2, hwf2, hn2, -, -⟩ := h2
+    obtain ⟨hz2, he2, ⟨⟨-, hsg2⟩, -⟩, hvd2, hf2, hwf2, hn2, hpT2, -⟩ := h2
     refine wp_consequence (fun _ m3 h => ⟨h.1, ?_⟩) (fun _ _ h => h) (empty_dtor_free hwf2 he2 hsg2
       (fun M => M.wf ∧ M.next = M2.next ∧ ∀ b, b ≠ m.next → M.val b = M2.val b) _ (fun M a b c => ⟨a, b, c⟩))
     obtain ⟨hwf3, hn3, hf3⟩ := h.2
@@ -121,7 +122,8 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
     have hrv : (m3.deallocate m.next).val rb = M2.val rb := hf3 rb (by cxx_omega)
     refine ⟨os, so, bigIntAt_congr hz2 hrv (fun d hd c e => hf3 c (by
         rw [vectorData_unique hd hdret] at e; have := hs1 c ⟨dO, hdO, e⟩; cxx_omega)), hwo,
-      by rw [hvo1, hn0]; simp [value], hwf3, by cxx_omega, fun b hb hne => ?_, fun d hd c e => ?_⟩
+      by rw [hvo1, hn0]; simp [value], hwf3, by cxx_omega, fun b hb hne => ?_, fun d hd c e => ?_,
+      fun q hq => by rw [Mem.read_of_val_eq hrv, hpT2 q hq, Mem.read_of_val_eq (hf1 rb hrb)]⟩
     · rw [hf3 b (by cxx_omega), hf2 b hne (by cxx_omega), hf1 b hb]
     · rw [vectorData_unique ((vectorData_iff hrv _ d).1 hd) hdret] at e
       have := hs1 c ⟨dO, hdO, e⟩; cxx_omega
@@ -138,8 +140,9 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
     refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
       (ctor_copy_paths rb rp xb xp xs sx M1 hwf1 hx1 v0 v1 hret1 hrx (fun d hd e => hrsx d
         ((vectorData_iff (hf1 xb hxb) _ d).1 hd) e))
-    obtain ⟨hz2, hwf2, hn2, hf2, hs2, -⟩ := h2
+    obtain ⟨hz2, hwf2, hn2, hf2, hs2, hp2⟩ := h2
     exact finish M2 xs sx hwf2 hn2 hf2 hz2 hwx (by rw [h1, Int.pow_one]) hs2
+      (fun q hq => by rw [hp2 q hq, Mem.read_of_val_eq (hf1 rb hrb)])
   have hn2 : 2 ≤ value ns := by
     have : ¬ value ns = 1 := fun h => hr (hiff.2 (by rw [hvo1, toInt_zero, h]; rfl))
     cxx_omega
@@ -167,7 +170,7 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
         (by cxx_omega) (by cxx_omega)
         (fun d hd e => by have := hxs1 d ((vectorData_iff (hA1 xb (by cxx_omega)) _ d).1 hd) _ e; cxx_omega)
         (fun d hd e => by have := hxs1 d ((vectorData_iff (hA1 xb (by cxx_omega)) _ d).1 hd) _ e; cxx_omega))
-    obtain ⟨zs, sz, hz2, hwz, hvz, hx2, -, hwf2, hn2', hf2, hs2⟩ := h2
+    obtain ⟨zs, sz, hz2, hwz, hvz, hx2, -, hwf2, hn2', hf2, hs2, -⟩ := h2
     simp only [Mem.allocate_next] at hn2' hf2 hs2
     have hk2 : ∀ b, b < M1.next → M2.val b = M1.val b := fun b hb => by
       rw [hf2 b (by cxx_omega) (by cxx_omega), hA1 b hb]
@@ -179,7 +182,7 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
         (bigIntAt_frame (bigIntAt_frame hn1' hwf1 hk2) hwf2 hA2) (Or.inl rfl) hnl w0 w1 hw (by cxx_omega)
         (fun d hd e => by
           have := hnst d ((vectorData_iff ((hA2 nb (by cxx_omega)).trans (hk2 nb (by cxx_omega))) _ d).1 hd) _ e; cxx_omega))
-    obtain ⟨q, sq, hq3, hwq, hvq, -, hwf3, hn3, hf3, hs3⟩ := h3
+    obtain ⟨q, sq, hq3, hwq, hvq, -, hwf3, hn3, hf3, hs3, -⟩ := h3
     simp only [Mem.allocate_next] at hn3 hf3 hs3
     have hsq : sq = 0 := sign_zero_of_nonneg q sq hwq (by rw [hvq]; simp; cxx_omega)
     subst hsq
@@ -195,7 +198,7 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
         (by have := length_le_of_value_le q ns hwq.1 (by rw [hvq']; cxx_omega); cxx_omega) v0 v1
         (by rw [Mem.read_of_val_eq (hk31 rb hrb)]; exact hret) (by cxx_omega)
         (fun d hd e => by have := hs2 d ((vectorData_iff (hk3 _ (by cxx_omega)) _ d).1 hd) _ e; cxx_omega))
-    obtain ⟨ys, sy, hy4, hwy, hvy, hwf4, hn4, hf4, hs4⟩ := h4
+    obtain ⟨ys, sy, hy4, hwy, hvy, hwf4, hn4, hf4, hs4, hpath4⟩ := h4
     have o6 : ObjIn M4 M2.next q 0 (M2.next + 1) M3.next :=
       (show ObjIn M3 M2.next q 0 (M2.next + 1) M3.next from ⟨hq3, fun d hd c hc =>
         ⟨hs3 d hd c hc, vectorData_blk_lt hq3.1 hd hwf3 c hc⟩⟩).keep (fun c hc => hf4 c (by cxx_omega) (by cxx_omega))
@@ -212,13 +215,14 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
     have hrv : M6.val rb = M4.val rb := by
       rw [hf6 rb (by cxx_omega) (Or.inl (by cxx_omega)), hf5 rb (by cxx_omega) (Or.inl (by cxx_omega))]
     refine finish M6 ys sy hwf6 (by cxx_omega) (fun c hc hne => ?_) (bigIntAt_congr hy4 hrv (fun d hd c e => ?_)) hwy ?_
-      (fun d hd c e => ?_)
+      (fun d hd c e => ?_) ?_
     · rw [hf6 c (by cxx_omega) (Or.inl (by cxx_omega)), hf5 c (by cxx_omega) (Or.inl (by cxx_omega)), hf4 c (by cxx_omega) hne,
         hk3 c (by cxx_omega), hk2 c hc]
     · have := hs4 d hd c e
       rw [hf6 c (by cxx_omega) (Or.inr (by cxx_omega)), hf5 c (by cxx_omega) (Or.inr (by cxx_omega))]
     · rw [hvy, hvz, int_sq_pow, hvq', Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hev')]
     · have := hs4 d ((vectorData_iff hrv _ d).1 hd) c e; cxx_omega
+    · intro q hq; rw [Mem.read_of_val_eq hrv, hpath4 q hq, Mem.read_of_val_eq (hk31 rb hrb)]
   · -- odd: `return pow_recursive(number * number, n >> 1) * number;`
     have hodd' : value ns % 2 = 1 := by
       have := hodd; simp only [toInt_zero, decide_eq_true_eq] at this; cxx_omega
@@ -234,7 +238,7 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
         (by cxx_omega) (by cxx_omega)
         (fun d hd e => by have := hxs1 d ((vectorData_iff (hfA xb (by cxx_omega)) _ d).1 hd) _ e; cxx_omega)
         (fun d hd e => by have := hxs1 d ((vectorData_iff (hfA xb (by cxx_omega)) _ d).1 hd) _ e; cxx_omega))
-    obtain ⟨zs, sz, hz2, hwz, hvz, hx2, -, hwf2, hn2', hf2, hs2⟩ := h2
+    obtain ⟨zs, sz, hz2, hwz, hvz, hx2, -, hwf2, hn2', hf2, hs2, -⟩ := h2
     have hk2 : ∀ b, b < A.next → b ≠ M1.next + 1 → M2.val b = A.val b := hf2
     have hvz' := hval_sq zs sz hwz hvz
     obtain ⟨w0, w1, hw⟩ := alloc_bigint_read M2
@@ -247,7 +251,7 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
           have := hnst d hd c e
           rw [hA2 c (by cxx_omega), hk2 c (by cxx_omega) (by cxx_omega), hfA c (by cxx_omega)])) (Or.inl rfl) hnl w0 w1 hw
         (by cxx_omega) (fun d hd e => by have := hnst d ((vectorData_iff hnv2 _ d).1 hd) _ e; cxx_omega))
-    obtain ⟨q, sq, hq3, hwq, hvq, -, hwf3, hn3, hf3, hs3⟩ := h3
+    obtain ⟨q, sq, hq3, hwq, hvq, -, hwf3, hn3, hf3, hs3, -⟩ := h3
     simp only [Mem.allocate_next] at hn3 hf3 hs3
     have hsq : sq = 0 := sign_zero_of_nonneg q sq hwq (by rw [hvq]; simp; cxx_omega)
     subst hsq
@@ -264,7 +268,7 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
         (bigIntAt_frame hz2 hwf2 hk3) hq3 hwz hwq (Nat.le_refl _) (by rw [hvz', hvq']; exact hfit2)
         (by have := length_le_of_value_le q ns hwq.1 (by rw [hvq']; cxx_omega); cxx_omega) t0 t1 ht83 (by cxx_omega)
         (fun d hd e => by have := hs2 d ((vectorData_iff (hk3 _ (by cxx_omega)) _ d).1 hd) _ e; cxx_omega))
-    obtain ⟨ps, sp, hp4, hwp, hvp, hwf4, hn4, hf4, hs4⟩ := h4
+    obtain ⟨ps, sp, hp4, hwp, hvp, hwf4, hn4, hf4, hs4, -⟩ := h4
     have hk41 : ∀ b, b < m.next → M4.val b = m.val b := fun b hb => by
       rw [hf4 b (by cxx_omega) (by cxx_omega), hk31 b hb]
     have hpv : value ps = value xs ^ (2 * (value ns / 2)) := by
@@ -279,7 +283,7 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
         (by cxx_omega) (by cxx_omega) v0 v1 (by rw [Mem.read_of_val_eq (hk41 rb hrb)]; exact hret) (by cxx_omega) hrx
         (fun d hd e => by have := hs4 d hd _ e; cxx_omega)
         (fun d hd e => hrsx d ((vectorData_iff (hk41 xb hxb) _ d).1 hd) e))
-    obtain ⟨ys, sy, hy5, hwy, hvy, -, -, hwf5, hn5, hf5, hs5⟩ := h5
+    obtain ⟨ys, sy, hy5, hwy, hvy, -, -, hwf5, hn5, hf5, hs5, hpath5⟩ := h5
     have o8 : ObjIn M5 M1.next ps sp M3.next M4.next :=
       (show ObjIn M4 M1.next ps sp M3.next M4.next from ⟨hp4, fun d hd c hc =>
         ⟨hs4 d hd c hc, vectorData_blk_lt hp4.1 hd hwf4 c hc⟩⟩).keep (fun c hc => hf5 c (by cxx_omega) (by cxx_omega))
@@ -307,13 +311,14 @@ theorem pow_recursive_correct (k : Nat) (xb : Nat) (xp : List Nat) (nb : Nat)
       rw [hf8 c h2 (by cxx_omega), hf7 c h3 (by cxx_omega), hf6 c h1 (by cxx_omega)]
     have hrv : M8.val rb = M5.val rb := hkD rb (by cxx_omega) (by cxx_omega) (by cxx_omega) (Or.inl (by cxx_omega))
     refine finish M8 ys sy hwf8 (by cxx_omega) (fun c hc hne => ?_) (bigIntAt_congr hy5 hrv (fun d hd c e => ?_)) hwy ?_
-      (fun d hd c e => ?_)
+      (fun d hd c e => ?_) ?_
     · rw [hkD c (by cxx_omega) (by cxx_omega) (by cxx_omega) (Or.inl hc), hf5 c (by cxx_omega) hne, hf4 c (by cxx_omega) (by cxx_omega),
         hk3 c (by cxx_omega), hk2 c (by cxx_omega) (by cxx_omega), hfA c hc]
     · have := hs5 d hd c e; exact hkD c (by cxx_omega) (by cxx_omega) (by cxx_omega) (Or.inr this)
     · rw [hvy, hvp, hvz, int_sq_pow, hvq', ← Int.pow_succ]
       congr 1; cxx_omega
     · have := hs5 d ((vectorData_iff hrv _ d).1 hd) c e; cxx_omega
+    · intro q hq; rw [Mem.read_of_val_eq hrv, hpath5 q hq, Mem.read_of_val_eq (hk41 rb hrb)]
 
 set_option maxRecDepth 8000 in
 set_option maxHeartbeats 20000000 in
@@ -343,12 +348,12 @@ theorem pow_correct (xb : Nat) (xp : List Nat) (nb : Nat) (np : List Nat)
     refine wp_consequence (fun _ M1 h => ?_) (fun _ _ h => h)
       (pow_recursive_correct (value ns) xb xp nb np rb rp xs ns sx m hwf hx hn hwx hwn (Nat.le_refl _) hfit
         hnl v0 v1 hret hrx hrsx)
-    obtain ⟨ys, sy, hy, hwy, hvy, hwf1, hn1, hf1, hs1⟩ := h
+    obtain ⟨ys, sy, hy, hwy, hvy, hwf1, hn1, hf1, hs1, hp1⟩ := h
     refine SignParityProofs.set_sign_correct rb rp ys sy M1 hy hwy hwf1 s' hs' _ _
-      (fun M2 hy2 hwy2 hv2 hwf2 hn2 hf2 hd2 => ?_)
+      (fun M2 hy2 hwy2 hv2 hwf2 hn2 hf2 hd2 hp2 => ?_)
     have habs : (value ys : Int) = (toInt xs sx ^ value ns).natAbs := by rw [← hvy, natAbs_toInt]
     refine ⟨ys, _, hy2, hwy2, ?_, hwf2, by cxx_omega, fun b hb hne => by rw [hf2 b hne, hf1 b hb hne],
-      fun d hd c e => ?_⟩
+      fun d hd c e => ?_, fun q hq => by rw [hp2 q hq, hp1 q hq]⟩
     · rw [hv2, habs]
       rcases hs' with rfl | rfl
       · simp only [show ¬((0 : BitVec 8) = 1) by decide, ite_false]; have := h0 rfl; cxx_omega

@@ -350,8 +350,9 @@ theorem remove_trailing_zeros_correct (p : Ptr) (xs : List (BitVec W)) (m : Mem)
 
 /-- **`normalize()`** on a `BigInt` object at `this` whose vector holds `xs` and whose sign is `s`:
 the trailing zero limbs go, and the sign becomes `Plus` (0) when nothing is left. The memory is kept but for `this`
-and the vector's storage (`KeepsExcept`). -/
-theorem normalize_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
+and the vector's storage (`KeepsExcept`), and the rest of the block of `this` (the paths disjoint from `tp`) reads the
+same. -/
+theorem normalize_paths (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
     (hwf : m.wf) (hv : vectorAt 64 m (.loc tb (tp ++ [0])) (xs.map Storable.toVal))
     (hs : m.read (.loc tb (tp ++ [1])) = some (.bv 8 s)) :
     wpOk (Cpp.yabil.bigint.BigInt.normalize (.loc tb tp)) (fun _ m' =>
@@ -359,7 +360,8 @@ theorem normalize_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s :
         m'.read (.loc tb (tp ++ [1])) = some (.bv 8 (if ys = [] then 0 else s)) ∧
         value ys = value xs ∧ Normalized ys ∧ ys.length ≤ xs.length ∧
         KeepsExcept (vectorBlocks m (.loc tb (tp ++ [0]))) m m' ∧
-        (∀ d, vectorData m (.loc tb (tp ++ [0])) d → vectorData m' (.loc tb (tp ++ [0])) d)) m := by
+        (∀ d, vectorData m (.loc tb (tp ++ [0])) d → vectorData m' (.loc tb (tp ++ [0])) d) ∧
+        (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))) m := by
   cxx_vcgen [Cpp.yabil.bigint.BigInt.normalize, Cpp.yabil.bigint.BigInt.is_zero]
   simp only [Ptr.field_loc]
   refine wp_consequence (fun _ m1 h => ?_) (fun _ _ h => h)
@@ -384,12 +386,14 @@ theorem normalize_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s :
           m2.read (.loc tb (tp ++ [1])) = some (.bv 8 (if ys' = [] then 0 else s)) ∧
           value ys' = value xs ∧ Normalized ys' ∧ ys'.length ≤ xs.length ∧
           KeepsExcept (vectorBlocks m (.loc tb (tp ++ [0]))) m m2 ∧
-          (∀ d, vectorData m (.loc tb (tp ++ [0])) d → vectorData m2 (.loc tb (tp ++ [0])) d) := by
+          (∀ d, vectorData m (.loc tb (tp ++ [0])) d → vectorData m2 (.loc tb (tp ++ [0])) d) ∧
+          (∀ q, PathDisjoint tp q → m2.read (.loc tb q) = m.read (.loc tb q)) := by
     intro t ht
     obtain ⟨m2, hw2⟩ := Mem.write_exists m1 tb (tp ++ [1]) (Storable.toVal t) _ hs1
     refine ⟨m2, hw2, ys, vectorAt_write_disjoint hv1 hw2 hdis, by rw [Mem.read_write_same _ _ _ _ _ hw2, ht]; rfl,
       hval, hnorm, hlen, hk1.write hw2 (fun _ => Or.inl rfl),
-      fun d hd => vectorData_write_disjoint (hvd1 d hd) hw2 hdis⟩
+      fun d hd => vectorData_write_disjoint (hvd1 d hd) hw2 hdis, fun q hq => ?_⟩
+    rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr (hq.append_left 1)), hpath1 _ _ rfl _ (hq.append_left 0)]
   by_cases h0 : ys = []
   · simp only [h0, decide_true, true_implies, not_true_eq_false, false_implies, and_true]
     exact ⟨read_of_read_append hs1, hfin 0 (by simp [h0])⟩
@@ -399,7 +403,8 @@ theorem normalize_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s :
 /-- **`BigInt(std::vector<bigint_base_t> &&raw_data, Sign sign)`**, constructing in the live object
 `this` (a struct of two fields) from a vector `raw` elsewhere: `this` gets the limbs without
 their trailing zeros and the sign (`Plus` for zero), and `raw` is left empty; the other members of `raw`'s object
-keep their values, and the memory is kept but for `this`, `raw` and `raw`'s storage (`KeepsExcept`). -/
+and of the object holding `this` (the paths of their blocks disjoint from `op` and from `tp`) keep their values, and
+the memory is kept but for `this`, `raw` and `raw`'s storage (`KeepsExcept`). -/
 theorem ctor_vector_sign_paths (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (xs : List (BitVec W))
     (s : BitVec 8) (m : Mem) (hwf : m.wf) (v0 v1 : Val) (hthis : m.read (.loc tb tp) = some (.struct [v0, v1]))
     (hraw : vectorAt 64 m (.loc ob op) (xs.map Storable.toVal)) (htob : tb ≠ ob)
@@ -411,7 +416,8 @@ theorem ctor_vector_sign_paths (tb : Nat) (tp : List Nat) (ob : Nat) (op : List 
         m'.read (.loc ob op) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) ∧
         KeepsExcept (fun b => b = tb ∨ vectorBlocks m (.loc ob op) b) m m' ∧
         (∀ d, vectorData m (.loc ob op) d → vectorData m' (.loc tb (tp ++ [0])) d) ∧
-        (∀ q, PathDisjoint op q → m'.read (.loc ob q) = m.read (.loc ob q))) m := by
+        (∀ q, PathDisjoint op q → m'.read (.loc ob q) = m.read (.loc ob q)) ∧
+        (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))) m := by
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«ctor(std::vector<bigint_base_t> &&, Sign)»]
   simp only [Ptr.field_loc]
   have hf0 : m.read (.loc tb (tp ++ [0])) = some v0 := by
@@ -431,8 +437,8 @@ theorem ctor_vector_sign_paths (tb : Nat) (tp : List Nat) (ob : Nat) (op : List 
   have he2 : m2.read (.loc ob op) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
     rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inl htob), he1]
   refine wp_consequence (fun _ m3 h => ?_) (fun _ _ h => h.elim)
-    (normalize_correct tb tp xs s m2 (Mem.wf_write hwf1 hw2) hv2 (Mem.read_write_same _ _ _ _ _ hw2))
-  obtain ⟨ys, hv3, hs3, hval, hnorm, _, hk3, hvd3⟩ := h
+    (normalize_paths tb tp xs s m2 (Mem.wf_write hwf1 hw2) hv2 (Mem.read_write_same _ _ _ _ _ hw2))
+  obtain ⟨ys, hv3, hs3, hval, hnorm, _, hk3, hvd3, hp3⟩ := h
   obtain ⟨d0, hd0⟩ := vectorAt_data hraw
   have hd0m2 := vectorData_write_disjoint (hvd1 d0 hd0) hw2 hdis
   have hd0ob := vectorData_block_ne_self hraw hd0
@@ -445,7 +451,9 @@ theorem ctor_vector_sign_paths (tb : Nat) (tp : List Nat) (ob : Nat) (op : List 
   refine ⟨ys, hv3, hs3, hval, hnorm, ?_, hk,
     fun d hd => by rw [vectorData_unique hd hd0]; exact hvd3 d0 (vectorData_write_disjoint (hvd1 d0 hd0) hw2 hdis),
     fun q hq => by
-      rw [Mem.read_of_val_eq hob3, Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inl htob), hpathO q hq]⟩
+      rw [Mem.read_of_val_eq hob3, Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inl htob), hpathO q hq],
+    fun q hq => by
+      rw [hp3 q hq, Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr (hq.append_left 1)), hpath1 _ (hq.append_left 0)]⟩
   rw [Mem.read_of_val_eq hob3, he2]
 
 /-- **`BigInt(std::vector<bigint_base_t> &&raw_data, Sign sign)`**, constructing in the live object
@@ -465,7 +473,7 @@ theorem ctor_vector_sign_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : Lis
         (∀ d, vectorData m (.loc ob op) d → vectorData m' (.loc tb (tp ++ [0])) d)) m := by
   refine wp_consequence (fun r m' h => ?_) (fun _ _ h => h)
     (ctor_vector_sign_paths tb tp ob op xs s m hwf v0 v1 hthis hraw htob hsep)
-  obtain ⟨ys, h1, h2, h3, h4, h5, h6, h7, -⟩ := h
+  obtain ⟨ys, h1, h2, h3, h4, h5, h6, h7, -, -⟩ := h
   exact ⟨ys, h1, h2, h3, h4, h5, h6, h7⟩
 
 /-! ## `get_greater_lower_unsigned` -/
@@ -629,9 +637,9 @@ macro "bigint_op_add_branch" : tactic => `(tactic| (
     refine ⟨_, hsx3, sx, by simp, ?_⟩
     have hret3 : m3.read (.loc rb rp) = some (.struct [v0, v1]) := by rw [Mem.read_of_val_eq (hf3' _ hrb), hret]
     refine wp_consequence (fun _ m4 h => ?_) (fun _ _ h => h.elim)
-      (ctor_vector_sign_correct rb rp m.next [] zs sx m3 hwf3 v0 v1 hret3 hvz (by cxx_omega)
+      (ctor_vector_sign_paths rb rp m.next [] zs sx m3 hwf3 v0 v1 hret3 hvz (by cxx_omega)
         (fun d hd e => by have := hfresh3 d hd rb e; cxx_omega))
-    obtain ⟨zs', hvz4, hsz4, hzv', hnz', hraw4, hk4', hvd4⟩ := h
+    obtain ⟨zs', hvz4, hsz4, hzv', hnz', hraw4, hk4', hvd4, -, hp4⟩ := h
     have hwf4 := hk4'.wf
     have hn4 := hk4'.next_le
     have hk4 : KeepsExcept (· = rb) m m4 := by cxx_kept
@@ -676,7 +684,10 @@ macro "bigint_op_add_branch" : tactic => `(tactic| (
           simp [Mem.val_deallocate, show rb ≠ m.next by cxx_omega, show rb ≠ m1.next by cxx_omega,
             show rb ≠ m.next + 1 by cxx_omega, hm5])
         rw [vectorData_unique hdm (hvd4 d0 hd0)] at hb'
-        have := hfresh3 d0 hd0 b' hb'; cxx_omega⟩
+        have := hfresh3 d0 hd0 b' hb'; cxx_omega, fun q hq => by
+        rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_deallocate_other (by cxx_omega),
+          Mem.read_deallocate_other (by cxx_omega), Mem.read_of_val_eq (hm5 rb), hp4 q hq,
+          Mem.read_of_val_eq (hf3' rb hrb)]⟩
     · have h5 : vectorAt 64 m5 (.loc rb (rp ++ [0])) (zs'.map Storable.toVal) :=
         vectorAt_frame hvz4 hwf4 (fun b _ => hm5 b)
       refine vectorAt_deallocate_struct (vectorAt_deallocate_struct (vectorAt_deallocate_struct h5
@@ -805,9 +816,9 @@ macro "bigint_op_sub_branch" : tactic => `(tactic| (
       rw [hf4 b (by cxx_omega) (by cxx_omega), hf3' b (by cxx_omega), hf2' b (by cxx_omega), hf1' b hb]
     have hret4 : m4.read (.loc rb rp) = some (.struct [v0, v1]) := by rw [Mem.read_of_val_eq (hf4' _ hrb), hret]
     refine wp_consequence (fun _ m5 h => ?_) (fun _ _ h => h.elim)
-      (ctor_vector_sign_correct rb rp m1.next [] zs _ m4 hwf4 v0 v1 hret4 hvz (by cxx_omega)
+      (ctor_vector_sign_paths rb rp m1.next [] zs _ m4 hwf4 v0 v1 hret4 hvz (by cxx_omega)
         (fun d hd e => by have := hfresh4 d hd rb e; cxx_omega))
-    obtain ⟨zs', hvz5, hsz5, hzv', hnz', hraw5, hk5', hvd5⟩ := h
+    obtain ⟨zs', hvz5, hsz5, hzv', hnz', hraw5, hk5', hvd5, -, hp5⟩ := h
     have hwf5 := hk5'.wf
     have hn5 := hk5'.next_le
     have hk5 : KeepsExcept (· = rb) m m5 := by cxx_kept
@@ -852,7 +863,10 @@ macro "bigint_op_sub_branch" : tactic => `(tactic| (
           simp [Mem.val_deallocate, show rb ≠ m.next by cxx_omega, show rb ≠ m1.next by cxx_omega,
             show rb ≠ m2.next by cxx_omega, show rb ≠ m1.next + 1 by cxx_omega, hm6])
         rw [vectorData_unique hdm (hvd5 d0 hd0)] at hb'
-        have := hfresh4 d0 hd0 b' hb'; cxx_omega⟩
+        have := hfresh4 d0 hd0 b' hb'; cxx_omega, fun q hq => by
+        rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_deallocate_other (by cxx_omega),
+          Mem.read_deallocate_other (by cxx_omega), Mem.read_deallocate_other (by cxx_omega),
+          Mem.read_of_val_eq (hm6 rb), hp5 q hq, Mem.read_of_val_eq (hf4' rb hrb)]⟩
     · have h6 : vectorAt 64 m6 (.loc rb (rp ++ [0])) (zs'.map Storable.toVal) :=
         vectorAt_frame hvz5 hwf5 (fun b _ => hm6 b)
       refine vectorAt_deallocate_struct (vectorAt_deallocate_struct (vectorAt_deallocate_struct
@@ -869,7 +883,8 @@ macro "bigint_op_sub_branch" : tactic => `(tactic| (
 /-- **`BigInt::operator+`**: for `BigInt` objects `x` (`this`) and `y` (`other`) whose
 limb vectors are normalized (the class invariant every constructor establishes) and whose sign is
 `Plus` or `Minus`, `x + y`, constructed in the return slot `ret`, is in canonical form and stands
-for the integer sum; `x` and `y` are unchanged, and the memory is kept but for `ret`'s block (`KeepsExcept`). -/
+for the integer sum; `x` and `y` are unchanged, the memory is kept but for `ret`'s block (`KeepsExcept`), and the rest
+of that block (the paths disjoint from `rp`) reads the same. -/
 theorem operator_plus_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (rb : Nat) (rp : List Nat)
     (xs ys : List (BitVec W)) (sx sy : BitVec 8) (m : Mem) (hwf : m.wf)
     (hx : bigIntAt m tb tp xs sx) (hy : bigIntAt m ob op ys sy) (hnx : Normalized xs) (hny : Normalized ys)
@@ -881,7 +896,8 @@ theorem operator_plus_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List N
       ∃ zs : List (BitVec W), ∃ sz : BitVec 8, bigIntAt m' rb rp zs sz ∧ WellFormed zs sz ∧
         toInt zs sz = toInt xs sx + toInt ys sy ∧ bigIntAt m' tb tp xs sx ∧ bigIntAt m' ob op ys sy ∧
         KeepsExcept (· = rb) m m' ∧
-        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b')) m := by
+        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+        (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))) m := by
   obtain ⟨hvx, hsx⟩ := hx
   obtain ⟨hvy, hsy⟩ := hy
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator+»]
@@ -920,7 +936,8 @@ theorem operator_minus_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List 
       (fun _ m' => ∃ zs : List (BitVec W), ∃ sz : BitVec 8, bigIntAt m' rb rp zs sz ∧ WellFormed zs sz ∧
         toInt zs sz = toInt xs sx - toInt ys sy ∧ bigIntAt m' tb tp xs sx ∧ bigIntAt m' ob op ys sy ∧
         KeepsExcept (· = rb) m m' ∧
-        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b')) m := by
+        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+        (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))) m := by
   obtain ⟨hvx, hsx⟩ := hx
   obtain ⟨hvy, hsy⟩ := hy
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator-(const BigInt &) const»]

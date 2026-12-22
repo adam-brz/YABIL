@@ -1,5 +1,5 @@
 /-
-Proofs about the increment and decrement of BigInt (libs/bigint/src/BigIntArithmeticOperators.cpp:218-290,
+Proofs about the increment and decrement of BigInt (libs/bigint/src/BigIntArithmeticOperators.cpp:218-283,
 `operator++()`, `operator--()`, `operator++(int)`, `operator--(int)`; libs/bigint/src/arithmetic/Add.cpp:21,
 `increment_unsigned`), for 64- and 32-bit limbs. `increment_unsigned` carries through the limbs in place and pushes a
 limb 1 when every limb was `2^W - 1`; the operators grow or shrink the magnitude by the sign (`decrement_unsigned` then
@@ -327,15 +327,17 @@ theorem increment_unsigned_correct (n : Ptr) (ns : List (BitVec W)) (m : Mem) (h
         cxx_omega
 
 /-- What a change of `this` in place (`++`, `--`) leaves of the memory: it stays well-formed, only the block of `this`
-and its old storage change below `m.next`, and its storage is the old one or a new block. -/
+and its old storage change below `m.next`, its storage is the old one or a new block, and the rest of the block of
+`this` (the paths disjoint from `tp`) reads the same. -/
 abbrev Changes (m : Mem) (tb : Nat) (tp : List Nat) (m' : Mem) : Prop :=
   m'.wf ∧ m.next ≤ m'.next ∧
     (∀ b, b < m.next → b ≠ tb → (∀ d₀, vectorData m (.loc tb (tp ++ [0])) d₀ → d₀.block ≠ some b) →
       m'.val b = m.val b) ∧
     (∀ d b, vectorData m' (.loc tb (tp ++ [0])) d → d.block = some b → b < m.next →
-      vectorData m (.loc tb (tp ++ [0])) d)
+      vectorData m (.loc tb (tp ++ [0])) d) ∧
+    (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))
 
-/-- `this` canonical for `n` after a change in place. -/
+/-- `this` canonical for `n` after a change in place (`Changes`). -/
 abbrev StepPost (m : Mem) (tb : Nat) (tp : List Nat) (n : Int) (m' : Mem) : Prop :=
   ∃ zs : List (BitVec W), ∃ sz : BitVec 8, bigIntAt m' tb tp zs sz ∧ WellFormed zs sz ∧ toInt zs sz = n ∧
     Changes m tb tp m'
@@ -352,7 +354,8 @@ theorem inc_member (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec
   obtain ⟨_, zs, hv', hval, hnz, _, hwf', hn', hfr, hold, hpath⟩ := h
   have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
   exact ⟨zs, ⟨hv', by rw [hpath _ _ rfl _ hdis]; exact hx.2⟩, hnz, hval, hwf', hn',
-    fun b hb hne hbd => hfr b hb (by simp [Ptr.block]; cxx_omega) hbd, hold⟩
+    fun b hb hne hbd => hfr b hb (by simp [Ptr.block]; cxx_omega) hbd, hold,
+    fun q hq => hpath _ _ rfl q (hq.append_left 0)⟩
 
 /-- `decrement_unsigned(data)` then `normalize()` on a `BigInt` object worth more than 0 in magnitude: the sign
 stays, or becomes `Plus` when nothing is left. -/
@@ -370,15 +373,15 @@ theorem dec_member (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec
   obtain ⟨_, ns', hv1, _, hval1, hwf1, hn1, hfr1, hd1⟩ := h
   have hm1tb : m1.val tb = M.val tb := hfr1 tb htb (fun d' hd' => by rw [vectorData_unique hd' hd]; exact hdn)
   have hs1 : m1.read (.loc tb (tp ++ [1])) = some (.bv 8 s) := by rw [Mem.read_of_val_eq hm1tb]; exact hs
-  refine wp_consequence (fun _ m2 h2 => hq m2 ?_) (fun _ _ h => h.elim) (normalize_correct tb tp ns' s m1 hwf1 hv1 hs1)
-  obtain ⟨ys, hv2, hs2, hval2, hn2, _, hk2, hd2⟩ := h2
+  refine wp_consequence (fun _ m2 h2 => hq m2 ?_) (fun _ _ h => h.elim) (normalize_paths tb tp ns' s m1 hwf1 hv1 hs1)
+  obtain ⟨ys, hv2, hs2, hval2, hn2, _, hk2, hd2, hp2⟩ := h2
   have hwf2 := hk2.wf
   have hn2' := hk2.next_le
   have hfr2 := objectBlocks_val hk2
   have hback : ∀ d₀, vectorData m1 (.loc tb (tp ++ [0])) d₀ → vectorData M (.loc tb (tp ++ [0])) d₀ := fun d₀ hd₀ =>
     vectorData_frame hd₀ (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hm1tb.symm)
   refine ⟨ys, ⟨hv2, hs2⟩, hn2, by rw [hval2, hval1], hwf2, by cxx_omega, fun b hb hne hbd => ?_,
-    fun d' b hd' _ _ => ?_⟩
+    fun d' b hd' _ _ => ?_, fun q hq => by rw [hp2 q hq, Mem.read_of_val_eq hm1tb]⟩
   · rw [hfr2 b (by cxx_omega) hne (fun d₀ hd₀ => hbd d₀ (hback d₀ hd₀)), hfr1 b hb hbd]
   · rw [vectorData_unique hd' (hd2 d (hd1 d hd))]; exact hd
 
@@ -386,15 +389,16 @@ theorem dec_member (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec
 theorem Changes.of_write_sign {tb : Nat} {tp : List Nat} {m m1 m' : Mem} {x : Val} {l : List Val}
     (hv : vectorAt 64 m (.loc tb (tp ++ [0])) l) (hw : m.write (.loc tb (tp ++ [1])) x = some m1)
     (h : Changes m1 tb tp m') : Changes m tb tp m' := by
-  obtain ⟨hwf', hn', hfr, hold⟩ := h
+  obtain ⟨hwf', hn', hfr, hold, hpath⟩ := h
   have hdis : PathDisjoint (tp ++ [0]) (tp ++ [1]) := PathDisjoint.append_singleton (by decide)
   have hn1 : m1.next = m.next := Mem.write_next _ _ _ _ hw
   obtain ⟨d, hd⟩ := vectorAt_data hv
   have hd1 := vectorData_write_disjoint hd hw hdis
-  refine ⟨hwf', by cxx_omega, fun b hb hne hbd => ?_, fun d' b hd' hb hbl => ?_⟩
+  refine ⟨hwf', by cxx_omega, fun b hb hne hbd => ?_, fun d' b hd' hb hbl => ?_, fun q hq => ?_⟩
   · rw [hfr b (by cxx_omega) hne (fun d₀ hd₀ => by rw [vectorData_unique hd₀ hd1]; exact hbd d hd),
       Mem.val_write_other _ _ _ _ _ _ hw (Ne.symm hne)]
   · rw [vectorData_unique (hold d' b hd' hb (by cxx_omega)) hd1]; exact hd
+  · rw [hpath q hq, Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inr (hq.append_left 1))]
 
 /-- The body of `operator++()` and `operator++(int)` on a canonical `BigInt` object: by its sign, the magnitude grows
 or shrinks. -/
@@ -516,7 +520,8 @@ theorem preDecrement_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (
   exact dec_body tb tp xs sx m hwf hx hw hxl _ _ (fun _ h => h)
 
 /-- What `x++` and `x--` leave: the copy in `ret` holds the old limbs and sign, in fresh storage, and `this` is
-canonical for `n`, changed in place; below `m.next` only the blocks of `this`, its old storage and `ret` change. -/
+canonical for `n`, changed in place; below `m.next` only the blocks of `this`, its old storage and `ret` change, and
+the rest of the block of `this` (the paths disjoint from `tp`) and of `ret` (disjoint from `rp`) reads the same. -/
 abbrev PostfixPost (m : Mem) (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : List (BitVec W))
     (sx : BitVec 8) (n : Int) (m' : Mem) : Prop :=
   bigIntAt m' rb rp xs sx ∧ (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b) ∧
@@ -525,17 +530,20 @@ abbrev PostfixPost (m : Mem) (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Na
       (∀ b, b < m.next → b ≠ tb → b ≠ rb → (∀ d₀, vectorData m (.loc tb (tp ++ [0])) d₀ → d₀.block ≠ some b) →
         m'.val b = m.val b) ∧
       (∀ d b, vectorData m' (.loc tb (tp ++ [0])) d → d.block = some b → b < m.next →
-        vectorData m (.loc tb (tp ++ [0])) d)
+        vectorData m (.loc tb (tp ++ [0])) d) ∧
+      (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q)) ∧
+      (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))
 
 /-- The copy constructor into `ret`, then a change of `this` in place: the copy stays. -/
 theorem copy_then_step (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : List (BitVec W)) (sx : BitVec 8)
     (m : Mem) (hwf : m.wf) (hx : bigIntAt m tb tp xs sx) (hrb : rb < m.next) (hrt : rb ≠ tb)
     (hsep : ∀ d, vectorData m (.loc tb (tp ++ [0])) d → d.block ≠ some rb) (n : Int) (m1 m' : Mem)
     (h1 : bigIntAt m1 rb rp xs sx ∧ m1.wf ∧ m.next ≤ m1.next ∧ (∀ b, b < m.next → b ≠ rb → m1.val b = m.val b) ∧
-      (∀ d, vectorData m1 (.loc rb (rp ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b))
+      (∀ d, vectorData m1 (.loc rb (rp ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b) ∧
+      (∀ q, PathDisjoint rp q → m1.read (.loc rb q) = m.read (.loc rb q)))
     (hS : StepPost m1 tb tp n m') : PostfixPost m tb tp rb rp xs sx n m' := by
-  obtain ⟨hr1, hwf1, hn1, hfr1, hfresh1⟩ := h1
-  obtain ⟨zs, sz, hz, hwz, hval, hwf', hn', hfr', hold'⟩ := hS
+  obtain ⟨hr1, hwf1, hn1, hfr1, hfresh1, hpr1⟩ := h1
+  obtain ⟨zs, sz, hz, hwz, hval, hwf', hn', hfr', hold', hpath'⟩ := hS
   obtain ⟨d, hd⟩ := vectorAt_data hx.1
   have hdl := vectorData_blk_lt hx.1 hd hwf
   have htb : tb < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx.1 hwf; simp at he; cxx_omega
@@ -548,7 +556,9 @@ theorem copy_then_step (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs
         rw [vectorData_unique hd₀ hd1] at e; have := hdl b e; have := hfresh1 d' hd' b hb; cxx_omega)),
     fun d' hd' => hfresh1 d' (vectorData_frame hd' (fun b hb => by
       simp [Ptr.block] at hb; subst hb; exact hm'rb.symm)),
-    zs, sz, hz, hwz, hval, hwf', by cxx_omega, fun b hb hne hner hbd => ?_, fun d' b hd' hb hbl => ?_⟩
+    zs, sz, hz, hwz, hval, hwf', by cxx_omega, fun b hb hne hner hbd => ?_, fun d' b hd' hb hbl => ?_,
+    fun q hq => by rw [hpath' q hq, Mem.read_of_val_eq (hfr1 _ htb (Ne.symm hrt))],
+    fun q hq => by rw [Mem.read_of_val_eq hm'rb, hpr1 q hq]⟩
   · rw [hfr' b (by cxx_omega) hne (fun d₀ hd₀ => by rw [vectorData_unique hd₀ hd1]; exact hbd d hd), hfr1 b hb hner]
   · rw [vectorData_unique (hold' d' b hd' hb (by cxx_omega)) hd1]; exact hd
 
@@ -563,7 +573,7 @@ theorem postIncrement_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List N
       PostfixPost m tb tp rb rp xs sx (toInt xs sx + 1) m') m := by
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator++(int)»]
   refine wp_consequence (fun _ m1 h => ?_) (fun _ _ h => h.elim)
-    (CtorProofs.ctor_copy_correct rb rp tb tp xs sx m hwf hx v0 v1 hret hrt hsep)
+    (CtorProofs.ctor_copy_paths rb rp tb tp xs sx m hwf hx v0 v1 hret hrt hsep)
   have hm1tb : m1.val tb = m.val tb := h.2.2.2.1 tb
     (by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx.1 hwf; simp at he; cxx_omega) (Ne.symm hrt)
   have hx1 : bigIntAt m1 tb tp xs sx := bigIntAt_congr hx hm1tb (fun d hd b hb =>
@@ -582,7 +592,7 @@ theorem postDecrement_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List N
       PostfixPost m tb tp rb rp xs sx (toInt xs sx - 1) m') m := by
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator--(int)», Cpp.yabil.bigint.BigInt.is_zero]
   refine wp_consequence (fun _ m1 h => ?_) (fun _ _ h => h.elim)
-    (CtorProofs.ctor_copy_correct rb rp tb tp xs sx m hwf hx v0 v1 hret hrt hsep)
+    (CtorProofs.ctor_copy_paths rb rp tb tp xs sx m hwf hx v0 v1 hret hrt hsep)
   have hm1tb : m1.val tb = m.val tb := h.2.2.2.1 tb
     (by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hx.1 hwf; simp at he; cxx_omega) (Ne.symm hrt)
   have hx1 : bigIntAt m1 tb tp xs sx := bigIntAt_congr hx hm1tb (fun d hd b hb =>

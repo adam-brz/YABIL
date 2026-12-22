@@ -43,3 +43,8 @@ TEST_F(BigIntIsPowerOf2_tests, PowerOf2)
         EXPECT_TRUE(n.is_power_of_2());
     }
 }
+
+TEST_F(BigIntIsPowerOf2_tests, NegativePowerOf2)
+{
+    EXPECT_TRUE(BigInt(-8).is_power_of_2());
+}

@@ -1,7 +1,35 @@
 #include <gtest/gtest.h>
 #include <yabil/bigint/BigInt.h>
+#include <yabil/bigint/BigIntGlobalConfig.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 using namespace yabil::bigint;
+
+namespace
+{
+
+/// A number of exactly \p digit_count pseudo-random digits.
+BigInt number_with_digits(const std::size_t digit_count, std::uint64_t seed)
+{
+    std::vector<bigint_base_t> digits(digit_count);
+    for (auto &digit : digits)
+    {
+        seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+        digit = static_cast<bigint_base_t>(seed >> 13);
+    }
+    if (!digits.empty())
+    {
+        digits.back() |= 1;
+    }
+    return BigInt(std::move(digits));
+}
+
+}  // namespace
 
 class BigIntMulOperator_tests : public ::testing::Test
 {
@@ -248,4 +276,52 @@ TEST_F(BigIntMulOperator_tests, mulAEqualB)
     const auto result = a * b;
     EXPECT_EQ(expected, result);
     EXPECT_EQ(expected, b * a);
+}
+
+TEST_F(BigIntMulOperator_tests, mulWithKaratsubaThresholdBelowFourGivesProduct)
+{
+    [](auto &config)
+    {
+        if constexpr (std::is_const_v<decltype(config.karatsuba_threshold)>)
+        {
+            GTEST_SKIP() << "Thresholds are compile-time constants in this build.";
+        }
+        else
+        {
+            std::vector<BigInt> numbers;
+            for (const std::size_t digit_count : {0, 1, 2, 3, 4, 5, 8, 13, 20})
+            {
+                numbers.push_back(number_with_digits(digit_count, 100 + digit_count));
+            }
+            std::vector<BigInt> expected;
+            for (const auto &a : numbers)
+            {
+                for (const auto &b : numbers)
+                {
+                    expected.push_back(a * b);
+                }
+            }
+
+            const auto default_threshold = config.karatsuba_threshold;
+            std::vector<std::vector<BigInt>> products;
+            for (std::size_t threshold = 0; threshold < 4; ++threshold)
+            {
+                config.karatsuba_threshold = threshold;
+                auto &threshold_products = products.emplace_back();
+                for (const auto &a : numbers)
+                {
+                    for (const auto &b : numbers)
+                    {
+                        threshold_products.push_back(a * b);
+                    }
+                }
+            }
+            config.karatsuba_threshold = default_threshold;
+
+            for (const auto &threshold_products : products)
+            {
+                EXPECT_EQ(expected, threshold_products);
+            }
+        }
+    }(BigIntGlobalConfig::instance());
 }

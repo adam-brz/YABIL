@@ -1,7 +1,8 @@
 /-
 `BigInt::operator%(bigint_base_t) const` (libs/bigint/src/BigIntArithmeticOperators.cpp:101), for 64- and 32-bit limbs:
-the remainder of the magnitude by one limb, by Horner's rule over the limbs from the most significant one (a const
-reverse iterator). A divisor above `2^(W/2)` takes the double-width loop; a smaller one takes two half-limb steps per limb.
+the remainder of the absolute value by one limb (the sign is ignored), by Horner's rule over the limbs from the most
+significant one (a const reverse iterator). A divisor above `2^(W/2)` takes the double-width loop; a smaller one takes
+two half-limb steps per limb.
 -/
 import Gen.Bigint
 import CxxTactic
@@ -166,8 +167,8 @@ theorem iter_test_eq {β : Type} {V : Val} {pb : Nat} {pp : List Nat} {l : List 
   exact h
 
 /-- **`x % other`** for a limb `other ≠ 0` (`BigInt::operator%(bigint_base_t) const`), on the object `this` whose limb
-vector holds `xs` (normalized or not): the remainder of the magnitude, `value xs % other`. The iterator cells it allocates
-are freed; no existing block changes. -/
+vector holds `xs` (normalized or not): the remainder of the absolute value, `value xs % other`; the sign of `x` is
+ignored (`BigInt(-7) % 3` is 1). The iterator cells it allocates are freed; no existing block changes. -/
 theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (other : BitVec W) (m : Mem)
     (hwf : m.wf) (hx : vectorAt 64 m (.loc tb (tp ++ [0])) (xs.map Storable.toVal)) (h0 : other ≠ 0) :
     wpOk (Cpp.yabil.bigint.BigInt.«operator%(bigint_base_t) const» (.loc tb tp) other)
@@ -313,12 +314,15 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
         simp [Ptr.lastIndex]
         cxx_omega
 
-/-- **`x % other`** for `other = 0`: throws `std::invalid_argument`. -/
-theorem mod_digit_throws_zero (tb : Nat) (tp : List Nat) (m : Mem) (Q : BitVec W → Mem → Prop) (E : Exn → Mem → Prop)
-    (he : ∀ e m', e.type = "std::invalid_argument" → E e m') :
+/-- **`x % other`** for `other = 0`: throws `std::invalid_argument`: the exception object is the only new block and
+no existing block changes. -/
+theorem mod_digit_throws_zero (tb : Nat) (tp : List Nat) (m : Mem) (hwf : m.wf) (Q : BitVec W → Mem → Prop)
+    (E : Exn → Mem → Prop)
+    (hE : ∀ e m', e.type = "std::invalid_argument" → m'.wf → m'.next = m.next + 1 →
+      (∀ b, b < m.next → m'.val b = m.val b) → E e m') :
     wp (Cpp.yabil.bigint.BigInt.«operator%(bigint_base_t) const» (.loc tb tp) 0) Q E m := by
   unfold Cpp.yabil.bigint.BigInt.«operator%(bigint_base_t) const»
   simp only [beq_self_eq_true, ite_true]
-  exact wp_throw_invalid_argument _ _ _ _ _ he
+  exact wp_throw_invalid_argument_frame _ _ _ _ _ hwf hE
 
 end ModDigitProofs

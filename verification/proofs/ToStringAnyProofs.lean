@@ -124,7 +124,7 @@ theorem any_loop_correct (m : Mem) (hwf : m.wf)
   have hbB : (BitVec.ofNat 32 b).toNat = b := by rw [BitVec.toNat_ofNat]; cxx_omega
   refine wp_consequence (fun _ M1 h1 => ?_) (fun _ _ h => h.elim)
     (ctor_unsigned_correct (mc.next + 1) [] (BitVec.ofNat 32 b) 0 (Or.inl rfl) A hwfA v sv hT0)
-  obtain ⟨ys, sy, hY, hwY, hvY, hwf1, hn1, hf1, hs1⟩ := h1
+  obtain ⟨ys, sy, hY, hwY, hvY, hwf1, hn1, hf1, hs1, -⟩ := h1
   have hvY' : toInt ys sy = (b : Int) := by rw [hvY, hbB]; simp [signed]
   have hY0 : ys ≠ [] := fun e => by subst e; simp [toInt, value] at hvY'; cxx_omega
   have hsy : sy = 0 := sign_zero_of_nonneg ys sy hwY (by rw [hvY']; cxx_omega)
@@ -148,7 +148,7 @@ theorem any_loop_correct (m : Mem) (hwf : m.wf)
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
     (divide_correct N [] (mc.next + 1) [] mc.next [] zs ys 0 0 M1 hwf1
       hZ1 hY hwZ hwY (by cxx_omega) (by cxx_omega) hY0 _ _ _ _ hP1)
-  obtain ⟨qs, rs, sq, sr, hq2, hr2, hwq, hwr, htq, htr, hwf2, hn2, hf2, hfq2, hfr2, hap2⟩ := h2
+  obtain ⟨qs, rs, sq, sr, hq2, hr2, hwq, hwr, htq, htr, hwf2, hn2, hf2, hfq2, hfr2, hap2, -⟩ := h2
   have hq' : toInt qs sq = ((value zs / b : Nat) : Int) := by
     rw [htq, toInt_zero, hvY', Int.ofNat_tdiv]
   have hr' : toInt rs sr = ((value zs % b : Nat) : Int) := by
@@ -187,20 +187,18 @@ theorem any_loop_correct (m : Mem) (hwf : m.wf)
       (fun d₀ hd₀ c hc => by
         have := hsZ3 c ⟨d₀, hd₀, hc⟩
         exact ⟨by cxx_omega, fun d hd e => by have := hdq3 d hd c e; cxx_omega⟩))
-  obtain ⟨-, hZ4, he4, hs4, hvd4, hf4, hwf4, hn4, hpN, hpO⟩ := h4
+  obtain ⟨-, hZ4, he4, ⟨⟨-, hs4⟩, -⟩, hvd4, hf4, hwf4, hn4, hpN, hpO⟩ := h4
   have hdis : PathDisjoint ([] ++ [0]) ([] ++ [1]) := PathDisjoint.append_singleton (by decide)
-  have hd00_10 : PathDisjoint ([0] ++ [0]) ([] ++ [1] ++ [0]) :=
-    PathDisjoint.append_left (PathDisjoint.append_left hdis.symm 0).symm 0
-  have hd00_11 : PathDisjoint ([0] ++ [0]) ([] ++ [1] ++ [1]) :=
-    PathDisjoint.append_left (PathDisjoint.append_left hdis.symm 1).symm 0
+  have hd0_10 : PathDisjoint [0] ([] ++ [1] ++ [0]) := (PathDisjoint.append_left hdis.symm 0).symm
+  have hd0_11 : PathDisjoint [0] ([] ++ [1] ++ [1]) := (PathDisjoint.append_left hdis.symm 1).symm
   obtain ⟨dr, hdr⟩ := vectorAt_data hr3.1
   have hf4' : ∀ c, c ≠ N → c ≠ mc.next → (c < m.next ∨ mc.next ≤ c) → M4.val c = M3.val c := fun c h1 h2 h3 =>
     hf4 c h1 h2 (fun d₀ hd₀ e => by
       have := hsZ3 c ⟨d₀, hd₀, e⟩; rcases h3 with h3 | h3 <;> cxx_omega)
   have hr4 : bigIntAt M4 mc.next ([] ++ [1]) rs 0 :=
-    ⟨vectorAt_of_read hr3.1 hdr (hpO _ hd00_10) (fun c hc => by
+    ⟨vectorAt_of_read hr3.1 hdr (hpO _ hd0_10) (fun c hc => by
         have := hdr3 dr hdr c hc; exact hf4' c (by cxx_omega) (by cxx_omega) (Or.inr (by cxx_omega))),
-      by rw [hpO _ hd00_11]; exact hr3.2⟩
+      by rw [hpO _ hd0_11]; exact hr3.2⟩
   -- `r.to<int>()`, `get_digit_char`.
   simp only [Ptr.field_loc]
   refine to_int32_correct mc.next ([] ++ [1]) rs 0 M4 hr4 hwr _ _ ?_
@@ -246,7 +244,7 @@ theorem any_loop_correct (m : Mem) (hwf : m.wf)
   have hP6 : M6.val mc.next = M4.val mc.next := hf6' _ (by cxx_omega) (by cxx_omega) (by cxx_omega)
   have hdr4 : vectorData M4 (.loc mc.next ([] ++ [1] ++ [0])) dr := by
     have h := hdr; unfold vectorData at h ⊢; simp only [Ptr.field_loc] at h ⊢
-    rw [hpO _ (PathDisjoint.append_left hd00_10.symm 0).symm]; exact h
+    rw [hpO _ (PathDisjoint.append_left hd0_10.symm 0).symm]; exact h
   have hdrB : ∀ c, dr.block = some c → M1.next ≤ c ∧ c < M4.next := fun c hc =>
     ⟨hdr3 dr hdr c hc, vectorData_blk_lt hr4.1 hdr4 hwf4 c hc⟩
   have he6 : M6.read (.loc mc.next ([0] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
@@ -421,7 +419,7 @@ theorem to_string_any_correct (nb : Nat) (np : List Nat)
       (fun d hd e => by
         have hd1 := (vectorData_iff (alloc_val _ _ nb (by cxx_omega)) _ d).1 hd
         have := vectorData_blk_lt hx1.1 hd1 hwf1 _ e; cxx_omega))
-  obtain ⟨zs, sz, hZ, hwZ, hvZ, hwf2, hn2, hf2, hs2⟩ := h2
+  obtain ⟨zs, sz, hZ, hwZ, hvZ, hwf2, hn2, hf2, hs2, -⟩ := h2
   simp only [Mem.allocate_next] at hn2 hf2 hs2
   have hsz : sz = 0 := sign_zero_of_nonneg zs sz hwZ (by rw [hvZ]; exact Int.natCast_nonneg _)
   subst hsz

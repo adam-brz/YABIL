@@ -1,5 +1,5 @@
 /-
-Proofs about `impl::inplace_plain_add` and `impl::inplace_plain_sub` (libs/bigint/src/impl/Arithmetic.cpp:73-99), the
+Proofs about `impl::inplace_plain_add` and `impl::inplace_plain_sub` (libs/bigint/src/impl/Arithmetic.cpp:69-97), the
 in-place addition and subtraction `operator+=` and `operator-=` use, for 64- and 32-bit limbs: `add_arrays` or
 `sub_arrays` with the result written over the vector, then `remove_trailing_zeros`.
 -/
@@ -32,12 +32,296 @@ theorem sum_fits (xs ys : List (BitVec W)) (hlast : xs.getLast? = some 0) (hyx :
   have : 2 ^ (W * n) * 2 ≤ 2 ^ (W * n) * 2 ^ W := Nat.mul_le_mul_left _ h6
   cxx_omega
 
+/-- Limbs whose top one is 0, added to themselves: the sum fits in as many limbs. -/
+theorem self_sum_fits (xs : List (BitVec W)) (hlast : xs.getLast? = some 0) :
+    value xs + value xs < 2 ^ (W * xs.length) := by
+  have hne : xs ≠ [] := by rintro rfl; simp at hlast
+  have hxpos : 0 < xs.length := by cases xs with | nil => exact absurd rfl hne | cons _ _ => simp
+  obtain ⟨n, hn⟩ : ∃ n, xs.length = n + 1 := ⟨xs.length - 1, by cxx_omega⟩
+  have hxl : xs[n]'(by cxx_omega) = 0 := by
+    rw [List.getLast?_eq_some_getLast hne, List.getLast_eq_getElem] at hlast
+    simp only [hn, Nat.add_sub_cancel, Option.some.injEq] at hlast; exact hlast
+  have h1 := value_eq_take_last xs n hn
+  rw [hxl] at h1
+  have h2 := value_lt (xs.take n)
+  rw [List.length_take, Nat.min_eq_left (by cxx_omega)] at h2
+  have h5 : 2 ^ (W * xs.length) = 2 ^ (W * n) * 2 ^ W := by rw [hn, Nat.mul_succ, Nat.pow_add]
+  have h6 := two_le_pow W_pos
+  simp at h1
+  rw [h5]
+  have : 2 ^ (W * n) * 2 ≤ 2 ^ (W * n) * 2 ^ W := Nat.mul_le_mul_left _ h6
+  cxx_omega
+
+/-! ## The array loops with all three arrays the same (`x += x`, `x -= x`) -/
+
+/-- The state of both loops of `add_arrays_with_carry(a, …, a, …, a, c)` (one array for both operands and the result)
+after `i` limbs: `a` holds `out`, equal to the old `la` from `i` on (each limb is read twice before it is written),
+`out[0..i) + carry · 2^(W·i) = 2 · a[0..i) + c`, and the array of `a`'s block `rk` has the length it has in `m0`. -/
+def AddInvSelf (m0 : Mem) (ib rk : Nat) (a : Ptr) (la : List (BitVec W)) (c0 : BitVec W) (lo hi : Nat)
+    (cy : BitVec W) (m : Mem) : Prop :=
+  ∃ i : BitVec 64, m.read (.loc ib []) = some (.bv 64 i) ∧ lo ≤ i.toNat ∧ i.toNat ≤ hi ∧ cy.toNat ≤ 1 ∧
+    ∃ out : List (BitVec W), elemsAt m a out ∧ out.length = la.length ∧ out.drop i.toNat = la.drop i.toNat ∧
+      value (out.take i.toNat) + 2 ^ (W * i.toNat) * cy.toNat =
+        value (la.take i.toNat) + value (la.take i.toNat) + c0.toNat ∧
+      ∀ es, m0.val rk = some (.array es) → ∃ es', m.val rk = some (.array es') ∧ es'.length = es.length
+
+/-- **`add_arrays_with_carry(a, n, a, n, a, carry)`**, both operands and the result the same array: when `2·a + carry`
+fits in `n` limbs, `a` ends up holding it; the memory is kept but for `a`'s block `rk`, whose array keeps its
+length. -/
+theorem add_arrays_with_carry_self_correct (a : Ptr) (la : List (BitVec W)) (na : BitVec 64) (c : BitVec W) (m : Mem)
+    (hwf : m.wf) (ha : elemsAt m a la) (hla : la.length = na.toNat) (hc : c.toNat ≤ 1)
+    (hfit : value la + value la + c.toNat < 2 ^ (W * la.length)) (rk : Nat) (hrk : ∀ b, a.block = some b → b = rk) :
+    wpOk (Cpp.yabil.bigint.arithmetic.add_arrays_with_carry a na a na a c) (fun _ m' =>
+      ∃ out : List (BitVec W), elemsAt m' a out ∧ out.length = na.toNat ∧
+        value out = value la + value la + c.toNat ∧ KeepsExcept (· = rk) m m' ∧
+        (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
+  cxx_vcgen [Cpp.yabil.bigint.arithmetic.add_arrays_with_carry]
+  have hule : na.ule na = true := by simp [BitVec.ule]
+  simp only [hule]
+  refine ⟨fun _ => ?_, fun h => by simp at h⟩
+  obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
+    Val.indeterminate (by simp [Mem.read_loc])
+  refine ⟨m1, hw1, ?_⟩
+  have hnext : ∀ {p : Ptr} {l : List (BitVec W)}, elemsAt m p l → 0 < l.length → p.block ≠ some m.next :=
+    fun h => h.block_ne_next hwf
+  have hm1 : ∀ {p : Ptr} {l : List (BitVec W)}, elemsAt m p l → elemsAt m1 p l := fun h =>
+    elemsAt.write_other_block (fun hl => arrayAt_allocate (h hl) hwf _) m.next [] _ hw1 (hnext h)
+  have hi1 : m1.read (.loc m.next []) = some (.bv 64 0) := Mem.read_write_same _ _ _ _ _ hw1
+  have hk1 : Keeps m m1 := by cxx_kept
+  have hl1 : ∀ es, m.val rk = some (.array es) → ∃ es', m1.val rk = some (.array es') ∧ es'.length = es.length :=
+    fun es h => ⟨es, by rw [hk1.val rk (Mem.blk_lt_of_val hwf h)]; exact h, rfl⟩
+  have hfree : ∀ M : Mem,
+      (∀ es, m.val rk = some (.array es) → ∃ es', M.val rk = some (.array es') ∧ es'.length = es.length) →
+      ∀ es, m.val rk = some (.array es) → ∃ es', (M.deallocate m.next).val rk = some (.array es') ∧
+        es'.length = es.length := fun M hM es h => by
+    obtain ⟨es', h', hl'⟩ := hM es h
+    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
+  have hnil : ∀ M : Mem, elemsAt M a ([] : List (BitVec W)) := fun _ h => absurd h (by simp)
+  apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
+    (AddInvSelf m m.next rk a la c 0 na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
+  · exact ⟨0, hi1, by simp, by simp, hc, la, hm1 ha, rfl, rfl, by simp [value], hl1⟩
+  · rintro cy m' ⟨i, hi, hlo, hhi, hcy, out, ha', hlen, hdrop, hsum, hl'⟩ hR
+    cxx_vcgen
+    have hnl := na.isLt
+    refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
+    · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; cxx_omega
+      refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
+      apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
+        (AddInvSelf m m.next rk a la c na.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
+        (KeepsExcept.refl _ hR1.wf)
+      · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, out, ha', hlen, hdrop, hsum, hl'⟩
+      · rintro cy m' ⟨i, hi, hlo, hhi, hcy, out, ha', hlen, hdrop, hsum, hl'⟩ hR2
+        cxx_vcgen
+        refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
+        · have hin : i.toNat = na.toNat := by cxx_omega
+          rw [hin, ← hla, List.take_of_length_le (Nat.le_refl _),
+            List.take_of_length_le (by cxx_omega : out.length ≤ la.length)] at hsum
+          have hsome := Mem.val_isSome_of_read hi
+          have hc0 : cy = 0 := by
+            rcases Nat.eq_zero_or_pos cy.toNat with h | h
+            · exact BitVec.eq_of_toNat_eq (by simpa using h)
+            · have := Nat.le_mul_of_pos_right (2 ^ (W * la.length)) h
+              cxx_omega
+          subst hc0
+          refine ⟨KeepsExcept.refl _ hR2.wf, fun hR3 => ⟨fun hne => by simp at hne, fun _ => ?_⟩⟩
+          refine ⟨hsome, out, ha'.deallocate _ (fun h => hnext ha (by cxx_omega)), by cxx_omega, by simpa using hsum,
+            by cxx_kept, hfree _ hl'⟩
+        · simp [BitVec.ult] at hlt; cxx_omega
+    · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+      have hka : i.toNat < la.length := by cxx_omega
+      have hko : i.toNat < out.length := by cxx_omega
+      have hx := getElem_of_drop_eq hdrop hlen hka
+      refine ⟨_, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+      refine ⟨_, read_offset_arrayAt (ha' (by cxx_omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+      refine ⟨_, read_offset_arrayAt (ha' (by cxx_omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (ha' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+      cxx_unfold
+      cxx_vcgen
+      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, -, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' (hnil m') (hnil m')
+        (ha' (by cxx_omega)) hko (fun h => absurd h (by simp)) (fun h => absurd h (by simp))
+        (fun h => absurd h (by simp)) (fun h => absurd h (by simp)) (hnext ha (by cxx_omega))
+        (out[i.toNat] + cy + out[i.toNat])
+      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
+      obtain ⟨hstep, hco⟩ := addCarry_step W_pos cy out[i.toNat] out[i.toNat] hcy
+      simp only [Arith.ofBool] at hstep hco
+      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco,
+        out.set i.toNat _, hr3, by simpa using hlen, ?_, ?_, hl3⟩, ?_⟩
+      · rw [hi1, drop_set_succ]; exact drop_succ_of_drop_eq hdrop
+      · rw [hi1]
+        refine addInv_arith out la la c cy _ _ i.toNat hko hka hsum ?_
+        have : limbAt la i.toNat = la[i.toNat] := by simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hka]
+        rw [this, ← hx]; cxx_omega
+      · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
+
+/-- **`add_arrays(a, n, a, n, a)`** (`inplace_plain_add` of a vector and itself): `2·a`, when it fits in `n` limbs; the
+memory is kept but for `a`'s block `rk`. -/
+theorem add_arrays_self_correct (a : Ptr) (la : List (BitVec W)) (na : BitVec 64) (m : Mem)
+    (hwf : m.wf) (ha : elemsAt m a la) (hla : la.length = na.toNat)
+    (hfit : value la + value la < 2 ^ (W * la.length)) (rk : Nat) (hrk : ∀ b, a.block = some b → b = rk) :
+    wpOk (Cpp.yabil.bigint.add_arrays a na a na a) (fun _ m' =>
+      ∃ out : List (BitVec W), elemsAt m' a out ∧ out.length = na.toNat ∧
+        value out = value la + value la ∧ KeepsExcept (· = rk) m m' ∧
+        (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
+  cxx_vcgen [Cpp.yabil.bigint.add_arrays]
+  refine wp_consequence (fun _ _ h => ?_) (fun _ _ h => h)
+    (add_arrays_with_carry_self_correct a la na 0 m hwf ha hla (by simp) (by simpa using hfit) rk hrk)
+  simpa using h
+
+/-- The state of both loops of `sub_arrays_with_borrow(a, …, a, …, a, borrow)` (one array for both operands and the
+result) after `i` limbs: `a` holds `out`, equal to the old `la` from `i` on,
+`out[0..i) + a[0..i) + borrow_in = a[0..i) + borrow · 2^(W·i)`, and the array of `a`'s block `rk` has the length it has
+in `m0`. -/
+def SubInvSelf (m0 : Mem) (ib rk : Nat) (a : Ptr) (la : List (BitVec W)) (c0 : BitVec W) (lo hi : Nat)
+    (cy : BitVec W) (m : Mem) : Prop :=
+  ∃ i : BitVec 64, m.read (.loc ib []) = some (.bv 64 i) ∧ lo ≤ i.toNat ∧ i.toNat ≤ hi ∧ cy.toNat ≤ 1 ∧
+    ∃ out : List (BitVec W), elemsAt m a out ∧ out.length = la.length ∧ out.drop i.toNat = la.drop i.toNat ∧
+      value (out.take i.toNat) + value (la.take i.toNat) + c0.toNat =
+        value (la.take i.toNat) + 2 ^ (W * i.toNat) * cy.toNat ∧
+      ∀ es, m0.val rk = some (.array es) → ∃ es', m.val rk = some (.array es') ∧ es'.length = es.length
+
+/-- **`sub_arrays_with_borrow(a, n, a, n, a, 0)`**, both operands and the result the same array: `a` ends up holding
+`n` zero limbs; the memory is kept but for `a`'s block `rk`, whose array keeps its length. -/
+theorem sub_arrays_with_borrow_self_correct (a : Ptr) (la : List (BitVec W)) (na : BitVec 64) (m : Mem)
+    (hwf : m.wf) (ha : elemsAt m a la) (hla : la.length = na.toNat) (rk : Nat)
+    (hrk : ∀ b, a.block = some b → b = rk) :
+    wpOk (Cpp.yabil.bigint.arithmetic.sub_arrays_with_borrow a na a na a 0) (fun _ m' =>
+      ∃ out : List (BitVec W), elemsAt m' a out ∧ out.length = na.toNat ∧ value out = 0 ∧ KeepsExcept (· = rk) m m' ∧
+        (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
+  cxx_vcgen [Cpp.yabil.bigint.arithmetic.sub_arrays_with_borrow]
+  have hule : na.ule na = true := by simp [BitVec.ule]
+  simp only [hule]
+  refine ⟨fun _ => ?_, fun h => by simp at h⟩
+  obtain ⟨m1, hw1⟩ := Mem.write_exists (m.allocate Val.indeterminate) m.next [] (Storable.toVal (0#64))
+    Val.indeterminate (by simp [Mem.read_loc])
+  refine ⟨m1, hw1, ?_⟩
+  have hnext : ∀ {p : Ptr} {l : List (BitVec W)}, elemsAt m p l → 0 < l.length → p.block ≠ some m.next :=
+    fun h => h.block_ne_next hwf
+  have hm1 : ∀ {p : Ptr} {l : List (BitVec W)}, elemsAt m p l → elemsAt m1 p l := fun h =>
+    elemsAt.write_other_block (fun hl => arrayAt_allocate (h hl) hwf _) m.next [] _ hw1 (hnext h)
+  have hnil : ∀ M : Mem, elemsAt M a ([] : List (BitVec W)) := fun _ h => absurd h (by simp)
+  have hi1 : m1.read (.loc m.next []) = some (.bv 64 0) := Mem.read_write_same _ _ _ _ _ hw1
+  have hk1 : Keeps m m1 := by cxx_kept
+  have hl1 : ∀ es, m.val rk = some (.array es) → ∃ es', m1.val rk = some (.array es') ∧ es'.length = es.length :=
+    fun es h => ⟨es, by rw [hk1.val rk (Mem.blk_lt_of_val hwf h)]; exact h, rfl⟩
+  have hfree : ∀ M : Mem,
+      (∀ es, m.val rk = some (.array es) → ∃ es', M.val rk = some (.array es') ∧ es'.length = es.length) →
+      ∀ es, m.val rk = some (.array es) → ∃ es', (M.deallocate m.next).val rk = some (.array es') ∧
+        es'.length = es.length := fun M hM es h => by
+    obtain ⟨es', h', hl'⟩ := hM es h
+    exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
+  apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
+    (SubInvSelf m m.next rk a la 0 0 na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
+  · exact ⟨0, hi1, by simp, by simp, by simp, la, hm1 ha, rfl, rfl, by simp [value], hl1⟩
+  · rintro cy m' ⟨i, hi, hlo, hhi, hcy, out, hr', hlen, hdrop, hsum, hl'⟩ hR
+    cxx_vcgen
+    have hnl := na.isLt
+    refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
+    · have hin : i.toNat = na.toNat := by simp [BitVec.ult] at hge; cxx_omega
+      refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
+      apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
+        (SubInvSelf m m.next rk a la 0 na.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
+        (KeepsExcept.refl _ hR1.wf)
+      · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, out, hr', hlen, hdrop, hsum, hl'⟩
+      · rintro cy m' ⟨i, hi, hlo, hhi, hcy, out, hr', hlen, hdrop, hsum, hl'⟩ hR2
+        cxx_vcgen
+        refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
+        · have hin : i.toNat = na.toNat := by cxx_omega
+          rw [hin, ← hla, List.take_of_length_le (Nat.le_refl _),
+            List.take_of_length_le (by cxx_omega : out.length ≤ la.length)] at hsum
+          refine ⟨KeepsExcept.refl _ hR2.wf, fun hR3 => ?_⟩
+          refine ⟨Mem.val_isSome_of_read hi, out, hr'.deallocate _ (fun _ => hnext ha (by cxx_omega)), by cxx_omega, ?_,
+            by cxx_kept, hfree _ hl'⟩
+          -- The final borrow is 0: a borrow of 1 would make `out ≥ 2^(W·n)`.
+          have hlt := value_lt out
+          rw [hlen] at hlt
+          have hcy0 : cy.toNat = 0 := by
+            rcases (by cxx_omega : cy.toNat = 0 ∨ cy.toNat = 1) with h | h
+            · exact h
+            · rw [h] at hsum; simp at hsum; cxx_omega
+          rw [hcy0] at hsum
+          simp at hsum; cxx_omega
+        · simp [BitVec.ult] at hlt; cxx_omega
+    · have hk : i.toNat < na.toNat := by simp [BitVec.ult] at hlt; cxx_omega
+      have hka : i.toNat < la.length := by cxx_omega
+      have hko : i.toNat < out.length := by cxx_omega
+      have hx := getElem_of_drop_eq hdrop hlen hka
+      refine ⟨_, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+      refine ⟨_, read_offset_arrayAt (hr' (by cxx_omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+      refine ⟨_, read_offset_arrayAt (hr' (by cxx_omega)) _ hko, out[i.toNat], by simp, _, hi, i, by simp, ?_⟩
+      rw [wp_ptrAdd_nat_arrayAt (hr' (by cxx_omega)) _ (Nat.le_of_lt hko)]
+      cxx_unfold
+      cxx_vcgen
+      obtain ⟨m2, hw2, hi2, m3, hw3, hi3, -, -, hr3, hk3, hl3⟩ := iteration_mem hR.wf hi hrk hl' (hnil m') (hnil m')
+        (hr' (by cxx_omega)) hko (fun h => absurd h (by simp)) (fun h => absurd h (by simp))
+        (fun h => absurd h (by simp)) (fun h => absurd h (by simp)) (hnext ha (by cxx_omega))
+        (out[i.toNat] - out[i.toNat] - cy)
+      have hi1 : (i + 1#64).toNat = i.toNat + 1 := by simp [BitVec.toNat_add]; cxx_omega
+      obtain ⟨hstep, hco⟩ := subBorrow_step W_pos cy out[i.toNat] out[i.toNat] hcy
+      simp only [Arith.ofBool] at hstep hco
+      refine ⟨m2, hw2, _, hi2, i, by simp, m3, hw3, hk3, ⟨i + 1#64, hi3, by cxx_omega, by cxx_omega, hco,
+        out.set i.toNat _, hr3, by simpa using hlen, by rw [hi1, drop_set_succ]; exact drop_succ_of_drop_eq hdrop, ?_,
+        hl3⟩, ?_⟩
+      · rw [hi1]
+        refine subInv_arith out la la 0 cy _ _ i.toNat hko hka hsum ?_
+        have : limbAt la i.toNat = la[i.toNat] := by
+          simp [limbAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hka]
+        rw [this, ← hx]; exact hstep
+      · rw [cnt_eq hi3, cnt_eq hi, hi1]; cxx_omega
+
+/-- **`sub_arrays(a, n, a, n, a)`** (`inplace_plain_sub` of a vector and itself): `n` zero limbs over `a`; the memory is
+kept but for `a`'s block `rk`. -/
+theorem sub_arrays_self_correct (a : Ptr) (la : List (BitVec W)) (na : BitVec 64) (m : Mem)
+    (hwf : m.wf) (ha : elemsAt m a la) (hla : la.length = na.toNat) (rk : Nat) (hrk : ∀ b, a.block = some b → b = rk) :
+    wpOk (Cpp.yabil.bigint.sub_arrays a na a na a) (fun _ m' =>
+      ∃ out : List (BitVec W), elemsAt m' a out ∧ out.length = na.toNat ∧ value out = 0 ∧ KeepsExcept (· = rk) m m' ∧
+        (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
+  cxx_vcgen [Cpp.yabil.bigint.sub_arrays]
+  exact sub_arrays_with_borrow_self_correct a la na m hwf ha hla rk hrk
+
+/-- **`add_arrays(a, a_size, b, b_size, a)`** with the result over `a`, and `b` no longer and apart from `a`, or `b` the
+same array as `a` (both cases of `inplace_plain_add`): the sum, when it fits in `a_size` limbs; the memory is kept but
+for `a`'s block `rk`. -/
+theorem add_arrays_over_correct (a b : Ptr) (la lb : List (BitVec W)) (na nb : BitVec 64) (m : Mem)
+    (hwf : m.wf) (ha : elemsAt m a la) (hb : elemsAt m b lb) (hla : la.length = na.toNat) (hlb : lb.length = nb.toNat)
+    (hcase : (nb.toNat ≤ na.toNat ∧ (0 < lb.length → Apart a b)) ∨ (b = a ∧ lb = la ∧ nb = na))
+    (hfit : value la + value lb < 2 ^ (W * la.length)) (rk : Nat) (hrk : ∀ b, a.block = some b → b = rk) :
+    wpOk (Cpp.yabil.bigint.add_arrays a na b nb a) (fun _ m' =>
+      ∃ out : List (BitVec W), elemsAt m' a out ∧ out.length = na.toNat ∧ value out = value la + value lb ∧
+        KeepsExcept (· = rk) m m' ∧
+        (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
+  rcases hcase with ⟨hab, hrb⟩ | ⟨rfl, rfl, rfl⟩
+  · exact wp_consequence (fun _ _ ⟨out, h1, h2, h3, _, h5, h6⟩ => ⟨out, h1, h2, h3, h5, h6⟩) (fun _ _ h => h)
+      (add_arrays_inplace_correct a b la lb na nb m hwf ha hb hla hlb hab hrb hfit rk hrk)
+  · exact add_arrays_self_correct _ _ _ m hwf ha hla hfit rk hrk
+
+/-- **`sub_arrays(L, |L|, S, |S|, d)`** in the cases of `sub_arrays_over_correct`, or with `L`, `S` and `d` the same
+array (`inplace_plain_sub` of a vector and itself): `L - S` over `d`; the memory is kept but for `d`'s block `rk`. -/
+theorem sub_arrays_any_correct (pL pS d : Ptr) (lL lS : List (BitVec W)) (nL nS : BitVec 64) (m : Mem)
+    (hwf : m.wf) (hL : elemsAt m pL lL) (hS : elemsAt m pS lS)
+    (hla : lL.length = nL.toNat) (hlb : lS.length = nS.toNat) (hab : nS.toNat ≤ nL.toNat) (hle : value lS ≤ value lL)
+    (hcase : (d = pL ∧ (0 < lS.length → Apart pL pS)) ∨ (d = pS ∧ nS.toNat = nL.toNat ∧ (0 < lL.length → Apart pS pL)) ∨
+      (d = pL ∧ pS = pL ∧ lS = lL ∧ nS = nL))
+    (rk : Nat) (hrk : ∀ b, d.block = some b → b = rk) :
+    wpOk (Cpp.yabil.bigint.sub_arrays pL nL pS nS d) (fun _ m' =>
+      ∃ out : List (BitVec W), elemsAt m' d out ∧ out.length = nL.toNat ∧ value out = value lL - value lS ∧
+        KeepsExcept (· = rk) m m' ∧ (∀ es, m.val rk = some (.array es) → ∃ es', m'.val rk = some (.array es') ∧ es'.length = es.length)) m := by
+  rcases hcase with hcase | hcase | ⟨rfl, rfl, rfl, rfl⟩
+  · exact sub_arrays_over_correct pL pS d lL lS nL nS m hwf hL hS hla hlb hab hle (.inl hcase) rk hrk
+  · exact sub_arrays_over_correct pL pS d lL lS nL nS m hwf hL hS hla hlb hab hle (.inr hcase) rk hrk
+  · exact wp_consequence (fun _ _ ⟨out, h1, h2, h3, h4, h5⟩ => ⟨out, h1, h2, by rw [h3]; simp, h4, h5⟩) (fun _ _ h => h)
+      (sub_arrays_self_correct _ _ _ m hwf hL hla rk hrk)
+
 /-- **`impl::inplace_plain_add(a, b)`** on a vector `a` of `xs` whose top limb is 0 and a span `b` of fewer limbs `ys`
-(elsewhere than `a`'s storage): `a` holds the normalized sum. -/
-theorem inplace_plain_add_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys : List (BitVec W)) (m : Mem)
+(elsewhere than `a`'s storage), or of `a`'s own storage (`ys = xs`): `a` holds the normalized sum. -/
+theorem inplace_plain_add_or_self_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys : List (BitVec W)) (m : Mem)
     (hwf : m.wf) (hx : vectorAt 64 m (.loc pb pp) (xs.map Storable.toVal)) (hy : spanAt 64 m b db ys)
-    (hlast : xs.getLast? = some 0) (hyx : ys.length < xs.length)
-    (hsep : ∀ d, vectorData m (.loc pb pp) d → 0 < ys.length → Apart d db)
+    (hlast : xs.getLast? = some 0)
+    (hcase : (ys.length < xs.length ∧ ∀ d, vectorData m (.loc pb pp) d → 0 < ys.length → Apart d db) ∨
+      (ys = xs ∧ vectorData m (.loc pb pp) db))
     (hdp : ∀ d, vectorData m (.loc pb pp) d → d.block ≠ some pb) :
     wpOk (Cpp.yabil.bigint.impl.inplace_plain_add (.loc pb pp) b) (fun r m' => r = .loc pb pp ∧
       ∃ zs : List (BitVec W), vectorAt 64 m' (.loc pb pp) (zs.map Storable.toVal) ∧ value zs = value xs + value ys ∧
@@ -48,6 +332,9 @@ theorem inplace_plain_add_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys
   have hxl := vectorAt_length_lt hx
   simp only [List.length_map] at hxl
   have hyl := hy.2.1
+  have hne : xs ≠ [] := by rintro rfl; simp at hlast
+  have hxpos : 0 < xs.length := by cases xs with | nil => exact absurd rfl hne | cons _ _ => simp
+  have hyx : ys.length ≤ xs.length := by rcases hcase with ⟨h, -⟩ | ⟨rfl, -⟩ <;> cxx_omega
   obtain ⟨d, hd⟩ := vectorAt_data hx
   have hA := vectorAt_arrayAt hx hd (by cxx_omega)
   unfold Cpp.yabil.bigint.impl.inplace_plain_add
@@ -59,7 +346,6 @@ theorem inplace_plain_add_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys
   refine ⟨fun _ => ?_, fun h => absurd hult h⟩
   refine wp_vector_back hx (by simp; cxx_omega) _ _ (fun d' hd' => ?_)
   rw [← vectorData_unique hd hd']
-  have hne : xs ≠ [] := fun h => by simp [h] at hyx
   have hlast' : xs[xs.length - 1]'(by cxx_omega) = 0 := by
     rw [List.getLast?_eq_some_getLast hne, List.getLast_eq_getElem] at hlast; exact Option.some.inj hlast
   simp only [List.length_map]
@@ -76,10 +362,15 @@ theorem inplace_plain_add_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys
     | none => exact ⟨m.next, by simp, fun b' hb' _ => by cxx_omega⟩
     | some b0 => exact ⟨b0, by simp, fun b' _ hne e => hne (by rw [e])⟩
   refine wp_consequence (fun _ m3 h => ?_) (fun _ _ h => h.elim)
-    (add_arrays_inplace_correct d db xs ys _ _ m hwf (fun _ => hA) hy.2.2 (toNat_ofNat_lt hxl).symm
-      (toNat_ofNat_lt hyl).symm (by rw [toNat_ofNat_lt hxl, toNat_ofNat_lt hyl]; cxx_omega) (hsep d hd)
-      (sum_fits xs ys hlast hyx) rk hrk)
-  obtain ⟨out, hout, hlo, hval, -, hk3, hsh3⟩ := h
+    (add_arrays_over_correct d db xs ys _ _ m hwf (fun _ => hA) hy.2.2 (toNat_ofNat_lt hxl).symm
+      (toNat_ofNat_lt hyl).symm (by
+        rcases hcase with ⟨_, hsep⟩ | ⟨rfl, hdb⟩
+        · exact .inl ⟨by rw [toNat_ofNat_lt hxl, toNat_ofNat_lt hyl]; cxx_omega, hsep d hd⟩
+        · exact .inr ⟨vectorData_unique hdb hd, rfl, rfl⟩)
+      (by rcases hcase with ⟨hyx, -⟩ | ⟨rfl, -⟩
+          · exact sum_fits xs ys hlast hyx
+          · exact self_sum_fits _ hlast) rk hrk)
+  obtain ⟨out, hout, hlo, hval, hk3, hsh3⟩ := h
   have hwf3 := hk3.wf
   have hn3 := hk3.next_le
   have hfr3 : ∀ b', b' < m.next → d.block ≠ some b' → m3.val b' = m.val b' := fun b' hb' hne =>
@@ -106,6 +397,21 @@ theorem inplace_plain_add_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys
       rw [vectorData_unique hd' hvd3]; exact hnd d hd), hfr3 b' hb' (hnd d hd)]
   · rw [hpath4 pb pp rfl q hq, Mem.read_of_val_eq hk]
 
+/-- **`impl::inplace_plain_add(a, b)`** on a vector `a` of `xs` whose top limb is 0 and a span `b` of fewer limbs `ys`
+(elsewhere than `a`'s storage): `a` holds the normalized sum. -/
+theorem inplace_plain_add_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys : List (BitVec W)) (m : Mem)
+    (hwf : m.wf) (hx : vectorAt 64 m (.loc pb pp) (xs.map Storable.toVal)) (hy : spanAt 64 m b db ys)
+    (hlast : xs.getLast? = some 0) (hyx : ys.length < xs.length)
+    (hsep : ∀ d, vectorData m (.loc pb pp) d → 0 < ys.length → Apart d db)
+    (hdp : ∀ d, vectorData m (.loc pb pp) d → d.block ≠ some pb) :
+    wpOk (Cpp.yabil.bigint.impl.inplace_plain_add (.loc pb pp) b) (fun r m' => r = .loc pb pp ∧
+      ∃ zs : List (BitVec W), vectorAt 64 m' (.loc pb pp) (zs.map Storable.toVal) ∧ value zs = value xs + value ys ∧
+        Normalized zs ∧ zs.length ≤ xs.length ∧ m'.wf ∧ m.next ≤ m'.next ∧
+        (∀ b', b' < m.next → b' ≠ pb → (∀ d, vectorData m (.loc pb pp) d → d.block ≠ some b') → m'.val b' = m.val b') ∧
+        (∀ q, PathDisjoint pp q → m'.read (.loc pb q) = m.read (.loc pb q)) ∧
+        (∀ d, vectorData m (.loc pb pp) d → vectorData m' (.loc pb pp) d)) m :=
+  inplace_plain_add_or_self_correct pb pp b db xs ys m hwf hx hy hlast (.inl ⟨hyx, hsep⟩) hdp
+
 /-- `abs_lower` on the operands of `inplace_plain_sub`: `<` on values, when `b` is not longer and `a` is normalized
 whenever it is longer. -/
 theorem absLowerB_iff_of_le (a b : List (BitVec W)) (hba : b.length ≤ a.length) (hn : b.length < a.length → Normalized a) :
@@ -128,13 +434,14 @@ theorem ite_seq_same {M : Type → Type} [Monad M] [LawfulMonad M] {α : Type} (
   split <;> simp
 
 /-- **`impl::inplace_plain_sub(a, b, a_sign, b_sign)`** on a vector `a` of `xs` and a span `b` of no more limbs `ys`
-(`xs` normalized when longer; `b` elsewhere than `a`'s storage), returning its pair in the live object `ret`: `a` holds
-the normalized `|xs - ys|`, the pair's sign is `b_sign` when `abs_lower(a, b)`, else `a_sign`. -/
+(`xs` normalized when longer; `b` elsewhere than `a`'s storage, or `a`'s own storage with `ys = xs`), returning its
+pair in the live object `ret`: `a` holds the normalized `|xs - ys|`, the pair's sign is `b_sign` when `abs_lower(a, b)`,
+else `a_sign`. -/
 theorem inplace_plain_sub_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys : List (BitVec W)) (sa sb : BitVec 8)
     (rb : Nat) (rp : List Nat) (v0 v1 : Val) (m : Mem)
     (hwf : m.wf) (hx : vectorAt 64 m (.loc pb pp) (xs.map Storable.toVal)) (hy : spanAt 64 m b db ys)
     (hyx : ys.length ≤ xs.length) (hnorm : ys.length < xs.length → Normalized xs)
-    (hsep : ∀ d, vectorData m (.loc pb pp) d → 0 < ys.length → Apart d db)
+    (hsep : (∀ d, vectorData m (.loc pb pp) d → 0 < ys.length → Apart d db) ∨ (ys = xs ∧ vectorData m (.loc pb pp) db))
     (hdp : ∀ d, vectorData m (.loc pb pp) d → d.block ≠ some pb)
     (hr0 : m.read (.loc rb (rp ++ [0])) = some v0) (hr1 : m.read (.loc rb (rp ++ [1])) = some v1) (hrp : rb ≠ pb)
     (hrd : ∀ d, vectorData m (.loc pb pp) d → d.block ≠ some rb) :
@@ -257,10 +564,21 @@ theorem inplace_plain_sub_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys
         (BitVec.ofNat 64 (if absLowerB xs ys then xs else ys).length).toNat =
           (BitVec.ofNat 64 (if absLowerB xs ys then ys else xs).length).toNat ∧
         (0 < (if absLowerB xs ys then ys else xs).length → Apart (if absLowerB xs ys then d2 else db)
-          (if absLowerB xs ys then db else d2))) := by
+          (if absLowerB xs ys then db else d2))) ∨
+      (d2 = (if absLowerB xs ys then db else d2) ∧ (if absLowerB xs ys then d2 else db) = (if absLowerB xs ys then db else d2) ∧
+        (if absLowerB xs ys then xs else ys) = (if absLowerB xs ys then ys else xs) ∧
+        BitVec.ofNat 64 (if absLowerB xs ys then xs else ys).length =
+          BitVec.ofNat 64 (if absLowerB xs ys then ys else xs).length) := by
     by_cases hc : absLowerB xs ys = true
-    · right; simp only [hc, ↓reduceIte, true_and]; exact ⟨by rw [hceq hc], fun h => hsep d2 hd h⟩
-    · left; simp only [hc, Bool.false_eq_true, ↓reduceIte, true_and]; exact fun h => hsep d2 hd h
+    · simp only [hc, ↓reduceIte]
+      refine .inr (.inl ⟨trivial, by rw [hceq hc], fun h => ?_⟩)
+      rcases hsep with hsep | ⟨hyx', -⟩
+      · exact hsep d2 hd h
+      · subst hyx'; exact absurd (hiff.1 hc) (Nat.lt_irrefl _)
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      rcases hsep with hsep | ⟨hyx', hdb⟩
+      · exact .inl ⟨trivial, fun h => hsep d2 hd h⟩
+      · subst hyx'; exact .inr (.inr ⟨trivial, vectorData_unique hdb hd, rfl, rfl⟩)
   generalize (if absLowerB xs ys then b else .loc m.next []) = pL at hsL hLM
   generalize (if absLowerB xs ys then .loc m.next [] else b) = pS at hsS hSM
   cxx_vcgen
@@ -285,7 +603,7 @@ theorem inplace_plain_sub_correct (pb : Nat) (pp : List Nat) (b db : Ptr) (xs ys
     | none => exact ⟨M.next, by simp, fun b' hb' _ => by cxx_omega⟩
     | some b0 => exact ⟨b0, by simp, fun b' _ hne e => hne (by rw [e])⟩
   refine wp_consequence (fun _ M2 h => ?_) (fun _ _ h => h.elim)
-    (sub_arrays_over_correct _ _ d2 _ _ _ _ M hwfM hsL.2.2 hsS.2.2 (toNat_ofNat_lt hsL.2.1).symm
+    (sub_arrays_any_correct _ _ d2 _ _ _ _ M hwfM hsL.2.2 hsS.2.2 (toNat_ofNat_lt hsL.2.1).symm
       (toNat_ofNat_lt hsS.2.1).symm (by rw [toNat_ofNat_lt hsL.2.1, toNat_ofNat_lt hsS.2.1, hlL, hlS]; exact hyx)
       hle hcase rk hrk)
   obtain ⟨out, hout, hlo, hval, hk2', hsh2'⟩ := h

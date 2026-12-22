@@ -43,8 +43,13 @@ std::vector<bigint_base_t> mul_unsigned_karatsuba(const std::span<const bigint_b
                                                   const std::span<const bigint_base_t> &b)
 {
     const auto &config = BigIntGlobalConfig::instance();
+    // With threshold 0 or 1, two 1-digit operands give `m2 = 0` and the call recurses on the same operands; 4 makes
+    // every recursive call shorter.
+    constexpr std::size_t min_threshold = 4;
+    const std::size_t threshold =
+        config.karatsuba_threshold < min_threshold ? std::size_t{min_threshold} : config.karatsuba_threshold;
 
-    if (a.size() < config.karatsuba_threshold || b.size() < config.karatsuba_threshold)
+    if (a.size() < threshold || b.size() < threshold)
     {
         return mul_unsigned_basecase(a, b);
     }

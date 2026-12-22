@@ -6,7 +6,8 @@ the top one are shifted so that the bits after the leading one bit start at bit 
 the bits of the next, for 64-bit limbs; two limbs, then the bits of the third, for 32-bit limbs); `>> 12` keeps 52 of
 them and the exponent of 1.0 is put above. The floating-point operations are those of the model: the conversion of
 `uint64_t` to `double`, `+` and `/` are IEEE 754 rounded to nearest, `bit_cast` decodes the bits exactly, and
-`std::log2` is the math library's (`Mem.math`), about which nothing is assumed.
+`std::log2` is the math library's (`Mem.math`): the computation theorems assume nothing about it, the accuracy
+theorems at the end (`log2_bounds`, `log_bigint_bounds`) assume `Log2Bounded`.
 -/
 import Gen.Bigint
 import CxxTactic
@@ -99,10 +100,11 @@ def log2Result (lib : MathLibrary) (v : Nat) : CFloat FloatFormat.binary64 :=
     ⟨lib.unary .log2 FloatFormat.binary64 (FloatValue.decode FloatFormat.binary64 (log2Fraction v))⟩
 
 /-- The end of `math::log2`, once `raw_fraction` holds `r`: `(r >> 12) | 0x3ff0000000000000`, its `bit_cast` to
-`double`, `std::log2` of it plus the integer part; the cell is freed. -/
+`double`, `std::log2` of it plus the integer part; the cell is freed (its block number stays used: one more than in
+`m`). -/
 theorem log2_finish {m M : Mem} {r : BitVec 64} (v : Nat) (hC : CellAt m M r) (hv : v.log2 < 2 ^ 64)
     (hr : (r >>> 12 ||| 4607182418800017408#64).toNat = log2Fraction v) (Q : CFloat FloatFormat.binary64 → Mem → Prop)
-    (hq : ∀ m', Keeps m m' → Q (log2Result m.math v) m') :
+    (hq : ∀ m', Keeps m m' → m'.next = m.next + 1 → Q (log2Result m.math v) m') :
     ∃ w, M.read (Ptr.loc m.next []) = some w ∧ ∃ a : BitVec 64, Storable.ofVal w = some a ∧ ¬(12#32).msb = true ∧
       (12#32).toNat < 64 ∧
       ∃ m3, M.write (Ptr.loc m.next []) (Storable.toVal (a >>> (12#32).toNat ||| 4607182418800017408#64)) = some m3 ∧
@@ -116,7 +118,7 @@ theorem log2_finish {m M : Mem} {r : BitVec 64} (v : Nat) (hC : CellAt m M r) (h
   refine ⟨_, hC.1, _, Storable.ofVal_toVal _, by decide, by decide, M3, hw, _, hr3, _, Storable.ofVal_toVal _,
     by simp [FloatValue.isEncoding, FloatFormat.binary64], Mem.val_isSome_of_read hr3, ?_⟩
   rw [toNat_ofNat_lt hv, hr, hk3.math]
-  exact hq _ (hk3.deallocate (Nat.le_refl _) (by cxx_omega))
+  exact hq _ (hk3.deallocate (Nat.le_refl _) (by cxx_omega)) (by rw [Mem.deallocate_next, hn3])
 
 /-- The number in limbs, with its two top limbs apart. -/
 theorem value_top2 (xs : List (BitVec W)) (h : 2 ≤ xs.length) :
@@ -160,17 +162,20 @@ theorem shl3_toNat (x : BitVec 64) (a b c : Nat) :
 
 /-- **`double math::log2(const BigInt &number)`** for a canonical `number`: for `number > 0`, `⌊log₂ |number|⌋`
 converted to `double` (rounded), plus `std::log2` (from the math library) of the `double` whose bits are
-`log2Fraction |number|` (the exponent of 1.0 and the 52 bits after the leading one), the sum rounded. Otherwise
-`log2_int` throws `std::invalid_argument`. The cell `raw_fraction` is freed; no other block changes. -/
+`log2Fraction |number|` (the exponent of 1.0 and the 52 bits after the leading one), the sum rounded; the cell
+`raw_fraction` is freed (the memory keeps `m`, with one more block number), no other block changes. Otherwise
+`log2_int` throws `std::invalid_argument`: the exception object is the only new block and no existing block
+changes. -/
 theorem log2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
     (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s) (hmwf : m.wf) (hlen : W * xs.length < 2 ^ 64)
     (Q : CFloat FloatFormat.binary64 → Mem → Prop) (E : Exn → Mem → Prop)
-    (hq : 0 < toInt xs s → ∀ m', Keeps m m' → Q (log2Result m.math (value xs)) m')
-    (he : toInt xs s ≤ 0 → ∀ e m', e.type = "std::invalid_argument" → E e m') :
+    (hq : 0 < toInt xs s → ∀ m', Keeps m m' → m'.next = m.next + 1 → Q (log2Result m.math (value xs)) m')
+    (he : toInt xs s ≤ 0 → ∀ e m', e.type = "std::invalid_argument" → m'.wf → m'.next = m.next + 1 →
+      (∀ b, b < m.next → m'.val b = m.val b) → E e m') :
     wp (Cpp.yabil.math.log2 (.loc tb tp)) Q E m := by
   unfold Cpp.yabil.math.log2
   rw [wp_bind]
-  refine log2_int_correct tb tp xs s m h hwf hlen _ _ (fun hpos => ?_) he
+  refine log2_int_correct tb tp xs s m h hwf hmwf hlen _ _ (fun hpos => ?_) he
   have hQ := hq hpos
   have h0 : xs ≠ [] := by intro h0; subst h0; simp [toInt, value] at hpos
   have hn : 0 < xs.length := List.length_pos_iff.mpr h0
@@ -422,44 +427,328 @@ theorem log2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitV
       target_cut _ _ _ _ p hlow (by cxx_omega), hR, (window_mod x.toNat p _ (by cxx_omega) (hR ▸ hRlt)).1]
 
 /-- **`double math::log(const BigInt &number, const BigInt &base)`** for canonical `number` and `base`: for both
-positive, `log2(number) / log2(base)` (the quotient rounded); otherwise `log2_int` throws `std::invalid_argument`
-(for `number` first). -/
+positive, `log2(number) / log2(base)` (the quotient rounded; the memory keeps `m`, with two more block numbers, the
+freed cells of the two `log2`); otherwise `log2_int` throws `std::invalid_argument`, for `number` first: the exception
+object is the one new block after `m` (for `number`) or after the freed cell of `log2(number)` (for `base`), and the
+blocks below `m.next` keep their values. -/
 theorem log_bigint_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (ob : Nat)
     (op : List Nat) (ys : List (BitVec W)) (t : BitVec 8) (m : Mem) (hx : bigIntAt m tb tp xs s)
     (hwx : WellFormed xs s) (hy : bigIntAt m ob op ys t) (hwy : WellFormed ys t) (hmwf : m.wf)
     (hlx : W * xs.length < 2 ^ 64) (hly : W * ys.length < 2 ^ 64)
     (Q : CFloat FloatFormat.binary64 → Mem → Prop) (E : Exn → Mem → Prop)
-    (hq : 0 < toInt xs s → 0 < toInt ys t → ∀ m', Keeps m m' →
+    (hq : 0 < toInt xs s → 0 < toInt ys t → ∀ m', Keeps m m' → m'.next = m.next + 2 →
       Q (CFloat.div (log2Result m.math (value xs)) (log2Result m.math (value ys))) m')
-    (he : ¬(0 < toInt xs s ∧ 0 < toInt ys t) → ∀ e m', e.type = "std::invalid_argument" → E e m') :
+    (he : ¬(0 < toInt xs s ∧ 0 < toInt ys t) → ∀ e m', e.type = "std::invalid_argument" → m'.wf →
+      m'.next = (if 0 < toInt xs s then m.next + 2 else m.next + 1) → (∀ b, b < m.next → m'.val b = m.val b) →
+      E e m') :
     wp (Cpp.yabil.math.«log(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)» (.loc tb tp) (.loc ob op))
       Q E m := by
   unfold Cpp.yabil.math.«log(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)»
   rw [wp_bind]
-  refine log2_correct tb tp xs s m hx hwx hmwf hlx _ _ (fun hpx m1 hk1 => ?_)
-    (fun hnx => he (fun h => by cxx_omega))
+  refine log2_correct tb tp xs s m hx hwx hmwf hlx _ _ (fun hpx m1 hk1 hn1 => ?_)
+    (fun hnx e m' ht hw' hn' hv' => he (fun h => by cxx_omega) e m' ht hw'
+      (by rw [if_neg (by cxx_omega)]; exact hn') hv')
   have hy1 : bigIntAt m1 ob op ys t := bigIntAt_keeps hy hmwf hk1
   rw [wp_bind]
-  refine log2_correct ob op ys t m1 hy1 hwy hk1.wf hly _ _ (fun hpy m2 hk2 => ?_)
-    (fun hny => he (fun h => by cxx_omega))
+  refine log2_correct ob op ys t m1 hy1 hwy hk1.wf hly _ _ (fun hpy m2 hk2 hn2 => ?_)
+    (fun hny e m' ht hw' hn' hv' => he (fun h => by cxx_omega) e m' ht hw' (by rw [if_pos hpx, hn', hn1])
+      (fun b hb => by rw [hv' b (by cxx_omega), hk1.val b hb]))
   rw [wp_pure, hk1.math]
-  exact hq hpx hpy m2 (hk1.trans hk2)
+  exact hq hpx hpy m2 (hk1.trans hk2) (by rw [hn2, hn1])
 
 /-- **`double math::log(const BigInt &number, double base)`** for a canonical `number`: for `number > 0`,
-`log2(number) / std::log2(base)` (the quotient rounded; `std::log2` from the math library); otherwise `log2_int`
-throws `std::invalid_argument`. -/
+`log2(number) / std::log2(base)` (the quotient rounded; `std::log2` from the math library; the memory keeps `m`,
+with one more block number, the freed cell of `log2`); otherwise `log2_int` throws `std::invalid_argument`: the
+exception object is the only new block and no existing block changes. -/
 theorem log_double_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8)
     (base : CFloat FloatFormat.binary64) (m : Mem) (hx : bigIntAt m tb tp xs s) (hwx : WellFormed xs s)
     (hmwf : m.wf) (hlx : W * xs.length < 2 ^ 64) (Q : CFloat FloatFormat.binary64 → Mem → Prop)
     (E : Exn → Mem → Prop)
-    (hq : 0 < toInt xs s → ∀ m', Keeps m m' →
+    (hq : 0 < toInt xs s → ∀ m', Keeps m m' → m'.next = m.next + 1 →
       Q (CFloat.div (log2Result m.math (value xs)) ⟨m.math.unary .log2 FloatFormat.binary64 base.val⟩) m')
-    (he : toInt xs s ≤ 0 → ∀ e m', e.type = "std::invalid_argument" → E e m') :
+    (he : toInt xs s ≤ 0 → ∀ e m', e.type = "std::invalid_argument" → m'.wf → m'.next = m.next + 1 →
+      (∀ b, b < m.next → m'.val b = m.val b) → E e m') :
     wp (Cpp.yabil.math.«log(const yabil::bigint::BigInt &, double)» (.loc tb tp) base) Q E m := by
   unfold Cpp.yabil.math.«log(const yabil::bigint::BigInt &, double)»
   rw [wp_bind]
-  refine log2_correct tb tp xs s m hx hwx hmwf hlx _ _ (fun hpx m1 hk1 => ?_) he
+  refine log2_correct tb tp xs s m hx hwx hmwf hlx _ _ (fun hpx m1 hk1 hn1 => ?_) he
   rw [wp_bind, wp_libm, wp_pure, hk1.math]
-  exact hq hpx m1 hk1
+  exact hq hpx m1 hk1 hn1
+
+/-! ## Accuracy
+
+What the `double`s of `math::log2` are, beyond the computation: the argument of `std::log2` (`log2Fraction_value`), and,
+for a math library meeting `Log2Bounded`, bounds on the results of `math::log2` and `math::log`. -/
+
+/-- The significand of the `double` that `math::log2` passes to `std::log2` for the magnitude `v`: the 53 high bits
+of `v`, `⌊v · 2^52 / 2^L⌋` for `L = ⌊log₂ v⌋`. -/
+def log2Significand (v : Nat) : Nat := v * 2 ^ 52 / 2 ^ v.log2
+
+/-- For `v > 0` and `L = ⌊log₂ v⌋`: the significand `S` has 53 bits (`2^52 ≤ S < 2^53`) and is `v · 2^52 / 2^L`
+rounded down (`S · 2^L ≤ v · 2^52 < (S + 1) · 2^L`). -/
+theorem log2Significand_bounds (v : Nat) (hv : 0 < v) :
+    2 ^ 52 ≤ log2Significand v ∧ log2Significand v < 2 ^ 53 ∧
+      log2Significand v * 2 ^ v.log2 ≤ v * 2 ^ 52 ∧ v * 2 ^ 52 < (log2Significand v + 1) * 2 ^ v.log2 := by
+  have hlo := Nat.log2_self_le (Nat.pos_iff_ne_zero.mp hv)
+  have hhi := Nat.lt_log2_self (n := v)
+  have hP := Nat.two_pow_pos v.log2
+  unfold log2Significand
+  generalize v.log2 = L at hlo hhi hP
+  have hdm := Nat.div_add_mod (v * 2 ^ 52) (2 ^ L)
+  have hml := Nat.mod_lt (v * 2 ^ 52) hP
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [Nat.le_div_iff_mul_le hP, Nat.mul_comm]; exact Nat.mul_le_mul_right _ hlo
+  · rw [Nat.div_lt_iff_lt_mul hP, show 2 ^ 53 * 2 ^ L = 2 ^ (L + 1) * 2 ^ 52 by
+      rw [← Nat.pow_add, ← Nat.pow_add]; congr 1; cxx_omega]
+    exact Nat.mul_lt_mul_of_pos_right hhi (Nat.two_pow_pos _)
+  · exact Nat.div_mul_le_self _ _
+  · rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm (_ / _)]; cxx_omega
+
+/-- For `v > 0`, the bits `log2Fraction v` are the exponent of 1.0 and the 52 bits of the significand below its
+leading one. -/
+theorem log2Fraction_eq (v : Nat) (hv : 0 < v) :
+    log2Fraction v = 0x3ff0000000000000 + (log2Significand v - 2 ^ 52) := by
+  have ⟨h1, h2, _, _⟩ := log2Significand_bounds v hv
+  have ht : v * 2 ^ 64 / 2 ^ v.log2 / 2 ^ 12 = log2Significand v := by
+    rw [Nat.div_div_eq_div_mul, show v * 2 ^ 64 = v * 2 ^ 52 * 2 ^ 12 by
+      rw [Nat.mul_assoc, ← Nat.pow_add], Nat.mul_div_mul_right _ _ (Nat.two_pow_pos _)]; rfl
+  unfold log2Fraction
+  generalize v * 2 ^ 64 / 2 ^ v.log2 = t at ht
+  generalize log2Significand v = S at h1 h2 ht
+  cxx_omega
+
+/-- When `v` has at most 53 significant bits (`2^(L-52)` divides `v`, `L = ⌊log₂ v⌋`; always for `L ≤ 52`), the
+significand is exactly `v · 2^52 / 2^L`. -/
+theorem log2Significand_exact (v : Nat) (h : v % 2 ^ (v.log2 - 52) = 0) :
+    log2Significand v * 2 ^ v.log2 = v * 2 ^ 52 := by
+  unfold log2Significand
+  apply Nat.div_mul_cancel
+  generalize v.log2 = L at h
+  obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero h
+  have : v * 2 ^ 52 = q * 2 ^ (L - 52 + 52) := by rw [hq, Nat.pow_add]; ac_rfl
+  rw [this]
+  exact Nat.dvd_mul_left_of_dvd (Nat.pow_dvd_pow 2 (by cxx_omega)) q
+
+/-- The `double` with the exponent of 1.0 and the fraction bits `F < 2^52`: `(2^52 + F) / 2^52`. -/
+theorem decode_one_bits (F : Nat) (hF : F < 2 ^ 52) :
+    FloatValue.decode FloatFormat.binary64 (0x3ff0000000000000 + F) =
+      .finite false (((F + 2 ^ 52 : Nat) : Rat) / 2 ^ 52) := by
+  have h1 : (0x3ff0000000000000 + F) % 2 ^ 52 = F := by cxx_omega
+  have h2 : (0x3ff0000000000000 + F) / 2 ^ 52 % 2 ^ 11 = 1023 := by cxx_omega
+  have h3 : (0x3ff0000000000000 + F) / 2 ^ 63 % 2 = 0 := by cxx_omega
+  simp [FloatValue.decode, FloatFormat.binary64, FloatFormat.fractionBits, FloatFormat.emax, h1, h2, h3]
+  rw [show (-52 : Int) = -((51 + 1 : Nat) : Int) from rfl, pow2_negSucc, Rat.div_def]
+  push_cast
+  rfl
+
+/-- **The argument of `std::log2` in `math::log2`**, for `v > 0` and `L = ⌊log₂ v⌋`: the bits `log2Fraction v` decode
+to a finite positive `double` `r` with `1 ≤ r < 2` and `r · 2^L ≤ v < (r + 2^-52) · 2^L` (`v / 2^L` truncated to 52
+fraction bits), and `r · 2^L = v` when `2^(L-52)` divides `v` (`v` has at most 53 significant bits). -/
+theorem log2Fraction_value (v : Nat) (hv : 0 < v) :
+    ∃ r : Rat, FloatValue.decode FloatFormat.binary64 (log2Fraction v) = .finite false r ∧ 1 ≤ r ∧ r < 2 ∧
+      r * 2 ^ v.log2 ≤ v ∧ (v : Rat) < (r + 1 / 2 ^ 52) * 2 ^ v.log2 ∧
+      (v % 2 ^ (v.log2 - 52) = 0 → r * 2 ^ v.log2 = v) := by
+  have ⟨h1, h2, h3, h4⟩ := log2Significand_bounds v hv
+  refine ⟨(log2Significand v : Rat) / 2 ^ 52, ?_, ?_, ?_, ?_, ?_, fun h => ?_⟩
+  · rw [log2Fraction_eq v hv, decode_one_bits _ (by cxx_omega), Nat.sub_add_cancel h1]
+  · have : ((2 ^ 52 : Nat) : Rat) ≤ log2Significand v := by exact_mod_cast h1
+    push_cast at this; grind
+  · have : (log2Significand v : Rat) < ((2 ^ 53 : Nat) : Rat) := by exact_mod_cast h2
+    push_cast at this; grind
+  · have : ((log2Significand v * 2 ^ v.log2 : Nat) : Rat) ≤ ((v * 2 ^ 52 : Nat) : Rat) := by exact_mod_cast h3
+    push_cast at this; grind
+  · have : ((v * 2 ^ 52 : Nat) : Rat) < (((log2Significand v + 1) * 2 ^ v.log2 : Nat) : Rat) := by exact_mod_cast h4
+    push_cast at this; grind
+  · have := congrArg (fun n : Nat => (n : Rat)) (log2Significand_exact v h)
+    push_cast at this; grind
+
+/-- For a power of two, the argument of `std::log2` is `+1.0`. -/
+theorem log2Fraction_two_pow (k : Nat) :
+    FloatValue.decode FloatFormat.binary64 (log2Fraction (2 ^ k)) = .finite false 1 := by
+  have hS : log2Significand (2 ^ k) = 2 ^ 52 := by
+    unfold log2Significand
+    rw [Nat.log2_two_pow, Nat.mul_comm, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
+  rw [log2Fraction_eq _ (Nat.two_pow_pos _), hS, Nat.sub_self, decode_one_bits 0 (by decide)]
+  congr 1
+  push_cast
+  grind
+
+/-- Hypotheses on the math library's `std::log2` for `double`, the ones the accuracy theorems below assume: `log2(+1)`
+is `+0` (C Annex F, F.10.3.10), and for every `double` `x` in `[1, 2)` (`M / 2^52`, `2^52 ≤ M < 2^53`) `log2(x)` is
+finite, not negative and at most 1 (positive sign, any rational value; a correctly rounded or faithful `log2` meets it,
+since `log2` is in `[0, 1)` there and 0 and 1 are `double`s). `chordLibrary_log2Bounded` shows a library that meets
+them. -/
+structure Log2Bounded (lib : MathLibrary) : Prop where
+  /-- `log2(+1) = +0`. -/
+  one : lib.unary .log2 FloatFormat.binary64 (.finite false 1) = .finite false 0
+  /-- `log2(x)` is a finite `+y`, `0 ≤ y ≤ 1`, for every `double` `x = M / 2^52` in `[1, 2)`. -/
+  unit : ∀ M : Nat, 2 ^ 52 ≤ M → M < 2 ^ 53 → ∃ y : Rat,
+    lib.unary .log2 FloatFormat.binary64 (.finite false ((M : Rat) / 2 ^ 52)) = .finite false y ∧ 0 ≤ y ∧ y ≤ 1
+
+/-- A math library that meets `Log2Bounded`: `log2(x) = x - 1` for a positive finite `x` (the chord of `log2` on
+`[1, 2]`), NaN otherwise and for the other functions. -/
+def chordLibrary : MathLibrary where
+  unary fn _ x := match fn, x with
+    | .log2, .finite false r => .finite false (r - 1)
+    | _, _ => .nan
+  binary _ _ _ _ := .nan
+
+/-- The hypotheses `Log2Bounded` are not contradictory: `chordLibrary` meets them. -/
+theorem chordLibrary_log2Bounded : Log2Bounded chordLibrary where
+  one := by simp only [chordLibrary, Rat.sub_self]
+  unit M h1 h2 := by
+    refine ⟨(M : Rat) / 2 ^ 52 - 1, rfl, ?_, ?_⟩
+    · have : ((2 ^ 52 : Nat) : Rat) ≤ M := by exact_mod_cast h1
+      push_cast at this; grind
+    · have : (M : Rat) < ((2 ^ 53 : Nat) : Rat) := by exact_mod_cast h2
+      push_cast at this; grind
+
+/-- `2^66` is below the largest finite `double`. -/
+theorem maxFinite_binary64_ge : pow2 66 ≤ FloatFormat.binary64.maxFinite := by
+  have e : FloatFormat.binary64.maxFinite = ((2 ^ 53 - 1 : Nat) : Rat) * pow2 971 := by
+    simp [FloatFormat.maxFinite, FloatFormat.binary64, FloatFormat.emax]
+  have h1 : (1 : Rat) ≤ ((2 ^ 53 - 1 : Nat) : Rat) := by exact_mod_cast (show 1 ≤ 2 ^ 53 - 1 by decide)
+  have h2 := pow2_le_pow2 (show (66 : Int) ≤ 971 by decide)
+  have h3 := pow2_pos 971
+  rw [e]
+  have := Rat.mul_le_mul_of_nonneg_right h1 (Rat.le_of_lt h3)
+  grind
+
+/-- Rounding a magnitude `0 ≤ r ≤ 2^k` (`0 ≤ k ≤ 66`) to a positive `double`: a finite `w` with `0 ≤ w ≤ 2^k`, zero
+for `r = 0`. -/
+theorem roundTo_binary64 {r : Rat} (k : Int) (hk : 0 ≤ k) (hk66 : k ≤ 66) (hr : 0 ≤ r) (h : r ≤ pow2 k) :
+    ∃ w, roundTo FloatFormat.binary64 false r = .finite false w ∧ 0 ≤ w ∧ w ≤ pow2 k ∧ (r = 0 → w = 0) := by
+  have hemin : ∀ i : Int, 0 ≤ i → FloatFormat.binary64.emin ≤ i := fun i hi => by
+    simp [FloatFormat.emin, FloatFormat.emax, FloatFormat.binary64]; omega
+  have hp : 0 < FloatFormat.binary64.p := by decide
+  have hle := roundedMagnitude_le_pow2 hp (hemin k hk) hr h
+  have hmax : roundedMagnitude FloatFormat.binary64 r ≤ FloatFormat.binary64.maxFinite := by
+    have := pow2_le_pow2 hk66; have := maxFinite_binary64_ge; grind
+  refine ⟨_, roundTo_of_le_maxFinite false hmax, roundedMagnitude_nonneg _ hr, hle, fun h0 => ?_⟩
+  subst h0; exact roundedMagnitude_zero _
+
+/-- `log2Result` as the sum of `⌊log₂ v⌋` converted to `double` and `y`, the library's `log2` of the `double` whose
+bits are `log2Fraction v`. -/
+theorem log2Result_eq (lib : MathLibrary) (v : Nat) (y : FloatValue)
+    (hy : lib.unary .log2 FloatFormat.binary64 (FloatValue.decode FloatFormat.binary64 (log2Fraction v)) = y) :
+    log2Result lib v = ⟨(FloatValue.ofInt FloatFormat.binary64 (v.log2 : Int)).add FloatFormat.binary64 y⟩ := by
+  rw [log2Result, ← hy]; rfl
+
+/-- The result of `math::log2` for `v > 0` and `L = ⌊log₂ v⌋` with `L + 1 < 2^53`, with a library meeting
+`Log2Bounded`: a finite `double` `z` with a positive sign, `L ≤ z ≤ L + 1`, and `z = k` for `v = 2^k`. -/
+theorem log2Result_bounds (lib : MathLibrary) (hlib : Log2Bounded lib) (v : Nat) (hv : 0 < v)
+    (hL : v.log2 + 1 < 2 ^ 53) :
+    ∃ z : Rat, log2Result lib v = ⟨.finite false z⟩ ∧ (v.log2 : Rat) ≤ z ∧ z ≤ v.log2 + 1 ∧
+      ∀ k : Nat, v = 2 ^ k → z = k := by
+  have hS := log2Significand_bounds v hv
+  obtain ⟨y, hy, hy0, hy1⟩ := hlib.unit _ hS.1 hS.2.1
+  have hdec := decode_one_bits (log2Significand v - 2 ^ 52) (by cxx_omega)
+  rw [Nat.sub_add_cancel hS.1, ← log2Fraction_eq v hv] at hdec
+  have hp : 2 ≤ FloatFormat.binary64.p := by decide
+  have he : (FloatFormat.binary64.p : Int) - 1 ≤ FloatFormat.binary64.emax := by decide
+  have hrm : ∀ n : Nat, n < 2 ^ 53 → roundedMagnitude FloatFormat.binary64 (n : Rat) = n :=
+    fun n h => roundedMagnitude_natCast hp he h
+  have hL0 : (0 : Rat) ≤ v.log2 := by exact_mod_cast Nat.zero_le _
+  have hL1 : ((v.log2 + 1 : Nat) : Rat) = (v.log2 : Rat) + 1 := by push_cast; rfl
+  have hofInt : FloatValue.ofInt FloatFormat.binary64 (v.log2 : Int) = .finite false (v.log2 : Rat) := by
+    rw [FloatValue.ofInt_of_natAbs_lt hp he (by rw [Int.natAbs_natCast]; exact (show v.log2 < 2 ^ 53 by cxx_omega))]
+    simp
+  have hlo : (v.log2 : Rat) ≤ roundedMagnitude FloatFormat.binary64 ((v.log2 : Rat) + y) := by
+    have := roundedMagnitude_mono (f := FloatFormat.binary64) (by decide) hL0
+      (show (v.log2 : Rat) ≤ v.log2 + y by grind)
+    rwa [hrm _ (by cxx_omega)] at this
+  have hhi : roundedMagnitude FloatFormat.binary64 ((v.log2 : Rat) + y) ≤ (v.log2 : Rat) + 1 := by
+    have := roundedMagnitude_mono (f := FloatFormat.binary64) (by decide) (by grind)
+      (show (v.log2 : Rat) + y ≤ ((v.log2 + 1 : Nat) : Rat) by rw [hL1]; grind)
+    rwa [hrm _ hL, hL1] at this
+  have hmax : roundedMagnitude FloatFormat.binary64 ((v.log2 : Rat) + y) ≤ FloatFormat.binary64.maxFinite := by
+    have := natCast_le_maxFinite he (show v.log2 + 1 < 2 ^ FloatFormat.binary64.p from hL)
+    rw [hL1] at this; grind
+  refine ⟨roundedMagnitude FloatFormat.binary64 ((v.log2 : Rat) + y), ?_, hlo, hhi, fun k hk => ?_⟩
+  · rw [log2Result_eq lib v _ (by rw [hdec, hy]), hofInt, FloatValue.add_finite_nonneg _ hL0 hy0,
+      roundTo_of_le_maxFinite false hmax]
+  · subst hk
+    have hy' : y = 0 := by
+      have h1 := log2Fraction_two_pow k
+      rw [hdec] at h1
+      rw [h1, hlib.one] at hy
+      injection hy with _ e; exact e.symm
+    rw [Nat.log2_two_pow] at hL ⊢
+    rw [hy', Rat.add_zero, hrm k (by cxx_omega)]
+
+/-- The result of `math::log(number, base)` for `number = a ≥ 1` and `base = b ≥ 2` (`⌊log₂ a⌋ + 1` and
+`⌊log₂ b⌋ + 1` below `2^53`), with a library meeting `Log2Bounded`: a finite `double` `q ≥ 0` with a positive sign, `+0`
+for `a = 1`. -/
+theorem logQuotient_bounds (lib : MathLibrary) (hlib : Log2Bounded lib) (a b : Nat) (ha : 0 < a) (hb : 2 ≤ b)
+    (hLa : a.log2 + 1 < 2 ^ 53) (hLb : b.log2 + 1 < 2 ^ 53) :
+    ∃ q : Rat, CFloat.div (log2Result lib a) (log2Result lib b) = ⟨.finite false q⟩ ∧ 0 ≤ q ∧ (a = 1 → q = 0) := by
+  obtain ⟨r, hr, hra, hrb', hr1⟩ := log2Result_bounds lib hlib a ha hLa
+  obtain ⟨s, hs, hsb, -, -⟩ := log2Result_bounds lib hlib b (by cxx_omega) hLb
+  have hs1 : 1 ≤ s := by
+    have : ((1 : Nat) : Rat) ≤ (b.log2 : Rat) := by exact_mod_cast (Nat.le_log2 (by cxx_omega)).mpr (by cxx_omega)
+    push_cast at this; grind
+  have hrb : 0 ≤ r ∧ r ≤ pow2 66 := by
+    have h0 : (0 : Rat) ≤ a.log2 := by exact_mod_cast Nat.zero_le _
+    have h66 : ((a.log2 + 1 : Nat) : Rat) ≤ ((2 ^ 66 : Nat) : Rat) := by
+      exact_mod_cast (show a.log2 + 1 ≤ 2 ^ 66 by cxx_omega)
+    have e66 : pow2 66 = ((2 ^ 66 : Nat) : Rat) := pow2_natCast 66
+    push_cast at h66
+    rw [e66]; push_cast
+    exact ⟨by grind, by grind⟩
+  have hs0 : s ≠ 0 := by grind
+  have hspos : 0 < s := by grind
+  have hdiv : CFloat.div (⟨.finite false r⟩ : CFloat FloatFormat.binary64) ⟨.finite false s⟩ =
+      ⟨roundTo FloatFormat.binary64 false (r / s)⟩ := by
+    simp [CFloat.div, FloatValue.div, hs0]
+  have hq0 : 0 ≤ r / s := by
+    rw [Rat.div_def]; exact Rat.mul_nonneg hrb.1 (Rat.le_of_lt (Rat.inv_pos.mpr hspos))
+  have hq1 : r / s ≤ r := by
+    have := Rat.mul_le_mul_of_nonneg_left hs1 hq0
+    rw [Rat.div_mul_cancel hs0] at this
+    grind
+  obtain ⟨q, hq, hq0', -, hqz⟩ := roundTo_binary64 66 (by decide) (by decide) hq0 (by grind)
+  refine ⟨q, by rw [hr, hs, hdiv, hq], hq0', fun h1 => hqz (by
+    rw [hr1 0 (by simp [h1]), show ((0 : Nat) : Rat) = 0 from rfl, Rat.div_def, Rat.zero_mul])⟩
+
+/-- A positive number is its magnitude. -/
+theorem toInt_eq_value_of_pos {xs : List (BitVec W)} {s : BitVec 8} (h : 0 < toInt xs s) :
+    toInt xs s = value xs := by
+  unfold toInt at h ⊢; split at h <;> simp_all; cxx_omega
+
+/-- `⌊log₂ |number|⌋` is below the bit length of the limbs of a nonzero number. -/
+theorem log2_value_lt {xs : List (BitVec W)} (hv : 0 < value xs) : (value xs).log2 < W * xs.length :=
+  (Nat.log2_lt (by cxx_omega)).mpr (value_lt xs)
+
+/-- **Accuracy of `double math::log2(const BigInt &number)`** for a canonical `number > 0` of fewer than `2^53` bits,
+with a math library meeting `Log2Bounded`: it returns (no exception) a finite `double` `z` with a positive sign and, for
+`L = ⌊log₂ number⌋`, `L ≤ z ≤ L + 1`; for `number = 2^k` it is exactly `k`. -/
+theorem log2_bounds (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
+    (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s) (hmwf : m.wf) (hlen : W * xs.length < 2 ^ 53)
+    (hlib : Log2Bounded m.math) (hpos : 0 < toInt xs s) :
+    wp (Cpp.yabil.math.log2 (.loc tb tp))
+      (fun d _ => ∃ z : Rat, d = ⟨.finite false z⟩ ∧ ((value xs).log2 : Rat) ≤ z ∧ z ≤ (value xs).log2 + 1 ∧
+        ∀ k : Nat, value xs = 2 ^ k → z = k)
+      (fun _ _ => False) m := by
+  have hv : 0 < value xs := by have := toInt_eq_value_of_pos hpos; cxx_omega
+  refine log2_correct tb tp xs s m h hwf hmwf (by cxx_omega) _ _ (fun _ _ _ _ => ?_)
+    (fun hle => absurd hpos (by cxx_omega))
+  exact log2Result_bounds m.math hlib (value xs) hv (by have := log2_value_lt hv; cxx_omega)
+
+/-- **Accuracy of `double math::log(const BigInt &number, const BigInt &base)`** for canonical `number > 0` and
+`base > 1` of fewer than `2^53` bits, with a math library meeting `Log2Bounded`: it returns (no exception) a finite
+`double` `q ≥ 0` with a positive sign, `+0` for `number = 1`. -/
+theorem log_bigint_bounds (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (ob : Nat)
+    (op : List Nat) (ys : List (BitVec W)) (t : BitVec 8) (m : Mem) (hx : bigIntAt m tb tp xs s)
+    (hwx : WellFormed xs s) (hy : bigIntAt m ob op ys t) (hwy : WellFormed ys t) (hmwf : m.wf)
+    (hlx : W * xs.length < 2 ^ 53) (hly : W * ys.length < 2 ^ 53) (hlib : Log2Bounded m.math)
+    (hpx : 0 < toInt xs s) (hpy : 1 < toInt ys t) :
+    wp (Cpp.yabil.math.«log(const yabil::bigint::BigInt &, const yabil::bigint::BigInt &)» (.loc tb tp) (.loc ob op))
+      (fun d _ => ∃ q : Rat, d = ⟨.finite false q⟩ ∧ 0 ≤ q ∧ (value xs = 1 → q = 0)) (fun _ _ => False) m := by
+  have hvx : 0 < value xs := by have := toInt_eq_value_of_pos hpx; cxx_omega
+  have hvy : 2 ≤ value ys := by have := toInt_eq_value_of_pos (show 0 < toInt ys t by cxx_omega); cxx_omega
+  refine log_bigint_correct tb tp xs s ob op ys t m hx hwx hy hwy hmwf (by cxx_omega) (by cxx_omega) _ _
+    (fun _ _ _ _ _ => ?_) (fun hn => absurd ⟨hpx, by cxx_omega⟩ hn)
+  exact logQuotient_bounds m.math hlib _ _ hvx hvy (by have := log2_value_lt hvx; cxx_omega)
+    (by have := log2_value_lt (xs := ys) (by cxx_omega); cxx_omega)
 
 end Log2Proofs

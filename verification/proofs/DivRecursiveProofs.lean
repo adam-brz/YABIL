@@ -24,16 +24,15 @@ elab "as_lemma " tac:tacticSeq : tactic => do
   let g ← getMainGoal
   g.withContext do
     let type ← instantiateMVars (← g.getType)
-    -- `throw` and not `throwError`, whose instance for `TacticM` the axiom audit takes for one written in place.
-    if type.hasExprMVar then throw <| .error (← getRef) m!"as_lemma: the goal has metavariables{indentExpr type}"
+    if type.hasExprMVar then throwError "as_lemma: the goal has metavariables{indentExpr type}"
     let inEditor := Elab.inServer.get (← getOptions)
     let mctx ← getMCtx
     let m ← mkFreshExprSyntheticOpaqueMVar type
     let rest ← withEnableInfoTree inEditor <|
       Tactic.run m.mvarId! (evalTactic tac *> Term.synthesizeSyntheticMVarsNoPostponing)
-    unless rest.isEmpty do throw <| .error (← getRef) m!"as_lemma: {rest.length} goals are left"
+    unless rest.isEmpty do throwError "as_lemma: {rest.length} goals are left"
     let value ← instantiateMVars m
-    if value.hasExprMVar then throw <| .error (← getRef) m!"as_lemma: the proof has metavariables"
+    if value.hasExprMVar then throwError "as_lemma: the proof has metavariables"
     let proof ← mkAuxTheorem type value
     unless inEditor do setMCtx mctx
     g.assign proof
@@ -876,7 +875,7 @@ theorem div_unsigned_recursive_correct (N : Nat) :
       (by rw [Mem.read_of_val_eq (hf71 _ (by cxx_omega))]; simp [Mem.read_loc, Mem.val_allocate])
       (by simp [Ptr.block]) (by simp [Ptr.block]; cxx_omega)
       (fun _ e => by have := hdq1b _ e; cxx_omega) (fun _ e => by have := hdbl _ e; cxx_omega))
-  obtain ⟨zP, hzP72, hzPl, hzPv, hk72, hfr72⟩ := h72
+  obtain ⟨zP, hzP72, hzPl, hzPv, hk72, hfr72, -⟩ := h72
   have hwf72 := hk72.wf
   have hn72 := hk72.next_le
   have hf72 := hk72.val
@@ -943,7 +942,7 @@ theorem div_unsigned_recursive_correct (N : Nat) :
           simp [Ptr.block] at hb; subst hb; exact (hlow75 _ (by cxx_omega)).symm)
         have := hdy44 d hd' _ e; cxx_omega)
       (fun d hd e => by rw [vectorData_unique hd hd50] at e; have := hd74b _ e; cxx_omega))
-  obtain ⟨zAp, sAp, hAp76, hApw, hApv, hx76, hy76, hk76, hfr76⟩ := h76
+  obtain ⟨zAp, sAp, hAp76, hApw, hApv, hx76, hy76, hk76, hfr76, -⟩ := h76
   have hwf76 := hk76.wf
   have hn76 := hk76.next_le
   have hf76 := hk76.val
@@ -1220,7 +1219,7 @@ theorem div_unsigned_recursive_correct (N : Nat) :
         (fun dx dy hdx hdy b ex ey => by
           rw [vectorData_unique hdx hdz3] at ex; rw [vectorData_unique hdy hdB3] at ey
           have := hdzb _ ex; have := hdBb _ ey; cxx_omega))
-    obtain ⟨-, zs', s', hz4, hzw4, hzv4, hwf4, hn4, hf4, hd4⟩ := h4
+    obtain ⟨-, zs', s', hz4, hzw4, hzv4, hwf4, hn4, hf4, hd4, -⟩ := h4
     -- The storage of `A_prim` in `M4'` is `dz` or new (after `M3.next`).
     have hdz4 : ∀ d, vectorData M4' (.loc m7.next ([] ++ [0])) d → ∀ b, d.block = some b →
         (m7.next + 4 ≤ b ∧ b < M.next) ∨ M3.next ≤ b := fun d hd b hb => by
@@ -1590,7 +1589,7 @@ theorem div_unsigned_recursive_correct (N : Nat) :
       (by rw [Mem.read_of_val_eq (hf111 _ (by cxx_omega))]; simp [Mem.read_loc, Mem.val_allocate])
       (by simp [Ptr.block]) (by simp [Ptr.block]; cxx_omega)
       (fun _ e => by have := hdq0b _ e; cxx_omega) (fun _ e => by have := hdbl _ e; cxx_omega))
-  obtain ⟨zP2, hzP2, hzP2l, hzP2v, hk112, hfr112⟩ := h112
+  obtain ⟨zP2, hzP2, hzP2l, hzP2v, hk112, hfr112, -⟩ := h112
   have hwf112 := hk112.wf
   have hn112 := hk112.next_le
   have hf112 := hk112.val
@@ -1634,7 +1633,7 @@ theorem div_unsigned_recursive_correct (N : Nat) :
           simp [Ptr.block] at hb; subst hb; exact (hlow113 _ (by cxx_omega)).symm)
         have := hdy77 d hd' _ e; cxx_omega)
       (fun d hd e => by rw [vectorData_unique hd hd83] at e; have := hdzP2b _ e; cxx_omega))
-  obtain ⟨zAb, sAb, hAb114, hAbw, hAbv, hx114, hy114, hk114, hfr114⟩ := h114
+  obtain ⟨zAb, sAb, hAb114, hAbw, hAbv, hx114, hy114, hk114, hfr114, -⟩ := h114
   have hwf114 := hk114.wf
   have hn114 := hk114.next_le
   have hf114 := hk114.val
@@ -1809,7 +1808,7 @@ theorem div_unsigned_recursive_correct (N : Nat) :
       (ctor_span_correct M1.next [] sb db ys 0#8 (Or.inl rfl) (M1.allocate BIG) (Mem.wf_allocate hwf1 _) (hsbK _ hO1)
         (by cxx_omega) (fun e => by have := spanAt_blk_lt hb hwf _ e; cxx_omega) (fun _ e => by have := hdbl _ e; cxx_omega)
         VEC .indeterminate (by simp [Mem.read_loc, Mem.val_allocate]))
-    obtain ⟨yB, syB, hyB, hyBw, hyBv, hwf3, hn3, hf3, hfr3⟩ := h3
+    obtain ⟨yB, syB, hyB, hyBw, hyBv, hwf3, hn3, hf3, hfr3, -⟩ := h3
     simp only [Mem.allocate_next] at hn3 hf3 hfr3
     have hyBv' : toInt yB syB = (value ys : Int) := by rw [hyBv]; simp [signed]
     have hsyB : syB = 0 := sign_zero_of_nonneg yB syB hyBw (by rw [hyBv']; cxx_omega)
@@ -1837,7 +1836,7 @@ theorem div_unsigned_recursive_correct (N : Nat) :
         (fun dx dy hdx hdy b ex ey => by
           rw [vectorData_unique hdx hdz3] at ex; rw [vectorData_unique hdy hdyB] at ey
           have := hdzb' _ ex; have := hdyBb _ ey; cxx_omega))
-    obtain ⟨-, zs'', s'', hz4, hzw4, hzv4, hwf4, hn4, hf4, hd4⟩ := h4
+    obtain ⟨-, zs'', s'', hz4, hzw4, hzv4, hwf4, hn4, hf4, hd4, -⟩ := h4
     have hdz4 : ∀ d, vectorData M4' (.loc m92.next ([] ++ [0])) d → ∀ b, d.block = some b →
         (m92.next + 4 ≤ b ∧ b < M'.next) ∨ M3.next ≤ b := fun d hd b hb => by
       by_cases hlt : b < M3.next

@@ -383,6 +383,22 @@ theorem wp_ptrEq_objects {m : Mem} {b c : Nat} {x y : List Nat} (hu : ∃ u, m.r
     have : (Ptr.loc b x == Ptr.loc c y) = false := by simp [hbc]
     rw [this]
 
+/-- `v.clear()` of an empty vector without storage at `(b, p)`: it reads the same afterwards, and only the object
+changes. -/
+theorem wp_vector_clear_empty {M : Mem} {b : Nat} {p : List Nat}
+    (hr : M.read (.loc b p) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0])) (Q : Unit → Mem → Prop)
+    (E : Exn → Mem → Prop)
+    (hq : ∀ M', M'.read (.loc b p) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) →
+      ChangesOnly (.loc b p) M M' → Q () M') :
+    wp (vector.clear 64 Val.indeterminate (.loc b p)) Q E M := by
+  unfold vector.clear
+  rw [wp_bind]
+  refine wp_vector_fields (vectorAt_empty_of_read hr) _ _ (fun d c hr' _ _ _ => ?_)
+  rw [hr] at hr'
+  obtain rfl : d = .null := by simp at hr'; exact hr'.1.symm
+  unfold vector.truncate
+  exact wp_vector_setSize 0 hr Q E hq
+
 /-- `d + i == d + j` for two positions of a range at `d` (each an element or one past the last; any `d`
 for an empty range, as the null data pointer of an empty vector), as a range-for loop compares its iterators. -/
 theorem wp_ptrEq_range {α : Type} [Storable α] {m : Mem} {d : Ptr} {l : List α} (h : 0 < l.length → arrayAt m d l)
@@ -535,5 +551,38 @@ theorem log2_val (xs : List (BitVec W)) (hn : Normalized xs) (hne : xs ≠ []) :
 /-- A number whose `toInt` is a natural `v` has the value `v`. -/
 theorem value_eq_of_toInt {xs : List (BitVec W)} {s : BitVec 8} {v : Nat} (h : toInt xs s = v) : value xs = v := by
   unfold toInt at h; split at h <;> cxx_omega
+
+/-! ## The 64-bit integer instances
+
+`std::int64_t` and `std::uint64_t` are `long long` and `unsigned long long` with libc++, `long` and `unsigned long`
+with libstdc++. instances.cpp instantiates `BigInt(T)`, `to<T>()` and `is<T>()` for all four types, and the
+theorems about a 64-bit instance hold for both types of its signedness: a theorem takes the instance `f` with one of
+these hypotheses, which its default argument proves for the instance the goal names. Each instance is selected by
+its C++ signature (`cxx_fn%` with a string), which is the same with both libraries. -/
+
+/-- `f` is `BigInt(T, Sign)` for a 64-bit unsigned `T`. -/
+abbrev CtorU64 (f : Ptr → BitVec 64 → BitVec 8 → CxxM Unit) : Prop :=
+  f = cxx_fn% yabil.bigint.BigInt.ctor "BigInt<unsigned long>(" ∨
+    f = cxx_fn% yabil.bigint.BigInt.ctor "BigInt<unsigned long long>("
+
+/-- `f` is `BigInt(T)` for a 64-bit signed `T`. -/
+abbrev CtorI64 (f : Ptr → BitVec 64 → CxxM Unit) : Prop :=
+  f = cxx_fn% yabil.bigint.BigInt.ctor "BigInt<long>(" ∨ f = cxx_fn% yabil.bigint.BigInt.ctor "BigInt<long long>("
+
+/-- `f` is `to<T>()` for a 64-bit unsigned `T`. -/
+abbrev ToU64 (f : Ptr → CxxM (BitVec 64)) : Prop :=
+  f = cxx_fn% yabil.bigint.BigInt.to "to<unsigned long>(" ∨ f = cxx_fn% yabil.bigint.BigInt.to "to<unsigned long long>("
+
+/-- `f` is `to<T>()` for a 64-bit signed `T`. -/
+abbrev ToI64 (f : Ptr → CxxM (BitVec 64)) : Prop :=
+  f = cxx_fn% yabil.bigint.BigInt.to "to<long>(" ∨ f = cxx_fn% yabil.bigint.BigInt.to "to<long long>("
+
+/-- `f` is `is<T>()` for a 64-bit unsigned `T`. -/
+abbrev IsU64 (f : Ptr → CxxM Bool) : Prop :=
+  f = cxx_fn% yabil.bigint.BigInt.is "is<unsigned long>(" ∨ f = cxx_fn% yabil.bigint.BigInt.is "is<unsigned long long>("
+
+/-- `f` is `is<T>()` for a 64-bit signed `T`. -/
+abbrev IsI64 (f : Ptr → CxxM Bool) : Prop :=
+  f = cxx_fn% yabil.bigint.BigInt.is "is<long>(" ∨ f = cxx_fn% yabil.bigint.BigInt.is "is<long long>("
 
 end BigIntBasics

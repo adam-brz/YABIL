@@ -18,7 +18,8 @@ theorem set_sign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : 
     (hq : ∀ m', bigIntAt m' tb tp xs (if xs = [] then 0 else ns) → WellFormed xs (if xs = [] then 0 else ns) →
       toInt xs (if xs = [] then 0 else ns) = (if ns = 1 then -(value xs : Int) else value xs) → m'.wf →
       m'.next = m.next → (∀ b, b ≠ tb → m'.val b = m.val b) →
-      (∀ d, vectorData m (.loc tb (tp ++ [0])) d → vectorData m' (.loc tb (tp ++ [0])) d) → Q () m') :
+      (∀ d, vectorData m (.loc tb (tp ++ [0])) d → vectorData m' (.loc tb (tp ++ [0])) d) →
+      (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q)) → Q () m') :
     wp (Cpp.yabil.bigint.BigInt.set_sign (.loc tb tp) ns) Q E m := by
   unfold Cpp.yabil.bigint.BigInt.set_sign
   rw [wp_bind, wp_checkObject]
@@ -36,6 +37,7 @@ theorem set_sign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : 
     Mem.read_write_same _ _ _ _ _ hw⟩ ⟨hwf.1, fun h0 => by simp [h0], ?_⟩ ?_ (Mem.wf_write hmwf hw)
     (Mem.write_next _ _ _ _ hw) (fun b hb => Mem.val_write_other _ _ _ _ _ _ hw (Ne.symm hb))
     (fun d hd => vectorData_write_disjoint hd hw (PathDisjoint.append_singleton (by decide)))
+    (fun q hq => Mem.read_write_other _ _ _ _ _ _ _ hw (Or.inr (hq.append_left 1)))
   · by_cases h0 : xs = []
     · simp [h0]
     · simpa [h0] using hns

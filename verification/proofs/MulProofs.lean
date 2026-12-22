@@ -104,7 +104,8 @@ theorem mul_unsigned_basecase_correct (a b da db : Ptr) (xs ys : List (BitVec W)
     wpOk (Cpp.yabil.bigint.arithmetic.mul_unsigned_basecase a b (.loc rb rp)) (fun _ m' =>
       ∃ zs : List (BitVec W), vectorAt 64 m' (.loc rb rp) (zs.map Storable.toVal) ∧
         zs.length = xs.length + ys.length ∧ value zs = value xs * value ys ∧ KeepsExcept (· = rb) m m' ∧
-        (∀ d, vectorData m' (.loc rb rp) d → ∀ b', d.block = some b' → m.next ≤ b')) m := by
+        (∀ d, vectorData m' (.loc rb rp) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+        (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))) m := by
   cxx_vcgen [Cpp.yabil.bigint.arithmetic.mul_unsigned_basecase]
   rw [wp_span_size ha, wp_span_size hb]
   have hxl := ha.2.1
@@ -120,7 +121,7 @@ theorem mul_unsigned_basecase_correct (a b da db : Ptr) (xs ys : List (BitVec W)
   have hret0 : (m.allocate (Storable.toVal (0#W))).read (.loc rb rp) = some old := by
     rw [Mem.read_of_val_eq (hA _ _ _ hrb)]; exact hret
   refine wp_vector_ctor_n 64 _ rb rp _ _ (Mem.wf_allocate hwf _) old hret0 _ _ ?_
-  intro m2 hv2 hkm2 hfresh2 _
+  intro m2 hv2 hkm2 hfresh2 hpath2
   have hwf2 := hkm2.wf
   have hn2 := hkm2.next_le
   have hf2 := hkm2.val
@@ -170,6 +171,9 @@ theorem mul_unsigned_basecase_correct (a b da db : Ptr) (xs ys : List (BitVec W)
     rw [hf3 b (by cxx_omega) (by cxx_omega)]
     simp [Mem.val_allocate, Mem.val_deallocate, show b ≠ m2.next by cxx_omega, show b ≠ m.next by cxx_omega,
       hk2 b hb hne]
+  have hm3rb : m3.val rb = m2.val rb := by
+    rw [hf3 _ (by cxx_omega) (by cxx_omega)]
+    simp [Mem.val_allocate, Mem.val_deallocate, show rb ≠ m2.next by cxx_omega, show rb ≠ m.next by cxx_omega]
   have hres3 : vectorAt 64 m3 (.loc rb rp) ((List.replicate (xs.length + ys.length) (0#W)).map Storable.toVal) ∧
       vectorData m3 (.loc rb rp) d := by
     have hvb : ∀ b, (Ptr.loc rb rp).block = some b → m3.val b = m2.val b := fun b hb => by
@@ -227,8 +231,10 @@ theorem mul_unsigned_basecase_correct (a b da db : Ptr) (xs ys : List (BitVec W)
     refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
     refine ⟨Mem.val_isSome_of_read hp1, R, vectorAt_congr hvR hdR (fun b hb => by
       simp [Ptr.block] at hb; subst hb; exact hdv _ (by cxx_omega)) (fun b hb => hdv b (fun e => hpd (e ▸ hb))),
-      hRl, hval, by cxx_kept, fun d' hd' b hb => ?_⟩
-    rw [vectorData_unique hd' hvd] at hb; have := hdfresh b hb; cxx_omega
+      hRl, hval, by cxx_kept, fun d' hd' b hb => ?_, fun q hq => ?_⟩
+    · rw [vectorData_unique hd' hvd] at hb; have := hdfresh b hb; cxx_omega
+    · rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_of_val_eq (hR.val rb (by cxx_omega) (by cxx_omega)),
+        Mem.read_of_val_eq hm3rb, hpath2.loc q hq, Mem.read_of_val_eq (hA _ _ _ hrb)]
   · -- Row `i`.
     have hi : i.toNat < lS.length := by simpa using hlt
     obtain ⟨m4, hw4⟩ := Mem.write_exists (mc.allocate Val.indeterminate) mc.next [] (Storable.toVal (0#64)) _

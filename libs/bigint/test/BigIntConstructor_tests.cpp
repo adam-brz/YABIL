@@ -6,6 +6,7 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 using namespace yabil::bigint;
@@ -196,3 +197,74 @@ TEST_F(BigIntConstructorTest, base17Throws)
 {
     EXPECT_THROW(BigInt("10", 17), std::invalid_argument);
 }
+
+TEST_F(BigIntConstructorTest, moveConstructionTakesValueOfNegativeNumber)
+{
+    BigInt source(-5);
+    const BigInt target(std::move(source));
+    EXPECT_EQ(BigInt(-5), target);
+}
+
+TEST_F(BigIntConstructorTest, moveConstructionLeavesNegativeSourceZero)
+{
+    BigInt source(-5);
+    [[maybe_unused]] const BigInt target(std::move(source));
+    EXPECT_TRUE(source.is_zero());
+    EXPECT_FALSE(source.is_negative());
+    EXPECT_EQ(Sign::Plus, source.get_sign());
+    EXPECT_EQ(BigInt(), source);
+}
+
+TEST_F(BigIntConstructorTest, incrementOfNegativeSourceAfterMoveConstructionIsOne)
+{
+    BigInt source(-5);
+    [[maybe_unused]] const BigInt target(std::move(source));
+    EXPECT_EQ(BigInt(1), ++source);
+}
+
+TEST_F(BigIntConstructorTest, moveAssignmentTakesValueOfNegativeNumber)
+{
+    BigInt source(-5);
+    BigInt target(7);
+    target = std::move(source);
+    EXPECT_EQ(BigInt(-5), target);
+}
+
+TEST_F(BigIntConstructorTest, moveAssignmentLeavesNegativeSourceZero)
+{
+    BigInt source(-5);
+    BigInt target(7);
+    target = std::move(source);
+    EXPECT_TRUE(source.is_zero());
+    EXPECT_FALSE(source.is_negative());
+    EXPECT_EQ(Sign::Plus, source.get_sign());
+    EXPECT_EQ(BigInt(), source);
+}
+
+TEST_F(BigIntConstructorTest, incrementOfNegativeSourceAfterMoveAssignmentIsOne)
+{
+    BigInt source(-5);
+    BigInt target(7);
+    target = std::move(source);
+    EXPECT_EQ(BigInt(1), ++source);
+}
+
+TEST_F(BigIntConstructorTest, moveAssignmentToItselfKeepsValue)
+{
+    BigInt number(-5);
+    BigInt &same_number = number;
+    number = std::move(same_number);
+    EXPECT_EQ(BigInt(-5), number);
+}
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wself-assign-overloaded"
+
+TEST_F(BigIntConstructorTest, copyAssignmentToItselfKeepsValue)
+{
+    BigInt number("-92189714721838901283901285812749812672186437824612894729837");
+    number = number;
+    EXPECT_EQ(BigInt("-92189714721838901283901285812749812672186437824612894729837"), number);
+}
+
+#pragma GCC diagnostic pop

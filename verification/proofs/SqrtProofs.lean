@@ -1,5 +1,5 @@
 /-
-Proofs about `math::sqrt` of libs/math/src/Math.cpp (from line 209), for 64- and 32-bit limbs.
+Proofs about `math::sqrt` of libs/math/src/Math.cpp (from line 221), for 64- and 32-bit limbs.
 -/
 import Gen.Bigint
 import CxxTactic
@@ -221,7 +221,7 @@ theorem sqrt_loop_correct (nb : Nat) (np : List Nat)
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
     (div_correct nb np R [] (m1.next + 2) [] xs ts 0 0 A hwfA (keepX A hfrA)
       hRA hwx hwT (by cxx_omega) (by cxx_omega) hts0 u90 u91 hr9)
-  obtain ⟨q, sq, hq2, hwq, hvq, hwf2, hn2, hf2, hs2⟩ := h2
+  obtain ⟨q, sq, hq2, hwq, hvq, hwf2, hn2, hf2, hs2, -⟩ := h2
   have hvq' : toInt q sq = ((value xs / value ts : Nat) : Int) := by
     rw [hvq, toInt_zero, toInt_zero, Int.ofNat_tdiv]
   have hsq : sq = 0 := sign_zero_of_nonneg q sq hwq (by rw [hvq']; exact Int.natCast_nonneg _)
@@ -246,7 +246,7 @@ theorem sqrt_loop_correct (nb : Nat) (np : List Nat)
         have hA : StoreIn A R (m1.next + 1) := (StoreIn_congr (hf2 R (by cxx_omega) (by cxx_omega)) _).1 ⟨d, hd, e⟩
         have := (hRst _ ((StoreIn_congr (hfA R (by cxx_omega)) _).1 hA)).1; cxx_omega)
       (fun d hd e => by have := hs2 d hd _ e; cxx_omega))
-  obtain ⟨z7, s7, hz7, hw7, hv7, hR3, hq3, hk3, hs3⟩ := h3
+  obtain ⟨z7, s7, hz7, hw7, hv7, hR3, hq3, hk3, hs3, -⟩ := h3
   have hwf3 := hk3.wf
   have hn3 := hk3.next_le
   have hf3 := hk3.val
@@ -268,7 +268,7 @@ theorem sqrt_loop_correct (nb : Nat) (np : List Nat)
     (shr_correct (m1.next + 1) [] m1.next [] z7 0 (1#64) M3 hwf3 hz7 (Or.inl rfl) (by cxx_omega) u60 u61
       (by rw [Mem.read_of_val_eq (hf3 _ (by cxx_omega) (by cxx_omega)), Mem.read_of_val_eq (hf2 _ (by cxx_omega) (by cxx_omega))]
           exact hr6) (by cxx_omega) (fun d hd e => by have := hs3 d hd _ e; cxx_omega))
-  obtain ⟨z6, s6, hz6, hw6, hv6, hz74, hwf4, hn4, hf4, hs4⟩ := h4
+  obtain ⟨z6, s6, hz6, hw6, hv6, hz74, hwf4, hn4, hf4, hs4, -⟩ := h4
   simp only [show m1.next + 1 + 1 = m1.next + 2 from rfl]
   have hv6' : toInt z6 s6 = ((value z7 / 2 : Nat) : Int) := by rw [hv6]; simp
   have hs6 : s6 = 0 := sign_zero_of_nonneg z6 s6 hw6 (by rw [hv6']; exact Int.natCast_nonneg _)
@@ -288,7 +288,7 @@ theorem sqrt_loop_correct (nb : Nat) (np : List Nat)
       (fun d hd e => by have := hs4 d hd _ e; cxx_omega)
       (fun d₀ hd₀ b hb => ⟨by have := (hTst b (hTold b ⟨d₀, hd₀, hb⟩)).2.2; cxx_omega,
         fun d hd e => by have := (hTst b (hTold b ⟨d₀, hd₀, hb⟩)).2.2; have := hs4 d hd b e; cxx_omega⟩))
-  obtain ⟨-, hT5, he5, hsg5, hvd5, hf5, hwf5, hn5, -, -⟩ := h5
+  obtain ⟨-, hT5, he5, ⟨⟨-, hsg5⟩, -⟩, hvd5, hf5, hwf5, hn5, -, -⟩ := h5
   have hf5' : ∀ c, c ≠ m.next → c ≠ m1.next → (m.next < c → c < mc.next → ¬StoreIn mc m.next c) →
       M5.val c = M4.val c := fun c h1 h2 h3 => hf5 c h1 h2 (fun d₀ hd₀ e => by
     have hc := hTold c ⟨d₀, hd₀, e⟩
@@ -392,7 +392,7 @@ theorem sqrt_correct (nb : Nat) (np : List Nat) (rb : Nat)
   obtain ⟨u0, u1, hu⟩ := alloc_bigint_read M1
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
     (ctor_default_correct M1.next [] _ (Mem.wf_allocate hwf1 _) u0 u1 hu)
-  obtain ⟨hR2, he2, hwf2, hn2, hf2⟩ := h2
+  obtain ⟨hR2, he2, hwf2, hn2, hf2, -⟩ := h2
   simp only [Mem.allocate_next] at hn2
   have hf12 : ∀ b, b < M1.next → M2.val b = M1.val b := fun b hb => by
     rw [hf2 b (by cxx_omega), alloc_val M1 _ b hb]
@@ -417,7 +417,7 @@ theorem sqrt_correct (nb : Nat) (np : List Nat) (rb : Nat)
     have hwf3 := Mem.wf_write hwf2 hw3
     have hf3 : ∀ b, b ≠ rb → m3.val b = M2.val b := fun b hb => Mem.val_write_other _ _ _ _ _ _ hw3 (Ne.symm hb)
     refine wp_consequence (fun _ m4 h4 => ?_) (fun _ _ h => h.elim) (ctor_default_correct rb rp m3 hwf3 z0 z1 hr3)
-    obtain ⟨hz4, he4, hwf4, hn4, hf4⟩ := h4
+    obtain ⟨hz4, he4, hwf4, hn4, hf4, hp4⟩ := h4
     have hR4 : M1.next ≠ rb := by cxx_omega
     refine wp_consequence (fun _ m5 h => ⟨h.1, ?_⟩) (fun _ _ h => h) (empty_dtor_free hwf4
       (by rw [Mem.read_of_val_eq (hf4 _ hR4), Mem.read_of_val_eq (hf3 _ hR4)]; exact he2)
@@ -442,7 +442,9 @@ theorem sqrt_correct (nb : Nat) (np : List Nat) (rb : Nat)
     refine ⟨0, ⟨[], 0, bigIntAt_congr hz4 hrv (fun d hd b hb => by rw [vectorData_null_block he4 hd] at hb; simp at hb),
       ⟨by simp [Normalized], fun _ => rfl, Or.inl rfl⟩, by simp [toInt, value], hwf6,
       by rw [hn6, hn5, hn4, Mem.write_next _ _ _ _ hw3]; cxx_omega,
-      fun b hb hne => ?_, fun d hd b hb => ?_⟩, Int.le_refl _, by simp [toInt, value], by simp [toInt, value]⟩
+      fun b hb hne => ?_, fun d hd b hb => ?_, fun q hq => by
+        rw [Mem.read_of_val_eq hrv, hp4 q hq, Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr hq),
+          Mem.read_of_val_eq (hfr2 rb hrb)]⟩, Int.le_refl _, by simp [toInt, value], by simp [toInt, value]⟩
     · rw [hf6 b (by cxx_omega) (by cxx_omega), hf5 b (by cxx_omega), hf4 b hne, hf3 b hne, hfr2 b hb]
     · rw [vectorData_null_block he4 ((vectorData_iff hrv _ d).1 hd)] at hb; simp at hb
   · have hx0 : xs ≠ [] := by simpa using hz
@@ -462,7 +464,7 @@ theorem sqrt_correct (nb : Nat) (np : List Nat) (rb : Nat)
     refine wp_consequence (fun _ m5 h5 => ?_) (fun _ _ h => h.elim)
       (ctor_move_paths rb rp M1.next [] rl 0 mc hwfc hRc v0 v1 hretc (by cxx_omega)
         (fun d hd e => by have := (hsRc rb ⟨d, hd, e⟩).1; cxx_omega))
-    obtain ⟨hz5, he5, hs5, hvd5, hf5, hwf5, hn5, -, -⟩ := h5
+    obtain ⟨hz5, he5, ⟨⟨-, hs5⟩, -⟩, hvd5, hf5, hwf5, hn5, hpT5, -⟩ := h5
     have hRne : M1.next ≠ m.next := by cxx_omega
     refine wp_consequence (fun _ m6 h => ⟨h.1, ?_⟩) (fun _ _ h => h) (empty_dtor_free hwf5 he5 hs5
       (fun M => M.wf ∧ M.next = m5.next ∧ ∀ b, b ≠ M1.next → M.val b = m5.val b) _ (fun M a b c => ⟨a, b, c⟩))
@@ -487,7 +489,9 @@ theorem sqrt_correct (nb : Nat) (np : List Nat) (rb : Nat)
     have hrv7 : M7.val rb = m5.val rb := by
       rw [hf7 _ (by cxx_omega) (fun h => by have := (hsTc rb h).1; cxx_omega), hf6 _ (by cxx_omega)]
     refine ⟨(s : Int), ⟨rl, 0, bigIntAt_congr hz5 hrv7 (fun d hd c e => ?_), hwRc, by rw [toInt_zero, hvR],
-      hwf7, by cxx_omega, fun b hb hne => ?_, fun d hd c e => ?_⟩, Int.natCast_nonneg _, ?_, ?_⟩
+      hwf7, by cxx_omega, fun b hb hne => ?_, fun d hd c e => ?_,
+      fun q hq => by rw [Mem.read_of_val_eq hrv7, hpT5 q hq, Mem.read_of_val_eq (hfrc rb hrb)]⟩,
+      Int.natCast_nonneg _, ?_, ?_⟩
     · rw [vectorData_unique hd hdret] at e
       have := hretS c e
       rw [hf7 _ (by cxx_omega) this.2.2, hf6 _ this.2.1]
@@ -511,7 +515,7 @@ theorem sqrt_throws_neg (nb : Nat) (np : List Nat) (rb : Nat) (rp : List Nat) (x
   obtain ⟨u0, u1, hu⟩ := alloc_bigint_read M1
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
     (ctor_default_correct M1.next [] _ (Mem.wf_allocate hwf1 _) u0 u1 hu)
-  obtain ⟨hR2, he2, hwf2, hn2, hf2⟩ := h2
+  obtain ⟨hR2, he2, hwf2, hn2, hf2, -⟩ := h2
   simp only [Mem.allocate_next] at hn2
   have hf12 : ∀ b, b < M1.next → M2.val b = M1.val b := fun b hb => by
     rw [hf2 b (by cxx_omega), alloc_val M1 _ b hb]

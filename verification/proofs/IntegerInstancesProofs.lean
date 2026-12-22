@@ -1,7 +1,9 @@
 /-
 Proofs about every integer instance of the templates of BigInt (libs/bigint/include/<lib>/bigint/impl/BigIntImpl.h):
-`BigInt(UnsignedInteger, Sign)`, `BigInt(SignedInteger)`, `to<T>()` and `is<T>()` for `int8_t` to `int64_t`,
-`uint8_t` to `uint64_t` and `bool` (instances.cpp instantiates them), for 64- and 32-bit limbs.
+`BigInt(UnsignedInteger, Sign)`, `BigInt(SignedInteger)`, `to<T>()` and `is<T>()` for the standard integer types
+(`signed char` to `long long`, `unsigned char` to `unsigned long long`) and `bool` (instances.cpp instantiates them),
+for 64- and 32-bit limbs. The 64-bit theorems cover both 64-bit types of a signedness (`long` and `long long`, one
+of which is `int64_t`; BigIntBasics, `CtorI64`).
 
 Each template body is stated once, generic in the width of `T`, and proved once; an instance is that lemma at
 its width (the instance's definition is the generic body by unfolding). The 32- and 64-bit instances the library
@@ -81,13 +83,14 @@ theorem ctor_one_limb (tb : Nat) (tp : List Nat) (z : Bool) (a : BitVec W) (n : 
   simp only [Ptr.field_loc]
   obtain ⟨m1, m2, hw1, hw2⟩ := ctor_writes s hthis
   obtain ⟨hwf2, hn2, htb, he, hs2, hf2⟩ := ctor_init hwf hthis hw1 hw2
+  have hp2 := ctor_init_paths hw1 hw2
   refine ⟨m1, hw1, m2, hw2, fun hz' => ?_, fun hz' => ?_⟩
   · have hn0 : n = 0 := by simpa using hz'
     have h0 : signed s n = 0 := by simp [hn0, signed]
     rw [h0]
-    exact ctor_zero hwf2 hn2 he hs2 hf2
+    exact ctor_zero hwf2 hn2 he hs2 hf2 hp2
   · exact ⟨_, by simp [Mem.read_loc, Mem.val_allocate], _, Storable.ofVal_toVal _,
-      ctor_push_one hs hwf2 hn2 htb he hs2 hf2 _ _ ha⟩
+      ctor_push_one hs hwf2 hn2 htb he hs2 hf2 hp2 _ _ ha⟩
 
 /-- **`BigInt(uint8_t number, Sign sign)`**, constructing in the live object `this`: the canonical `BigInt` of
 `sign` applied to `number`. -/
@@ -204,7 +207,7 @@ theorem ctor_signed_narrow (k : Nat) (hk : 0 < k ∧ k < 32) (tb : Nat) (tp : Li
       (if number.slt 0#k = true then 1#8 else 0#8) = 1 := by
     split <;> simp
   refine wp_consequence (fun _ m'' h => ?_) (fun _ _ h => h.elim) (hf _ _ m' v0 v1 hsgn hwf' hthis')
-  obtain ⟨xs, sx, hbi, hwfx, hval, hwf'', hn'', hfr'', hfresh''⟩ := h
+  obtain ⟨xs, sx, hbi, hwfx, hval, hwf'', hn'', hfr'', hfresh'', hp''⟩ := h
   have hD : ∀ b, b < m.next → ((m''.deallocate (m.next + 1)).deallocate m.next).val b = m''.val b :=
     fun b hb => by simp [Mem.val_deallocate, show b ≠ m.next by cxx_omega, show b ≠ m.next + 1 by cxx_omega]
   refine ⟨by rw [hfr'' _ (by cxx_omega) (by cxx_omega)]; exact Mem.val_isSome_of_read hrf,
@@ -212,7 +215,8 @@ theorem ctor_signed_narrow (k : Nat) (hk : 0 < k ∧ k < 32) (tb : Nat) (tp : Li
        rw [hfr'' _ (by cxx_omega) (by cxx_omega)]; exact Mem.val_isSome_of_read hrn,
     xs, sx, bigIntAt_congr hbi (hD tb htb) (fun d hd b hb => ?_), hwfx, by rw [hval, signed_int hk.1 number],
     Mem.wf_deallocate (Mem.wf_deallocate hwf'' (by cxx_omega)) (by simp; cxx_omega), by simp; cxx_omega,
-    fun b hb hne => by rw [hD b hb, hfr'' b (by cxx_omega) hne, hA b hb], fun d hd b' hb' => ?_⟩
+    fun b hb hne => by rw [hD b hb, hfr'' b (by cxx_omega) hne, hA b hb], fun d hd b' hb' => ?_,
+    fun q hq => by rw [Mem.read_of_val_eq (hD tb htb), hp'' q hq, Mem.read_of_val_eq (hA tb htb)]⟩
   · have := hfresh'' d hd b hb
     simp [Mem.val_deallocate, show b ≠ m.next by cxx_omega, show b ≠ m.next + 1 by cxx_omega]
   · have hd'' : vectorData m'' (.loc tb (tp ++ [0])) d :=
@@ -439,16 +443,13 @@ theorem is_signed_body (k : Nat) (hk0 : 0 < k) (hk : k ≤ 64) (tb : Nat) (tp : 
       have := hbig hl
       simp only [InSigned, toInt, hp] at hi; simp at hi; cxx_omega
 
-/-- The body of `is<T>()` for an unsigned `T` of `k` value bits (`numeric_limits<T>::digits`): whether the value of
-the canonical `x` is a value of `T`. -/
-theorem is_unsigned_body (k : Nat) (hk : k ≤ 64) (tb : Nat) (tp : List Nat) (xs : List (BitVec W))
+/-- The body of `is<T>()` for an unsigned `T` of `k` value bits (`numeric_limits<T>::digits`) after its test for
+zero, for a non-zero `x`: whether the value of the canonical `x` is a value of `T`. -/
+theorem is_unsigned_tail (k : Nat) (hk : k ≤ 64) (tb : Nat) (tp : List Nat) (xs : List (BitVec W))
     (s : BitVec 8) (m : Mem) (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s)
-    (hlen : W * xs.length < 2 ^ 64) (Q : Bool → Mem → Prop) (E : Exn → Mem → Prop)
+    (hlen : W * xs.length < 2 ^ 64) (h0 : ¬xs = []) (Q : Bool → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ r, (r = true ↔ InUnsigned k (toInt xs s)) → Q r m) :
     wp (do
-      let __t1 ← Cpp.yabil.bigint.BigInt.is_zero (.loc tb tp)
-      if __t1 then
-        return true
       let __t2 ← Cpp.yabil.bigint.BigInt.is_negative (.loc tb tp)
       if __t2 then
         return false
@@ -457,15 +458,8 @@ theorem is_unsigned_body (k : Nat) (hk : k ≤ 64) (tb : Nat) (tp : List Nat) (x
       let __t5 : BitVec W ← load __t4
       let value_bits : (BitVec 64) := ((__t3 * (8#64)) - (BitVec.signExtend 64 (CxxStd.bit.countl_zero __t5)))
       return (BitVec.ule value_bits (BitVec.ofNat 64 k))) Q E m := by
-  rw [wp_bind]
-  refine is_zero_correct tb tp xs m h.1 _ _ ?_
   have hp : (2 : Int) ^ k = ((2 ^ k : Nat) : Int) := by simp
   have hkp := Nat.two_pow_pos k
-  by_cases h0 : xs = []
-  · simp only [h0, decide_true, ite_true, wp_pure]
-    refine hq true ⟨fun _ => ?_, fun _ => rfl⟩
-    subst h0; simp only [toInt, value, InUnsigned, hp]; split <;> cxx_omega
-  simp only [h0, decide_false, Bool.false_eq_true, ite_false]
   rw [wp_bind]
   refine is_negative_correct tb tp xs s m h hwf _ _ ?_
   by_cases hneg : toInt xs s < 0
@@ -493,6 +487,35 @@ theorem is_unsigned_body (k : Nat) (hk : k ≤ 64) (tb : Nat) (tp : List Nat) (x
   refine hq _ ?_
   rw [BitVec.ule, hb, hkn, decide_eq_true_iff, InUnsigned, hval, ← hlt_iff, hp]
   cxx_omega
+
+/-- The body of `is<T>()` for an unsigned `T` of `k` value bits (`numeric_limits<T>::digits`): whether the value of
+the canonical `x` is a value of `T`. -/
+theorem is_unsigned_body (k : Nat) (hk : k ≤ 64) (tb : Nat) (tp : List Nat) (xs : List (BitVec W))
+    (s : BitVec 8) (m : Mem) (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s)
+    (hlen : W * xs.length < 2 ^ 64) (Q : Bool → Mem → Prop) (E : Exn → Mem → Prop)
+    (hq : ∀ r, (r = true ↔ InUnsigned k (toInt xs s)) → Q r m) :
+    wp (do
+      let __t1 ← Cpp.yabil.bigint.BigInt.is_zero (.loc tb tp)
+      if __t1 then
+        return true
+      let __t2 ← Cpp.yabil.bigint.BigInt.is_negative (.loc tb tp)
+      if __t2 then
+        return false
+      let __t3 ← Cpp.yabil.bigint.BigInt.byte_size (.loc tb tp)
+      let __t4 ← CxxStd.vector.back 64 (Ptr.field (.loc tb tp) 0)
+      let __t5 : BitVec W ← load __t4
+      let value_bits : (BitVec 64) := ((__t3 * (8#64)) - (BitVec.signExtend 64 (CxxStd.bit.countl_zero __t5)))
+      return (BitVec.ule value_bits (BitVec.ofNat 64 k))) Q E m := by
+  rw [wp_bind]
+  refine is_zero_correct tb tp xs m h.1 _ _ ?_
+  have hp : (2 : Int) ^ k = ((2 ^ k : Nat) : Int) := by simp
+  have hkp := Nat.two_pow_pos k
+  by_cases h0 : xs = []
+  · simp only [h0, decide_true, ite_true, wp_pure]
+    refine hq true ⟨fun _ => ?_, fun _ => rfl⟩
+    subst h0; simp only [toInt, value, InUnsigned, hp]; split <;> cxx_omega
+  simp only [h0, decide_false, Bool.false_eq_true, ite_false]
+  exact is_unsigned_tail k hk tb tp xs s m h hwf hlen h0 Q E hq
 
 /-- **`x.is<int8_t>()`**: whether the value of the canonical `x` is an `int8_t`. -/
 theorem is_int8_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
@@ -545,13 +568,28 @@ theorem is_uint32_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s :
     wp (Cpp.yabil.bigint.BigInt.«is<unsigned int>» (.loc tb tp)) Q E m :=
   is_unsigned_body 32 (by decide) tb tp xs s m h hwf hlen Q E hq
 
-/-- **`x.is<uint64_t>()`**: whether the value of the canonical `x` is a `uint64_t`. -/
-theorem is_uint64_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
+/-- **`x.is<T>()`** for a 64-bit unsigned `T` (`unsigned long` and `unsigned long long`, one of which is
+`uint64_t`): whether the value of the canonical `x` is a `uint64_t`. -/
+theorem is_uint64_correct {f : Ptr → CxxM Bool} (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
     (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s) (hlen : W * xs.length < 2 ^ 64)
     (Q : Bool → Mem → Prop) (E : Exn → Mem → Prop)
-    (hq : ∀ r, (r = true ↔ InUnsigned 64 (toInt xs s)) → Q r m) :
-    wp (cxx_fn% yabil.bigint.BigInt.is "unsigned long" (.loc tb tp)) Q E m :=
-  is_unsigned_body 64 (by decide) tb tp xs s m h hwf hlen Q E hq
+    (hq : ∀ r, (r = true ↔ InUnsigned 64 (toInt xs s)) → Q r m)
+    (hf : IsU64 f := by first | with_reducible exact .inl rfl | with_reducible exact .inr rfl) :
+    wp (f (.loc tb tp)) Q E m := by
+  rcases hf with rfl | rfl
+  all_goals
+    cxx_unfold
+    rw [wp_bind]
+    refine is_zero_correct tb tp xs m h.1 _ _ ?_
+    by_cases h0 : xs = []
+    · simp only [h0, decide_true, ite_true, wp_pure]
+      refine hq true ⟨fun _ => ?_, fun _ => rfl⟩
+      have hp : (2 : Int) ^ 64 = ((2 ^ 64 : Nat) : Int) := by simp
+      subst h0; simp only [toInt, value, InUnsigned, hp]; split <;> cxx_omega
+    simp only [h0, decide_false, Bool.false_eq_true, ite_false]
+    -- The rest of the body is a part that the instances for `unsigned long` and `unsigned long long` share.
+    try cxx_unfold
+    exact is_unsigned_tail 64 (by decide) tb tp xs s m h hwf hlen h0 Q E hq
 
 /-- **`x.is<bool>()`**: whether the value of the canonical `x` is 0 or 1 (`numeric_limits<bool>::digits` is 1). -/
 theorem is_bool_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)

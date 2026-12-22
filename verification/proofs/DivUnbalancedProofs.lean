@@ -403,7 +403,7 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
         (ctor_vector_sign_paths P4.next [] M.next ([] ++ [0]) qs 0#8 (P4.allocate BIG) (Mem.wf_allocate hwf4 _) VEC
           .indeterminate (by simp [Mem.read_loc, Mem.val_allocate]) hq4 (by cxx_omega)
           (fun d hd e => by rw [vectorData_unique hd hdq4] at e; have := hdqb _ e; cxx_omega))
-      obtain ⟨q1, hq1v, hq1s, hq1val, hq1n, he5, hk5, hd5, hp5⟩ := h5
+      obtain ⟨q1, hq1v, hq1s, hq1val, hq1n, he5, hk5, hd5, hp5, -⟩ := h5
       have hwf5 := hk5.wf
       have hn5 := hk5.next_le
       have hf5 := OperatorPlusProofs.movedBlocks_val hk5
@@ -436,7 +436,7 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
           (fun dx dy hdx hdy b ex ey => by
             rw [vectorData_unique hdx hdQ1_5] at ex; rw [vectorData_unique hdy hdq5] at ey
             have := hdQ1b _ ex; have := hdqb _ ey; cxx_omega))
-      obtain ⟨-, zs2, sz2, hQ6, hw6, hv6, hwf6, hn6, hf6, hd6⟩ := h6
+      obtain ⟨-, zs2, sz2, hQ6, hw6, hv6, hwf6, hn6, hf6, hd6, -⟩ := h6
       have hsz2 : sz2 = 0 := sign_zero_of_nonneg zs2 sz2 hw6 (by rw [hv6, toInt_zero, toInt_zero]; cxx_omega)
       subst hsz2
       have hv6' : value zs2 = value zs1 + value q1 := by rw [toInt_zero, toInt_zero, toInt_zero] at hv6; exact_mod_cast hv6
@@ -736,7 +736,7 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
       (ctor_vector_sign_paths M9.next [] M7.next ([] ++ [0]) qs 0#8 (M9.allocate BIG) (Mem.wf_allocate hwf9 _) VEC
         .indeterminate (by simp [Mem.read_loc, Mem.val_allocate]) hq9 (by cxx_omega)
         (fun d hd e => by rw [vectorData_unique hd hdq9] at e; have := hdqb _ e; cxx_omega))
-    obtain ⟨q1, hq1v, hq1s, hq1val, hq1n, he10, hk10, hd10, hp10⟩ := h10
+    obtain ⟨q1, hq1v, hq1s, hq1val, hq1n, he10, hk10, hd10, hp10, -⟩ := h10
     have hwf10 := hk10.wf
     have hn10 := hk10.next_le
     have hf10 := OperatorPlusProofs.movedBlocks_val hk10
@@ -769,7 +769,7 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
         (fun dx dy hdx hdy b ex ey => by
           rw [vectorData_unique hdx hdQ1_10] at ex; rw [vectorData_unique hdy hdq10] at ey
           have := hdQ1b _ ex; have := hdqb _ ey; cxx_omega))
-    obtain ⟨-, zs2, sz2, hQ11, hw11, hv11, hwf11, hn11, hf11, hd11⟩ := h11
+    obtain ⟨-, zs2, sz2, hQ11, hw11, hv11, hwf11, hn11, hf11, hd11, -⟩ := h11
     have hsz2 : sz2 = 0 := sign_zero_of_nonneg zs2 sz2 hw11 (by
       rw [hv11, toInt_zero, toInt_zero]; cxx_omega)
     subst hsz2

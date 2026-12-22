@@ -3,7 +3,9 @@ Proof about the input of a BigInt from a stream (libs/bigint/src/io.cpp:18, `in 
 `in.get()` up to the next white space), for 64- and 32-bit limbs, on a string stream (or a `std::istream &` bound to
 one) in the good state: only white space left fails the stream; a token that is a base-10 number (`parseSpec 10`)
 becomes the canonical `bigint`, the stream left at the white space after it; any other token throws
-`std::invalid_argument` (`operator_shr_stream_correct`). White space is the "C" locale's. The proof follows the code as `cxx_vcgen` leaves it: the loop (`read_digits`), its end (`read_tail`) and
+`std::invalid_argument`, the stream left just after the character that throws (`operator_shr_stream_correct`). On a
+stream not in the good state `operator>>` only sets `failbit` (`operator_shr_stream_not_good`). White space is the
+"C" locale's. The proof follows the code as `cxx_vcgen` leaves it: the loop (`read_digits`), its end (`read_tail`) and
 the code after a sign (`after_sign`) are stated in that form (`readLoop`, `readTail`, `afterSign`, `unwind`).
 -/
 import Gen.Bigint
@@ -39,6 +41,17 @@ theorem drop_of_lt_takeWhile (p : BitVec 8 → Bool) (L : List (BitVec 8)) {j : 
   · have := List.all_takeWhile (p := p) (l := L)
     rw [List.all_eq_true] at this
     exact this _ (List.getElem_mem hj)
+
+/-- Up to the first character that fails `p`: `takeWhile p` stops at index `j` when the characters before `j` pass. -/
+theorem takeWhile_length_of_false {p : BitVec 8 → Bool} :
+    ∀ {L : List (BitVec 8)} {j : Nat} (hj : j < L.length), (∀ c ∈ L.take j, p c = true) → p L[j] = false →
+      (L.takeWhile p).length = j
+  | [], _, hj, _, _ => absurd hj (Nat.not_lt_zero _)
+  | a :: t, 0, _, _, hb => by simp_all [List.takeWhile_cons]
+  | a :: t, j + 1, hj, hok, hb => by
+    have ha : p a = true := hok a (by simp)
+    rw [List.takeWhile_cons, if_pos ha, List.length_cons,
+      takeWhile_length_of_false (by simpa using hj) (fun c hc => hok c (by simp [hc])) (by simpa using hb)]
 
 /-- What `at_number_end()` returns on the text `l` left: the end, or white space next. -/
 def atEnd : List (BitVec 8) → Bool
@@ -182,11 +195,12 @@ abbrev readLoop (ib : Nat) (ip : List Nat) (R L : Nat) : CxxM PUnit :=
         pure (ForInStep.yield PUnit.unit)
 
 set_option maxHeartbeats 4000000 in
-/-- The loop of `operator>>` (`io.cpp:52`) on the stream at `(ib, ip)`, read up to `j0`, with the text `rest` left: for
+/-- The loop of `operator>>` (`io.cpp:50`) on the stream at `(ib, ip)`, read up to `j0`, with the text `rest` left: for
 each character up to the next white space (the token `rest.takeWhile notSpace`), `in.get()`, `check_conversion`, then
 `result *= BigInt(10); result += BigInt(converted)`. From `result` worth the value of `pre`, it ends worth the value of
 `pre` and the token when its characters are digits, at the white space or the end after it (the end bit then set);
-otherwise `check_conversion` throws. -/
+otherwise `check_conversion` throws on the first character of the token that is not a digit, the stream just after
+it. -/
 theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec 8)) (j0 : Nat)
     (hj0 : cs.drop j0 = rest) (F R L : Nat) (hF : F = m.next) (hR : R = m.next + 1) (hLm : m.next + 2 ≤ L)
     (hib : ib < m.next) (hcc : Cpp.string_literal_82683723CC06759E.memoryBlock < m.next ∧ Cpp.string_literal_82683723CC06759E.memoryBlock ≠ ib)
@@ -201,8 +215,9 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
         (if rest.dropWhile notSpace = [] then input.eofBit else 0) →
       ResultAt m M' R L (digitsValue 10 (pre ++ rest.takeWhile notSpace)) → ReadBlocksUnchanged m ib F L M M' → Q PUnit.unit M')
     (hE : (∃ c ∈ rest.takeWhile notSpace, digitOk 10 c = false) → ∀ e M', e.type = "std::invalid_argument" →
-      M'.wf → M.next ≤ M'.next → (∃ k' st', istreamAt M' (.loc ib ip) cs k' st') → (∃ v, ResultAt m M' R L v) →
-      ReadBlocksUnchanged m ib F L M M' → E e M') :
+      M'.wf → M.next ≤ M'.next →
+      istreamAt M' (.loc ib ip) cs (j0 + ((rest.takeWhile notSpace).takeWhile (digitOk 10)).length + 1) 0 →
+      (∃ v, ResultAt m M' R L v) → ReadBlocksUnchanged m ib F L M M' → E e M') :
     wp (readLoop ib ip R L) Q E M := by
   unfold readLoop
   have hTle : j0 + (rest.takeWhile notSpace).length ≤ cs.length := by
@@ -243,7 +258,9 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
   have hsnoc : (rest.takeWhile notSpace).take (j + 1) =
       (rest.takeWhile notSpace).take j ++ [(rest.takeWhile notSpace)[j]] := by
     rw [List.take_add_one, List.getElem?_eq_getElem hj]; rfl
-  generalize (rest.takeWhile notSpace)[j] = c at hdj hpj hcT hsnoc
+  have htw : digitOk 10 (rest.takeWhile notSpace)[j] = false →
+      ((rest.takeWhile notSpace).takeWhile (digitOk 10)).length = j := takeWhile_length_of_false hj hok
+  generalize (rest.takeWhile notSpace)[j] = c at hdj hpj hcT hsnoc htw
   rw [hdrop, hdj] at hs1 ⊢
   simp only [reduceCtorEq, ite_false] at hs1
   have hsp : input.isSpace c = false := by simpa [notSpace] using hpj
@@ -268,7 +285,7 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
   · -- Not a digit: `check_conversion` throws.
     refine check_conversion_throws c (10#32) hbad M2 hwf2 hl2 _ _ (fun e M'' ⟨hty, hwf'', hn'', hfr''⟩ => ?_)
     refine hE ⟨c, hcT, hbad⟩ e M'' hty hwf'' (by cxx_omega)
-      ⟨_, _, istreamAt_of_read hs2 (Mem.read_of_val_eq (hfr'' ib (by cxx_omega)))⟩
+      (by rw [htw hbad]; exact istreamAt_of_read hs2 (Mem.read_of_val_eq (hfr'' ib (by cxx_omega))))
       ⟨_, resultAt_frame hacc' hwf' (by cxx_omega) (fun b hb hb' => by rw [hfr'' b (by cxx_omega), hM2 b (by cxx_omega)])⟩
       (fun b hb => by rw [hfr'' b (by cxx_omega), hM2 b (by cxx_omega), hkeep b hb])
   have hokc : digitOk 10 c = true := by simpa using hbad
@@ -294,7 +311,7 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
   obtain ⟨u0, u1, hu⟩ := alloc_bigint_read M2
   refine wp_consequence (fun _ M3 h3 => ?_) (fun _ _ h => h.elim)
     (ctor_int_correct M2.next [] (10#32) _ (Mem.wf_allocate hwf2 _) u0 u1 hu)
-  obtain ⟨ys, sy, hby, hwy, hty, hwf3, hn3, hfr3, hst3⟩ := h3
+  obtain ⟨ys, sy, hby, hwy, hty, hwf3, hn3, hfr3, hst3, -⟩ := h3
   simp only [Mem.allocate_next] at hn3 hfr3 hst3
   have hty' : toInt ys sy = 10 := by rw [hty]; rfl
   have hf3 : ∀ b, b < M2.next → M3.val b = M2.val b := fun b hb => by
@@ -306,7 +323,7 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
   rw [wp_onThrow]
   refine wp_consequence (fun _ M4 h4 => ?_) (fun _ _ h => h.elim)
     (mulAssign_correct R [] M2.next [] xs ys sx sy M3 hwf3 hbx3.1 hby hwx.2.2 hwy.2.2 (by cxx_omega) (by cxx_omega))
-  obtain ⟨-, zs, sz, hbz, hwz, htz, hwf4, hn4, hfr4, hst4⟩ := h4
+  obtain ⟨-, zs, sz, hbz, hwz, htz, hwf4, hn4, hfr4, hst4, -⟩ := h4
   have hxst3 : ∀ d b, vectorData M3 (.loc R ([] ++ [0])) d → d.block = some b →
       (m.next + 2 ≤ b ∧ b ≠ L) ∧ b < M2.next :=
     fun d b hd hb => hxst d b ((hbx3.2 d).mp hd) hb
@@ -329,7 +346,7 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
   obtain ⟨w0, w1, hw⟩ := alloc_bigint_read M5
   refine wp_consequence (fun _ M6 h6 => ?_) (fun _ _ h => h.elim)
     (ctor_int_correct M5.next [] (BitVec.ofInt 32 (digitOf c)) _ (Mem.wf_allocate hwf5 _) w0 w1 hw)
-  obtain ⟨vs, sv, hbv, hwv, htv, hwf6, hn6, hfr6, hst6⟩ := h6
+  obtain ⟨vs, sv, hbv, hwv, htv, hwf6, hn6, hfr6, hst6, -⟩ := h6
   simp only [Mem.allocate_next] at hn6 hfr6 hst6
   rw [toInt_digitOf] at htv
   have hf6 : ∀ b, b < M5.next → M6.val b = M5.val b := fun b hb => by
@@ -354,7 +371,7 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
       (fun d hd e => by have := hst6 d hd R e; cxx_omega)
       (fun dx dy hdx hdy b hb hb' => by
         have := hzst dx b ((hbz6.2 dx).mp hdx) hb; have := hst6 dy hdy b hb'; cxx_omega))
-  obtain ⟨-, zs', sz', hbz', hwz', htz', hwf7, hn7, hfr7, hst7⟩ := h7
+  obtain ⟨-, zs', sz', hbz', hwz', htz', hwf7, hn7, hfr7, hst7, -⟩ := h7
   have hzst6 : ∀ d b, vectorData M6 (.loc R ([] ++ [0])) d → d.block = some b → M3.next ≤ b ∧ b < M4.next :=
     fun d b hd hb => hzst d b ((hbz6.2 d).mp hd) hb
   have hf7 : ∀ b, b < M6.next → b ≠ R → (b < M3.next ∨ M4.next ≤ b) → M7.val b = M6.val b :=
@@ -458,7 +475,8 @@ abbrev readTail (nb : Nat) (np : List Nat) (ib : Nat) (ip : List Nat) (F R L : N
 set_option maxHeartbeats 4000000 in
 /-- The loop and the end of `operator>>`: with `result` worth the value of `pre`, `bigint` gets the canonical
 `BigInt` of `sign` applied to the value of `pre` and the token when its characters are digits, and the stream is at the
-white space or the end after the token; otherwise `std::invalid_argument`, after which `result` is destroyed. -/
+white space or the end after the token; otherwise `std::invalid_argument` on the first character of the token that is
+not a digit, the stream just after it, after which `result` is destroyed. -/
 theorem read_tail (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec 8)) (j0 : Nat)
     (hj0 : cs.drop j0 = rest) (F R L : Nat) (hF : F = m.next) (hR : R = m.next + 1) (hLm : m.next + 2 ≤ L)
     (hib : ib < m.next) (hcc : Cpp.string_literal_82683723CC06759E.memoryBlock < m.next ∧ Cpp.string_literal_82683723CC06759E.memoryBlock ≠ ib)
@@ -480,21 +498,21 @@ theorem read_tail (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec 8
       (∀ b, b < m.next → b ≠ ib → b ≠ nb → (∀ d, vectorData M (.loc nb (np ++ [0])) d → d.block ≠ some b) →
         M'.val b = M.val b) → Q (Ptr.loc ib ip) M')
     (hE : (∃ c ∈ rest.takeWhile notSpace, digitOk 10 c = false) → ∀ e M', e.type = "std::invalid_argument" →
-      M'.wf → M.next ≤ M'.next → (∃ k' st', istreamAt M' (.loc ib ip) cs k' st') →
+      M'.wf → M.next ≤ M'.next →
+      istreamAt M' (.loc ib ip) cs (j0 + ((rest.takeWhile notSpace).takeWhile (digitOk 10)).length + 1) 0 →
       (∀ b, b < m.next → b ≠ ib → M'.val b = M.val b) → E e M') :
     readTail nb np ib ip F R L sign Q E M := by
   refine read_digits m ib ip cs rest j0 hj0 F R L hF hR hLm hib hcc htn pre hpre hpreok hlen M hwf hLM h hL hl hacc
     _ _ (fun hall M4 hwf4 hn4 hs4 hacc4 hkeep4 => ?_) (fun hbad e M4 hty hwf4 hn4 hs4 ⟨v, hacc4⟩ hkeep4 => ?_)
   rotate_left
-  · obtain ⟨k', st', hs4⟩ := hs4
-    refine unwind_intro m F R L hF hR hLm E e M4 hwf4 v hacc4 ?_ ?_ (fun M' hwf' hn' hfr' => ?_)
+  · refine unwind_intro m F R L hF hR hLm E e M4 hwf4 v hacc4 ?_ ?_ (fun M' hwf' hn' hfr' => ?_)
     · rw [hkeep4 L (.inr (.inr rfl))]; exact Mem.val_isSome_of_read hL
     · rw [hkeep4 F (.inr (.inl rfl))]; exact hFs
-    · exact hE hbad e M' hty hwf' (by cxx_omega) ⟨k', st', istreamAt_of_read hs4 (Mem.read_of_val_eq (hfr' ib hib))⟩
+    · exact hE hbad e M' hty hwf' (by cxx_omega) (istreamAt_of_read hs4 (Mem.read_of_val_eq (hfr' ib hib)))
         (fun b hb hbi => by rw [hfr' b hb, hkeep4 b (.inl ⟨hb, hbi⟩)])
   -- `result.set_sign(sign)`.
   obtain ⟨zs, sz, hbz, hwz, htz, hsz⟩ := hacc4
-  refine set_sign_correct R [] zs sz M4 hbz hwz hwf4 sign hsign _ _ (fun M5 hb5 hw5 ht5 hwf5 hn5 hf5 hvd5 => ?_)
+  refine set_sign_correct R [] zs sz M4 hbz hwz hwf4 sign hsign _ _ (fun M5 hb5 hw5 ht5 hwf5 hn5 hf5 hvd5 _ => ?_)
   -- `bigint = std::move(result)`.
   have hx4 := bigint_keep hx (hkeep4 nb (.inl hnb)) (fun d b hd e => hkeep4 b (.inl (hxst d b hd e)))
   have hx5 := bigint_keep hx4.1 (hf5 nb (by cxx_omega))
@@ -509,7 +527,7 @@ theorem read_tail (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec 8
       (fun d hd e => by have := hsz5 d nb hd e; cxx_omega)
       (fun d₀ hd₀ b e => ⟨by have := hxst d₀ b ((hvx5 d₀).mp hd₀) e; cxx_omega, fun d hd e' => by
         have := hxst d₀ b ((hvx5 d₀).mp hd₀) e; have := hsz5 d b hd e'; cxx_omega⟩))
-  obtain ⟨-, hb6, hro6, hrs6, hvd6, hfr6, hwf6, hn6, -, -⟩ := h6
+  obtain ⟨-, hb6, hro6, ⟨⟨-, hrs6⟩, -⟩, hvd6, hfr6, hwf6, hn6, -, -⟩ := h6
   have hnotold : ∀ b, (m.next ≤ b ∨ b = ib) → ∀ d₀, vectorData M5 (.loc nb (np ++ [0])) d₀ → d₀.block ≠ some b :=
     fun b hb d₀ hd₀ e => by have := hxst d₀ b ((hvx5 d₀).mp hd₀) e; cxx_omega
   have hM6 : ∀ b, (m.next ≤ b ∨ b = ib) → b ≠ R → M6.val b = M4.val b := fun b hb hbR => by
@@ -520,7 +538,7 @@ theorem read_tail (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec 8
   -- `~BigInt()` of the moved-from `result`, whose vector is empty.
   have hro6' : (M6.deallocate L).read (.loc R ([] ++ [0])) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
     rw [Mem.read_of_val_eq (Mem.val_deallocate_ne (by cxx_omega))]; exact hro6
-  have hR6 : bigIntAt (M6.deallocate L) R [] ([] : List (BitVec W)) (if zs = [] then 0 else sign) :=
+  have hR6 : bigIntAt (M6.deallocate L) R [] ([] : List (BitVec W)) 0 :=
     ⟨by simpa using vectorAt_empty_of_read hro6',
       by rw [Mem.read_of_val_eq (Mem.val_deallocate_ne (by cxx_omega))]; exact hrs6⟩
   refine bigint_dtor (Mem.wf_deallocate hwf6 hLn6) hR6 _ _ (fun M7 hwf7 hn7 hf7 => ?_)
@@ -564,8 +582,9 @@ abbrev afterSign (nb : Nat) (np : List Nat) (ib : Nat) (ip : List Nat) (F R L : 
     (unwind F R L E) M
 
 set_option maxHeartbeats 4000000 in
-/-- `operator>>` after a sign: `at_number_end()` right after it (a lone sign) throws `std::invalid_argument`;
-otherwise the loop and the end (`read_tail`, from `result` zero). -/
+/-- `operator>>` after a sign: `at_number_end()` right after it (a lone sign) throws `std::invalid_argument`, the
+stream just after the sign (with `eofbit` at the end); otherwise the loop and the end (`read_tail`, from `result`
+zero). -/
 theorem after_sign (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec 8)) (j0 : Nat)
     (hj0 : cs.drop j0 = rest) (F R L : Nat) (hF : F = m.next) (hR : R = m.next + 1) (hLm : m.next + 2 ≤ L)
     (hib : ib < m.next) (hcc : Cpp.string_literal_82683723CC06759E.memoryBlock < m.next ∧ Cpp.string_literal_82683723CC06759E.memoryBlock ≠ ib)
@@ -586,9 +605,12 @@ theorem after_sign (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec 
         ∀ d, vectorData M' (.loc nb (np ++ [0])) d → ∀ b, d.block = some b → m.next ≤ b) →
       (∀ b, b < m.next → b ≠ ib → b ≠ nb → (∀ d, vectorData M (.loc nb (np ++ [0])) d → d.block ≠ some b) →
         M'.val b = M.val b) → Q (Ptr.loc ib ip) M')
-    (hE : (rest.takeWhile notSpace = [] ∨ ∃ c ∈ rest.takeWhile notSpace, digitOk 10 c = false) →
-      ∀ e M', e.type = "std::invalid_argument" →
-      M'.wf → M.next ≤ M'.next → (∃ k' st', istreamAt M' (.loc ib ip) cs k' st') →
+    (hEsign : rest.takeWhile notSpace = [] → ∀ e M', e.type = "std::invalid_argument" →
+      M'.wf → M.next ≤ M'.next → istreamAt M' (.loc ib ip) cs j0 (if rest = [] then input.eofBit else 0) →
+      (∀ b, b < m.next → b ≠ ib → M'.val b = M.val b) → E e M')
+    (hE : (∃ c ∈ rest.takeWhile notSpace, digitOk 10 c = false) → ∀ e M', e.type = "std::invalid_argument" →
+      M'.wf → M.next ≤ M'.next →
+      istreamAt M' (.loc ib ip) cs (j0 + ((rest.takeWhile notSpace).takeWhile (digitOk 10)).length + 1) 0 →
       (∀ b, b < m.next → b ≠ ib → M'.val b = M.val b) → E e M') :
     afterSign nb np ib ip F R L sign Q E M := by
   refine at_number_end_correct L _ cs j0 M hL h _ _ (fun M3 hs3 hfr3 hwf3 hn3 => ?_)
@@ -611,8 +633,8 @@ theorem after_sign (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec 
       (fun M' hwf' hn' hfr' => ?_)
     · rw [hf4 L (by cxx_omega), hM3 L (by cxx_omega)]; exact Mem.val_isSome_of_read hL
     · rw [hf4 F (by cxx_omega), hM3 F (by cxx_omega)]; exact hFs
-    · exact hE (.inl hT) _ M' rfl hwf' (by cxx_omega)
-        ⟨_, _, istreamAt_of_read hs3 (Mem.read_of_val_eq (by rw [hfr' ib hib, hf4 ib (by cxx_omega)]))⟩
+    · exact hEsign hT _ M' rfl hwf' (by cxx_omega)
+        (istreamAt_of_read hs3 (Mem.read_of_val_eq (by rw [hfr' ib hib, hf4 ib (by cxx_omega)])))
         (fun b hb hbi => by rw [hfr' b hb, hf4 b (by cxx_omega), hM3 b hbi])
   -- A digit or more after the sign.
   have hne : rest ≠ [] := by rintro rfl; exact hnend rfl
@@ -627,7 +649,7 @@ theorem after_sign (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec 
     (fun hall M' hwf' hn' hs' hres hfr' => hq hTne hall M' hwf' (by cxx_omega) hs' (by simpa using hres)
       (fun b hb hbi hbn hold => by
         rw [hfr' b hb hbi hbn (fun d hd => hold d ((hx3.2 d).mp hd)), hM3 b hbi]))
-    (fun hbad e M' hty hwf' hn' hs' hfr' => hE (.inr hbad) e M' hty hwf' (by cxx_omega) hs'
+    (fun hbad e M' hty hwf' hn' hs' hfr' => hE hbad e M' hty hwf' (by cxx_omega) hs'
       (fun b hb hbi => by rw [hfr' b hb hbi, hM3 b hbi]))
 
 /-! ## `operator>>` -/
@@ -686,13 +708,21 @@ def ReadDone (m : Mem) (ib : Nat) (ip : List Nat) (cs : List (BitVec 8)) (k nb :
         ∀ b, b < m.next → b ≠ ib → b ≠ nb → (∀ d, vectorData m (.loc nb (np ++ [0])) d → d.block ≠ some b) →
           m'.val b = m.val b
 
-/-- The throw of `operator>>(in, bigint)`: the token after the white space is not a base-10 number; the exception is
-a `std::invalid_argument`, and below `m.next` only the stream changes (`bigint` keeps its value). -/
+/-- The throw of `operator>>(in, bigint)`: the token `first :: rest.takeWhile notSpace` after the white space is not
+a base-10 number; the exception is a `std::invalid_argument`, and below `m.next` only the stream changes (`bigint`
+keeps its value). The stream is left just after the character read last, in the good state but for `eofbit` that
+`peek()` sets at the end: after a lone sign (`-` or `+` followed by white space or the end); after the first character
+of the token past `first` that is not a digit, when `first` is a sign or a digit; after `first` otherwise. -/
 def ReadThrows (m : Mem) (ib : Nat) (ip : List Nat) (cs : List (BitVec 8)) (k : Nat) (e : Exn) (m' : Mem) : Prop :=
   (∃ first rest, (cs.drop k).dropWhile input.isSpace = first :: rest ∧
-    parseSpec 10 (first :: rest.takeWhile notSpace) = none) ∧
-  e.type = "std::invalid_argument" ∧ m'.wf ∧ m.next ≤ m'.next ∧ (∃ k' st, istreamAt m' (.loc ib ip) cs k' st) ∧
-  ∀ b, b < m.next → b ≠ ib → m'.val b = m.val b
+    parseSpec 10 (first :: rest.takeWhile notSpace) = none ∧
+    if (first = 45 ∨ first = 43) ∧ rest.takeWhile notSpace = [] then
+      istreamAt m' (.loc ib ip) cs (cs.length - rest.length) (if rest = [] then input.eofBit else 0)
+    else if first = 45 ∨ first = 43 ∨ digitOk 10 first = true then
+      istreamAt m' (.loc ib ip) cs
+        (cs.length - rest.length + ((rest.takeWhile notSpace).takeWhile (digitOk 10)).length + 1) 0
+    else istreamAt m' (.loc ib ip) cs (cs.length - rest.length) 0) ∧
+  e.type = "std::invalid_argument" ∧ m'.wf ∧ m.next ≤ m'.next ∧ ∀ b, b < m.next → b ≠ ib → m'.val b = m.val b
 
 set_option maxHeartbeats 4000000 in
 /-- `operator>>` from `BigInt result;` on, after a sign `first` (`-` or `+`) read as the first character of the token
@@ -717,7 +747,7 @@ theorem sign_read (m : Mem) (ib : Nat) (ip : List Nat) (cs : List (BitVec 8)) (k
   obtain ⟨u0, u1, hu⟩ := alloc_bigint_read M1
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
     (ctor_default_correct M1.next [] _ (Mem.wf_allocate hwf1 _) u0 u1 hu)
-  obtain ⟨hb2, hro2, hwf2, hn2, hf2⟩ := h2
+  obtain ⟨hb2, hro2, hwf2, hn2, hf2, -⟩ := h2
   simp only [Mem.allocate_next] at hn2
   have hM2 : ∀ b, b < M1.next → M2.val b = M1.val b := fun b hb => by
     rw [hf2 b (by cxx_omega), alloc_val _ _ b hb]
@@ -750,7 +780,8 @@ theorem sign_read (m : Mem) (ib : Nat) (ip : List Nat) (cs : List (BitVec 8)) (k
     (convLits_of_val hl (hMm _ hcc.1 hcc.2) (hMm _ htn.1 htn.2))
     (by rw [hM3 _ (by cxx_omega), hM2 _ (by cxx_omega)]; exact hF1) hacc3 hxM.1
     (fun d b hd e => hxst d b ((hxM.2 d).mp hd) e) _ _
-    (fun hTne hall M' hwf' hn' hs' hres hfr' => ?_) (fun hbad e M' hty hwf' hn' hs' hfr' => ?_)
+    (fun hTne hall M' hwf' hn' hs' hres hfr' => ?_) (fun hT e M' hty hwf' hn' hs' hfr' => ?_)
+    (fun hbad e M' hty hwf' hn' hs' hfr' => ?_)
   · obtain ⟨zs, sz, hbz, hwz, htz, hst⟩ := hres
     have hlt := length_token rest
     unfold ReadDone
@@ -764,24 +795,28 @@ theorem sign_read (m : Mem) (ib : Nat) (ip : List Nat) (cs : List (BitVec 8)) (k
         by cxx_omega]
       exact hs'
     · rw [hfr' b hb hbi hbn (fun d hd => hold d ((hxM.2 d).mp hd)), hMm b hb hbi]
-  · refine ⟨⟨first, rest, htok, ?_⟩, hty, hwf', by cxx_omega, hs', fun b hb hbi => by rw [hfr' b hb hbi, hMm b hb hbi]⟩
-    rw [parseSpec_sign hfirst]
-    rcases hbad with hT | ⟨c, hc, hbadc⟩
-    · rw [if_pos hT]
-    · have : (rest.takeWhile notSpace).all (digitOk 10) = false := by
-        rw [Bool.eq_false_iff]; intro hall; rw [List.all_eq_true] at hall; rw [hall c hc] at hbadc; cases hbadc
-      rw [if_neg (by rintro hT; rw [hT] at hc; cases hc), this]; rfl
+  · refine ⟨⟨first, rest, htok, by rw [parseSpec_sign hfirst, if_pos hT], by rw [if_pos ⟨hfirst, hT⟩]; exact hs'⟩,
+      hty, hwf', by cxx_omega, fun b hb hbi => by rw [hfr' b hb hbi, hMm b hb hbi]⟩
+  · obtain ⟨c, hc, hbadc⟩ := hbad
+    have hTne : rest.takeWhile notSpace ≠ [] := by rintro hT; rw [hT] at hc; cases hc
+    have : (rest.takeWhile notSpace).all (digitOk 10) = false := by
+      rw [Bool.eq_false_iff]; intro hall; rw [List.all_eq_true] at hall; rw [hall c hc] at hbadc; cases hbadc
+    refine ⟨⟨first, rest, htok, by rw [parseSpec_sign hfirst, if_neg hTne, this]; rfl, ?_⟩, hty, hwf', by cxx_omega,
+      fun b hb hbi => by rw [hfr' b hb hbi, hMm b hb hbi]⟩
+    rw [if_neg (fun h => hTne h.2), if_pos (hfirst.elim .inl (fun h => .inr (.inl h)))]
+    exact hs'
 
 set_option maxHeartbeats 8000000 in
 /-- **`std::istream &operator>>(std::istream &in, BigInt &bigint)`** (`io.cpp:18`), for `in` a string stream
 (`std::istringstream`, `std::stringstream`, or a `std::istream &` bound to one) at `(ib, ip)` in the good state, with
 the text `cs` (fewer than `2^50` characters) read up to `k`, `bigint` at `(nb, np)` in another block with its storage
 outside the stream's, and the literals of `check_conversion` as at the start: it skips the white space of `cs.drop k`,
-then reads the token up to the next white space. With only white space left, the read fails (`eofbit | failbit`) and `bigint` is unchanged. A token
-that is a base-10 number (`parseSpec 10`: a sign, if any, then digits) becomes the canonical `bigint`, and the stream
-is left at the white space after it (at the end, with `eofbit`). Any other token throws `std::invalid_argument`
-(`ReadThrows`), `bigint` unchanged. White space is the "C" locale's (`std::isspace`: space, `\t`, `\n`, `\v`, `\f`,
-`\r`), for `in >> first` and `at_number_end()` alike. -/
+then reads the token up to the next white space. With only white space left, the read fails (`eofbit | failbit`)
+and `bigint` is unchanged. A token that is a base-10 number (`parseSpec 10`: a sign, if any, then digits) becomes the
+canonical `bigint`, and the stream is left at the white space after it (at the end, with `eofbit`). Any other token
+throws `std::invalid_argument` (`ReadThrows`), the stream just after the character that throws, `bigint` unchanged.
+White space is the "C" locale's (`std::isspace`: space, `\t`, `\n`, `\v`, `\f`, `\r`), for `in >> first` and
+`at_number_end()` alike. -/
 theorem operator_shr_stream_correct (ib : Nat) (ip : List Nat) (cs : List (BitVec 8)) (k : Nat) (nb : Nat)
     (np : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem) (hwf : m.wf)
     (h : istreamAt m (.loc ib ip) cs k 0) (hlen : cs.length < 2 ^ 50) (hx : bigIntAt m nb np xs s)
@@ -855,7 +890,7 @@ theorem operator_shr_stream_correct (ib : Nat) (ip : List Nat) (cs : List (BitVe
     obtain ⟨u0, u1, hu⟩ := alloc_bigint_read m1
     refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
       (ctor_default_correct m1.next [] _ (Mem.wf_allocate hwf1 _) u0 u1 hu)
-    obtain ⟨hb2, hro2, hwf2, hn2, hf2⟩ := h2
+    obtain ⟨hb2, hro2, hwf2, hn2, hf2, -⟩ := h2
     simp only [Mem.allocate_next] at hn2
     have hM2 : ∀ b, b < m1.next → M2.val b = m1.val b := fun b hb => by rw [hf2 b (by cxx_omega), alloc_val _ _ b hb]
     have hF2 : M2.read (.loc m.next []) = some (Storable.toVal first) := by
@@ -882,11 +917,17 @@ theorem operator_shr_stream_correct (ib : Nat) (ip : List Nat) (cs : List (BitVe
         exact hnul2 d hd2 b e)
       refine ⟨by rw [hm5, hfr'' _ (by cxx_omega)]; exact Mem.val_isSome_of_read hro2,
         by rw [Mem.val_deallocate_ne (by cxx_omega), hm5, hfr'' _ (by cxx_omega)]; exact Mem.val_isSome_of_read hF2, ?_⟩
-      refine ⟨⟨first, rest, htok, by rw [parseSpec_digit hns, if_neg (by simp [List.all_cons, hbad])]⟩, hty,
+      have hnd : ¬(first = 45 ∨ first = 43 ∨ digitOk 10 first = true) := by
+        rintro (h | h | h)
+        · exact h45 h
+        · exact h43 h
+        · rw [hbad] at h; cases h
+      refine ⟨⟨first, rest, htok, by rw [parseSpec_digit hns, if_neg (by simp [List.all_cons, hbad])], by
+          rw [if_neg (fun h => hns h.1), if_neg hnd]
+          exact istreamAt_of_read h1 (Mem.read_of_val_eq (by
+            rw [Mem.val_deallocate_ne (by cxx_omega), Mem.val_deallocate_ne (by cxx_omega), hm5,
+              hfr'' ib (by cxx_omega), hM2 ib (by cxx_omega)]))⟩, hty,
         Mem.wf_deallocate (Mem.wf_deallocate hwf5 (by cxx_omega)) (by simp; cxx_omega), by simp; cxx_omega,
-        ⟨_, _, istreamAt_of_read h1 (Mem.read_of_val_eq (by
-          rw [Mem.val_deallocate_ne (by cxx_omega), Mem.val_deallocate_ne (by cxx_omega), hm5, hfr'' ib (by cxx_omega),
-            hM2 ib (by cxx_omega)]))⟩,
         fun b hb hbi => by
           rw [Mem.val_deallocate_ne (by cxx_omega), Mem.val_deallocate_ne (by cxx_omega), hm5, hfr'' b (by cxx_omega),
             hM2m b hb hbi]⟩
@@ -896,12 +937,12 @@ theorem operator_shr_stream_correct (ib : Nat) (ip : List Nat) (cs : List (BitVe
     obtain ⟨w0, w1, hw⟩ := alloc_bigint_read M2
     refine wp_consequence (fun _ M4 h4 => ?_) (fun _ _ h => h.elim)
       (ctor_int_correct M2.next [] (BitVec.ofInt 32 (digitOf first)) _ (Mem.wf_allocate hwf2 _) w0 w1 hw)
-    obtain ⟨zs, sz, hz, hwfz, hval, hwf4, hn4, hfr4, hfresh4⟩ := h4
+    obtain ⟨zs, sz, hz, hwfz, hval, hwf4, hn4, hfr4, hfresh4, -⟩ := h4
     simp only [Mem.allocate_next] at hn4 hfr4 hfresh4
     refine wp_consequence (fun r M5 h5 => ?_) (fun _ _ h => h.elim)
       (assign_tail m1.next [] [] 0 M2 hwf2 hb2 _ M4 zs sz hz hwfz hval hwf4 hn4 hfr4 hfresh4)
     refine wp_consequence (fun _ M6 h6 => ⟨h6.1, ?_⟩) (fun _ _ h => h.elim) h5
-    obtain ⟨-, zs', sz', hb7, hw7, ht7, hwf7, hn7, hfr7, hst7⟩ := h6.2
+    obtain ⟨-, zs', sz', hb7, hw7, ht7, hwf7, hn7, hfr7, hst7, -⟩ := h6.2
     generalize M6.deallocate M2.next = M7 at hb7 hw7 ht7 hwf7 hn7 hfr7 hst7 ⊢
     -- The lambda `at_number_end` in block `L = M7.next`.
     obtain ⟨M8, hw8⟩ := Mem.write_exists (M7.allocate CppClass.yabil.bigint.«operator>>».lambda_1.indeterminate)
@@ -949,8 +990,43 @@ theorem operator_shr_stream_correct (ib : Nat) (ip : List Nat) (cs : List (BitVe
     · obtain ⟨c, hc, hbadc⟩ := hbad
       refine ⟨⟨first, rest, htok, by
           rw [parseSpec_digit hns, if_neg (fun hall => by
-            rw [List.all_eq_true] at hall; rw [hall c (List.mem_cons_of_mem _ hc)] at hbadc; cases hbadc)]⟩,
-        hty, hwf', by cxx_omega, hs',
-        fun b hb hbi => by rw [hfr' b hb hbi, hM8m b hb hbi]⟩
+            rw [List.all_eq_true] at hall; rw [hall c (List.mem_cons_of_mem _ hc)] at hbadc; cases hbadc)],
+          by rw [if_neg (fun h => hns h.1), if_pos (.inr (.inr hokc))]; exact hs'⟩,
+        hty, hwf', by cxx_omega, fun b hb hbi => by rw [hfr' b hb hbi, hM8m b hb hbi]⟩
+
+/-- **`std::istream &operator>>(std::istream &in, BigInt &bigint)`** (`io.cpp:18`) for `in` a string stream at
+`(ib, ip)` that is not in the good state (`st ≠ 0`): `in >> first` reads nothing and sets `failbit`, and `operator>>`
+returns `in` at once. The stream keeps its text and position; below `m.next` no other block changes (`bigint` keeps its
+value). -/
+theorem operator_shr_stream_not_good (ib : Nat) (ip : List Nat) (cs : List (BitVec 8)) (k : Nat) (st : BitVec 8)
+    (hst : st ≠ 0) (nb : Nat) (np : List Nat) (m : Mem) (hwf : m.wf) (h : istreamAt m (.loc ib ip) cs k st) :
+    wp (Cpp.yabil.bigint.«operator>>» (.loc ib ip) (.loc nb np))
+      (fun r m' => r = .loc ib ip ∧ m'.wf ∧ m.next ≤ m'.next ∧
+        istreamAt m' (.loc ib ip) cs k (st ||| input.failBit) ∧ ∀ b, b < m.next → b ≠ ib → m'.val b = m.val b)
+      (fun _ _ => False) m := by
+  obtain ⟨_, _, _, _, hr0, hk, _⟩ := id h
+  have hib : ib < m.next := Mem.blk_lt_of_read hwf hr0
+  cxx_vcgen [Cpp.yabil.bigint.«operator>>»]
+  refine wp_input_char (istreamAt_allocate h hwf _) (Mem.wf_allocate hwf _) (q := .loc m.next []) (old := Val.indeterminate)
+    (by simp [Mem.read_loc, Mem.val_allocate]) (by simp [Ptr.block]; cxx_omega) _ _
+    (fun m1 h1 hc1 hnone1 hk1 hn1 _ _ => ?_)
+  have hfr1 := fun b h1 h2 => hk1.val_of_next_eq (Mem.wf_allocate hwf _) hn1 b ⟨h1, h2⟩
+  have hwf1 := hk1.wf
+  simp only [Mem.allocate_next] at hn1
+  have hm1 : ∀ b, b < m.next → b ≠ ib → m1.val b = m.val b := fun b hb hbi => by
+    rw [hfr1 b (by simp [Ptr.block]; exact Ne.symm hbi) (by simp [Ptr.block]; cxx_omega), alloc_val _ _ b hb]
+  have hst' : (st != 0) = true := by simpa using hst
+  have hce : input.charEffect cs k st = (none, k, st ||| input.failBit) := by
+    simp only [input.charEffect, input.sentryEffect, hst', ite_true]
+  rw [wp_ios_fail h1]
+  simp only [hce] at h1 hnone1 ⊢
+  have hfail : ∀ x : BitVec 8, (((x ||| input.failBit) &&& (input.failBit ||| input.badBit)) != 0) = true := by
+    decide
+  simp only [hfail st, true_implies, not_true_eq_false, false_implies, and_true]
+  have hF1 : m1.read (.loc m.next []) = some Val.indeterminate := by
+    rw [hnone1 trivial]; simp [Mem.read_loc, Mem.val_allocate]
+  exact ⟨Mem.val_isSome_of_read hF1, Mem.wf_deallocate hwf1 (by cxx_omega), by simp; cxx_omega,
+    istreamAt_of_read h1 (Mem.read_of_val_eq (Mem.val_deallocate_ne (by cxx_omega))),
+    fun b hb hbi => by rw [Mem.val_deallocate_ne (by cxx_omega), hm1 b hb hbi]⟩
 
 end StreamReadProofs

@@ -35,6 +35,12 @@ TEST_F(BigIntNotOperator_tests, bitwiseNotChangesSign)
     ASSERT_FALSE(negated.is_negative());
 }
 
+TEST_F(BigIntNotOperator_tests, bitwiseNotNegatesBitsOfEveryLimb)
+{
+    const BigInt expected = -((BigInt(1) << BigInt::digit_size_bits) - BigInt(2));
+    EXPECT_EQ(expected, ~BigInt(1));
+}
+
 TEST_F(BigIntNotOperator_tests, booleanNotReturnsFalseForZero)
 {
     const BigInt big_int1, big_int2(0U, Sign::Minus);

@@ -75,7 +75,8 @@ theorem parseSpec_toText (b : Nat) (hb : 2 ≤ b ∧ b ≤ 16) (xs : List (BitVe
 
 /-- **`BigInt(str, b)` of the characters `to_str(b)` writes is the number again**: for a view of `toText b xs s`
 (outside the object `this`), the literals of `check_conversion` as at the start, `this` ends canonical and stands
-for `toInt xs s`, in storage of its own, and nothing is thrown. -/
+for `toInt xs s`, in storage of its own, the rest of the block of `this` (the paths disjoint from `tp`) reads the
+same, and nothing is thrown. -/
 theorem ctor_to_text_correct (b : Nat) (hb2 : 2 ≤ b) (hb16 : b ≤ 16) (xs : List (BitVec W)) (s : BitVec 8)
     (tb : Nat) (tp : List Nat) (str : Ptr) (m : Mem) (hwf : m.wf) (h : viewAt 64 m str (toText b xs s))
     (hlen : (toText b xs s).length < 2 ^ 50) (hl : ConvLits m) (v0 v1 : Val)
@@ -84,7 +85,9 @@ theorem ctor_to_text_correct (b : Nat) (hb2 : 2 ≤ b) (hb16 : b ≤ 16) (xs : L
     wpOk (Cpp.yabil.bigint.BigInt.«ctor(const std::string_view &, unsigned int)» (.loc tb tp) str
       (BitVec.ofNat 32 b)) (fun _ m' => ∃ ys sy, bigIntAt m' tb tp ys sy ∧ WellFormed ys sy ∧
         toInt ys sy = toInt xs s ∧ m'.wf ∧ m.next ≤ m'.next ∧
-        (∀ b', b' < m.next → b' ≠ tb → m'.val b' = m.val b') ∧ ∀ d b', vectorData m' (.loc tb (tp ++ [0])) d → d.block = some b' → m.next ≤ b') m := by
+        (∀ b', b' < m.next → b' ≠ tb → m'.val b' = m.val b') ∧
+        (∀ d b', vectorData m' (.loc tb (tp ++ [0])) d → d.block = some b' → m.next ≤ b') ∧
+        (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))) m := by
   have hbv : (BitVec.ofNat 32 b).toNat = b := Nat.mod_eq_of_lt (by cxx_omega)
   have hp := parseSpec_toText b ⟨hb2, hb16⟩ xs s
   refine wp_consequence (fun _ m' hP => ?_) (fun _ _ hE => ?_)
@@ -110,8 +113,8 @@ theorem toText_length_lt (b : Nat) (hb : 2 ≤ b) (xs : List (BitVec W)) (s : Bi
 /-- **`yabil::verification::round_trip(number, base)`** (`BigInt(number.to_str(base), base)`, client.cpp) for a
 canonical `number` of fewer than `2^40` limbs and every base from 2 to 16, into the live object at `(rb, rp)`, the
 literals of `to_string` and `check_conversion` as at the start: the result is canonical and stands for the same
-integer as `number`, in storage of its own, and nothing is thrown; the temporary string and view are freed, and no
-block below `m.next` other than `rb` changes. -/
+integer as `number`, in storage of its own, and nothing is thrown; the temporary string and view are freed, no
+block below `m.next` other than `rb` changes, and the rest of `rb` (the paths disjoint from `rp`) reads the same. -/
 theorem round_trip_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (b : Nat)
     (hb2 : 2 ≤ b) (hb16 : b ≤ 16) (rb : Nat) (rp : List Nat) (v0 v1 : Val) (m : Mem) (hwf : m.wf)
     (hx : bigIntAt m nb np xs s) (hw : WellFormed xs s) (hxl : xs.length < 2 ^ 40)
@@ -120,7 +123,8 @@ theorem round_trip_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s 
     wpOk (Cpp.yabil.verification.round_trip (.loc nb np) (BitVec.ofNat 32 b) (.loc rb rp))
       (fun _ m' => ∃ ys sy, bigIntAt m' rb rp ys sy ∧ WellFormed ys sy ∧ toInt ys sy = toInt xs s ∧ m'.wf ∧
         m.next ≤ m'.next ∧ (∀ b', b' < m.next → b' ≠ rb → m'.val b' = m.val b') ∧
-        ∀ d b', vectorData m' (.loc rb (rp ++ [0])) d → d.block = some b' → m.next ≤ b') m := by
+        (∀ d b', vectorData m' (.loc rb (rp ++ [0])) d → d.block = some b' → m.next ≤ b') ∧
+        (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))) m := by
   have hnb : nb < m.next := Mem.blk_lt_of_read hwf hx.2
   have hrbm : rb < m.next := Mem.blk_lt_of_read hwf hret
   have hz : Cpp.string_literal_4907F150260F32CE.memoryBlock < m.next := by
@@ -174,7 +178,7 @@ theorem round_trip_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s 
       (fun sb sp e => by simp only [Ptr.loc.injEq] at e; cxx_omega)
       (fun d hd e => by
         rw [viewData_unique hd (hd2 _ hd0).2] at e; simp [Ptr.block] at e; cxx_omega))
-  obtain ⟨ys, sy, hby, hwy, hty, hwf3, hn3, hfr3, hst3⟩ := hP
+  obtain ⟨ys, sy, hby, hwy, hty, hwf3, hn3, hfr3, hst3, hp3⟩ := hP
   have hM3 : ∀ b', b' < M2.next → b' ≠ rb → M3.val b' = M2.val b' := hfr3
   -- `~string_view` (nothing to do), `~string()` and the frees of the two blocks.
   simp only [wp_bind, wp_free_loc, wp_pure]
@@ -207,9 +211,11 @@ theorem round_trip_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s 
       have := hst3 d c hd hc
       exact hM5 _ (by cxx_omega) (by cxx_omega) (by cxx_omega)), hwy, hty,
     Mem.wf_deallocate hwf4 (by rw [hn4]; simp; cxx_omega), by rw [hn45]; cxx_omega, fun b' hb' hne => ?_,
-    fun d c hd hc => ?_⟩
+    fun d c hd hc => ?_, fun q hq => ?_⟩
   · rw [hM5 _ (by cxx_omega) (by cxx_omega) (by cxx_omega), hM3 _ (by cxx_omega) hne, hM2 _ (by cxx_omega) (by cxx_omega), hM1 _ hb']
   · have := hst3 d c ((vectorData_iff (hM5 _ (by cxx_omega) (by cxx_omega) (by cxx_omega)) _ d).mp hd) hc
     cxx_omega
+  · rw [Mem.read_of_val_eq (hM5 rb (by cxx_omega) (by cxx_omega) (by cxx_omega)), hp3 q hq,
+      Mem.read_of_val_eq (hM2 rb (by cxx_omega) (by cxx_omega)), Mem.read_of_val_eq (hM1 rb hrbm)]
 
 end StringRoundTripProofs

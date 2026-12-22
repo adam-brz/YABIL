@@ -147,6 +147,12 @@ TEST_F(BigIntShiftOperator_tests, zeroRightShiftedByAnyNumberGivesZero)
     }
 }
 
+TEST_F(BigIntShiftOperator_tests, rightShiftOfNegativeNumberRoundsTowardZero)
+{
+    EXPECT_EQ(BigInt(0), BigInt(-1) >> 1);
+    EXPECT_EQ(BigInt(-1), BigInt(-3) >> 1);
+}
+
 TEST_F(BigIntShiftOperator_tests, shiftRightEntireNumber)
 {
     const BigInt big_int(std::numeric_limits<bigint_base_t>::max());

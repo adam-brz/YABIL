@@ -49,13 +49,15 @@ theorem log2_int_arith (n : Nat) (x : BitVec W) (hx : x ≠ 0) (hn : 1 ≤ n) (h
   rw [BitVec.toNat_sub, t4, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
   cxx_omega
 
-/-- **`math::log2_int(number)`**: `⌊log₂ number⌋`; throws `std::invalid_argument` unless `number > 0`.
-The size in bits must fit in 64 bits (`W * size < 2^64`). -/
+/-- **`math::log2_int(number)`**: `⌊log₂ number⌋`; unless `number > 0` it throws `std::invalid_argument`: the
+exception object is the only new block and no existing block changes. The size in bits must fit in 64 bits
+(`W * size < 2^64`). -/
 theorem log2_int_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitVec 8) (m : Mem)
-    (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s) (hlen : W * xs.length < 2 ^ 64)
+    (h : bigIntAt m tb tp xs s) (hwf : WellFormed xs s) (hmwf : m.wf) (hlen : W * xs.length < 2 ^ 64)
     (Q : BitVec 64 → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : 0 < toInt xs s → Q (BitVec.ofNat 64 (value xs).log2) m)
-    (he : toInt xs s ≤ 0 → ∀ e m', e.type = "std::invalid_argument" → E e m') :
+    (he : toInt xs s ≤ 0 → ∀ e m', e.type = "std::invalid_argument" → m'.wf → m'.next = m.next + 1 →
+      (∀ b, b < m.next → m'.val b = m.val b) → E e m') :
     wp (Cpp.yabil.math.log2_int (.loc tb tp)) Q E m := by
   unfold Cpp.yabil.math.log2_int
   rw [wp_bind]
@@ -63,13 +65,13 @@ theorem log2_int_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : 
   have hpos := toInt_pos_iff xs s hwf
   by_cases hneg : toInt xs s < 0
   · simp only [hneg, decide_true, Bool.not_true, Bool.false_eq_true, ite_false, ite_true]
-    exact wp_throw_invalid_argument _ _ _ _ _ (he (by cxx_omega))
+    exact wp_throw_invalid_argument_frame _ _ _ _ _ hmwf (he (by cxx_omega))
   · simp only [hneg, decide_false, Bool.not_false, ite_true]
     rw [wp_bind]
     refine is_zero_correct tb tp xs m h.1 _ _ ?_
     by_cases h0 : xs = []
     · simp only [h0, decide_true, ite_true]
-      exact wp_throw_invalid_argument _ _ _ _ _ (he (by subst h0; simp [toInt, value]))
+      exact wp_throw_invalid_argument_frame _ _ _ _ _ hmwf (he (by subst h0; simp [toInt, value]))
     · simp only [h0, decide_false, Bool.false_eq_true, ite_false]
       have hgt : 0 < toInt xs s := hpos.mpr (by simp [hneg, h0])
       have hn : 0 < xs.length := List.length_pos_iff.mpr h0

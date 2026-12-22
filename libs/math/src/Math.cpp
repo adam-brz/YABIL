@@ -192,11 +192,23 @@ std::pair<yabil::bigint::BigInt, std::pair<yabil::bigint::BigInt, yabil::bigint:
         std::tie(old_t, t) = BezoutCoefficients{t, old_t - (quotient * t)};
     }
 
+    if (old_r.is_negative())
+    {
+        old_r = -old_r;
+        old_s = -old_s;
+        old_t = -old_t;
+    }
+
     return {old_r, {old_s, old_t}};
 }
 
 yabil::bigint::BigInt mod_inverse(const yabil::bigint::BigInt &a, const yabil::bigint::BigInt &n)
 {
+    if (n.is_negative() || n.is_zero())
+    {
+        throw std::invalid_argument("Modulus must be positive");
+    }
+
     const auto result = extended_gcd((a % n + n) % n, n);
     if (result.first > yabil::bigint::BigInt(1))
     {
@@ -231,17 +243,31 @@ yabil::bigint::BigInt sqrt(const yabil::bigint::BigInt &n)
 
 yabil::bigint::BigInt root(const yabil::bigint::BigInt &n, const yabil::bigint::BigInt &k)
 {
+    if (n.is_negative())
+    {
+        throw std::invalid_argument("Cannot calculate root of negative integer");
+    }
+
+    if (k.is_negative() || k.is_zero())
+    {
+        throw std::invalid_argument("Root degree must be positive");
+    }
+
     if (n.is_zero())
     {
         return bigint::BigInt();
     }
 
-    if (n.is_negative())
+    // n < 2^(log2_n + 1): for k > log2_n the root is 1. Otherwise n < 2^(k (log2_n / k + 1)), so the iteration,
+    // which decreases from any start at or above the root, starts at 2^(log2_n / k + 1), and pow(result, k - 1)
+    // stays below 2^(log2_n + k).
+    const uint64_t log2_n = log2_int(n);
+    if (k > bigint::BigInt(log2_n))
     {
-        throw std::invalid_argument("Cannot calculate square root for negative integer");
+        return bigint::BigInt(1);
     }
 
-    bigint::BigInt tmp = n;
+    bigint::BigInt tmp = bigint::BigInt(1) << (log2_n / k.to<uint64_t>() + 1);
     bigint::BigInt result;
     const bigint::BigInt one(1);
 

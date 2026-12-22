@@ -42,7 +42,8 @@ abbrev FactInv (m : Mem) (rb : Nat) (rp : List Nat) (n i : BitVec 64) (M : Mem) 
   i.toNat ≤ n.toNat ∧ CtorPost m rb rp (natFactorial i.toNat) M
 
 /-- **`math::factorial(n)`**, built in the return slot `ret`: the canonical `BigInt` of `n!`, for `n < 2^54`. Only the block of
-`ret` changes below `m.next`; the limbs are in fresh storage. -/
+`ret` changes below `m.next`; the limbs are in fresh storage, and the rest of `ret`'s block (the paths disjoint from
+`rp`) reads the same. -/
 theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
     (rp : List Nat) (m : Mem) (hwf : m.wf)
     (v0 v1 : Val) (hret : m.read (.loc rb rp) = some (.struct [v0, v1])) :
@@ -54,7 +55,7 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
   -- The `try` around the loop: on a throw, `result` is destroyed.
   simp only [wp_tryCatch, wp_earlyReturn, EarlyReturn.runK, wp_bind, wp_pure]
   refine wp_forever _ _ (FactInv m rb rp n) (fun i _ => n.toNat - i.toNat) _ _ M0 h0' (fun i M hI => ?_)
-  obtain ⟨hin, xs, sx, hx, hwx, hvx, hwfM, hnM, hfrM, hfrsM⟩ := hI
+  obtain ⟨hin, xs, sx, hx, hwx, hvx, hwfM, hnM, hfrM, hfrsM, hpM⟩ := hI
   have hrb : rb < m.next := Mem.blk_lt_of_read hwf hret
   by_cases hlt : i.toNat < n.toNat
   · have hult : i.ult n = true := by simpa [BitVec.ult] using hlt
@@ -67,7 +68,7 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
         some (.struct [w0, w1]) := ⟨_, _, by simp [Mem.read_loc, CppClass.yabil.bigint.BigInt.indeterminate]; exact ⟨rfl, rfl⟩⟩
     refine wp_consequence (fun _ M1 h1 => ?_) (fun _ _ h => h.elim)
       (ctor_uint64_correct M.next [] (i + 1#64) 0 (Or.inl rfl) _ (Mem.wf_allocate hwfM _) w0 w1 hT)
-    obtain ⟨ys, sy, hy, hwy, hvy, hwf1, hn1, hfr1, hfrs1⟩ := h1
+    obtain ⟨ys, sy, hy, hwy, hvy, hwf1, hn1, hfr1, hfrs1, -⟩ := h1
     simp only [Mem.allocate_next] at hn1 hfr1 hfrs1
     obtain ⟨dx, hdx⟩ := vectorAt_data hx.1
     have hdxl := vectorData_blk_lt hx.1 hdx hwfM
@@ -88,7 +89,7 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
       cxx_omega
     refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
       (mulAssign_correct rb rp M.next [] xs ys sx sy M1 hwf1 hx1 hy hwx.2.2 hwy.2.2 hxl hyl)
-    obtain ⟨-, zs, sz, hz, hwz, hvz, hwf2, hn2, hfr2, hfrs2⟩ := h2
+    obtain ⟨-, zs, sz, hz, hwz, hvz, hwf2, hn2, hfr2, hfrs2, hp2⟩ := h2
     -- `~BigInt()` of the temporary and its free. Changed so far: `result` (`rb`) and its old storage (in
     -- `[m.next, M.next)`).
     obtain ⟨dy, hdy⟩ := vectorAt_data hy.1
@@ -110,7 +111,9 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
       bigIntAt_congr hz (hk3.val rb hrb2 (by cxx_omega)) (fun d hd b hb => by
         rw [vectorData_unique hd hdz] at hb; have := hdzf b hb
         exact hk3.val b (vectorData_blk_lt hz.1 hdz hwf2 b hb) (by cxx_omega))
-    refine ⟨⟨by cxx_omega, zs, sz, hz3, hwz, ?_, hwf3, by cxx_omega, fun b hb hne => ?_, fun d hd b hb => ?_⟩, by cxx_omega⟩
+    refine ⟨⟨by cxx_omega, zs, sz, hz3, hwz, ?_, hwf3, by cxx_omega, fun b hb hne => ?_, fun d hd b hb => ?_,
+      fun q hq => by rw [Mem.read_of_val_eq (hk3.val rb hrb2 (by cxx_omega)), hp2 q hq, Mem.read_of_val_eq (hM1 _ hrbM),
+        hpM q hq]⟩, by cxx_omega⟩
     · rw [hvz, hvx, hi1, toInt_ofSign _ _ hwy.2.2]
       have hsy : sy = 0 := by
         rcases hwy.2.2 with h | h
@@ -126,6 +129,6 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
     have hin' : i = n := BitVec.eq_of_toNat_eq (by cxx_omega)
     subst hin'
     simp only [hult, Bool.not_false, ite_true, wp_pure]
-    exact ⟨xs, sx, hx, hwx, hvx, hwfM, hnM, hfrM, hfrsM⟩
+    exact ⟨xs, sx, hx, hwx, hvx, hwfM, hnM, hfrM, hfrsM, hpM⟩
 
 end FactorialProofs

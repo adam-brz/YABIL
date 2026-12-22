@@ -407,16 +407,19 @@ theorem data_interval {M : Mem} {p d : Ptr} {l : List Val} {lo : Nat} (hwf : M.w
 theorem val_struct_of_read {M : Mem} {b : Nat} {v : Val} {fs : List Val} (h : M.read (.loc b []) = some v)
     (hv : v = .struct fs) : M.val b = some (.struct fs) := by rw [← hv]; exact val_of_read_nil h
 
-/-- What `mul_unsigned_karatsuba(a, b)` returns in `ret = (rb, rp)`, for spans holding `xs` and `ys`. -/
+/-- What `mul_unsigned_karatsuba(a, b)` returns in `ret = (rb, rp)`, for spans holding `xs` and `ys`: the product, in
+fresh storage; the memory is kept but for `ret`'s block, and the rest of that block (the paths disjoint from `rp`)
+reads the same. -/
 def KPost (xs ys : List (BitVec W)) (rb : Nat) (rp : List Nat) (m : Mem) (_ : Unit) (m' : Mem) : Prop :=
   ∃ zs : List (BitVec W), vectorAt 64 m' (.loc rb rp) (zs.map Storable.toVal) ∧
     zs.length ≤ xs.length + ys.length ∧ value zs = value xs * value ys ∧ KeepsExcept (· = rb) m m' ∧
-    (∀ d, vectorData m' (.loc rb rp) d → ∀ b', d.block = some b' → m.next ≤ b')
+    (∀ d, vectorData m' (.loc rb rp) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+    (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 10000000 in
-/-- **`mul_unsigned_karatsuba`**, by strong induction on the longer length `n` (the threshold
-`karatsuba_threshold` is 64, so the calls on the halves and on `lh1`, `lh2` are on shorter spans).
+/-- **`mul_unsigned_karatsuba`**, by strong induction on the longer length `n` (the threshold, `karatsuba_threshold`
+raised to at least 4, is 64, so the calls on the halves and on `lh1`, `lh2` are on shorter spans).
 The result in `ret` holds the product, normalized after the recursive branch (`zs.length ≤` the sum of
 the lengths), with fresh storage; the memory is kept but for `ret`'s block (`KeepsExcept`). -/
 theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
@@ -435,8 +438,8 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
   have hbase : wp (Cpp.yabil.bigint.arithmetic.mul_unsigned_basecase a b (.loc rb rp)) (fun _ m' => KPost xs ys rb rp m () m')
       (fun _ _ => False) m :=
     wp_consequence (fun _ m' h => by
-        obtain ⟨zs, hv, hl, hval, hk', hd'⟩ := h
-        exact ⟨zs, hv, by cxx_omega, hval, hk', hd'⟩) (fun _ _ h => h)
+        obtain ⟨zs, hv, hl, hval, hk', hd', hp'⟩ := h
+        exact ⟨zs, hv, by cxx_omega, hval, hk', hd', hp'⟩) (fun _ _ h => h)
       (mul_unsigned_basecase_correct a b da db xs ys rb rp m hwf ha hb old hret (by cxx_omega) hsa hsb hsda hsdb)
   rw [wp_span_size ha]
   refine ⟨?_, fun _ => hbase⟩
@@ -605,7 +608,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
     have htb := Mem.blk_lt_of_read hwfM ht
     refine wp_consequence (fun _ m1 h => ?_) (fun _ _ h => h.elim)
       (ih _ hlt (by cxx_omega) sa sb dsa dsb us vs t [] M hwfM hsa' hsb' (Nat.le_refl _) V ht hsat hsbt hdsat hdsbt)
-    obtain ⟨zs0, hv1, -, hz0v, hk1, hfr1⟩ := h
+    obtain ⟨zs0, hv1, -, hz0v, hk1, hfr1, -⟩ := h
     have hwf1 := hk1.wf
     have hf1 := hk1.val
     have hthis : m1.read (.loc z []) = some CppClass.yabil.bigint.BigInt.indeterminate := by
@@ -818,7 +821,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
         have := vectorData_blk_lt hbz2D.1 (vectorData_frame hd (fun b hb => by
           simp [Ptr.block] at hb; subst hb; exact (K3.val _ (by cxx_omega)).symm)) hwfD2 _ e
         cxx_omega))
-  obtain ⟨T48, s48, hb48, hw48, hv48, hz2m48, hk48, hd48⟩ := h
+  obtain ⟨T48, s48, hb48, hw48, hv48, hz2m48, hk48, hd48, -⟩ := h
   have hwf48 := hk48.wf
   have hn48 := hk48.next_le
   have hf48 := hk48.val
@@ -858,7 +861,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
       (bigIntAt_frame hz1m hwf48 K4.val) (bigIntAt_frame hz2m48 hwf48 K4.val) hnz1 hnz2 (Or.inl rfl) (Or.inl rfl)
       (by cxx_omega) (by cxx_omega) _ _ hr52 (by cxx_omega) (by cxx_omega) (.inl (by cxx_omega)) (hsepS _ _ _ _ _ (bigIntAt_frame hz1m hwf48 K4.val) hr52)
       (hsepS _ _ _ _ _ (bigIntAt_frame hz2m48 hwf48 K4.val) hr52))
-  obtain ⟨T52, s52, hb52, hw52, hv52, hz1at52, hz2at52, hk52, hd52⟩ := h
+  obtain ⟨T52, s52, hb52, hw52, hv52, hz1at52, hz2at52, hk52, hd52, -⟩ := h
   have hwf52 := hk52.wf
   have hn52 := hk52.next_le
   have hf52 := hk52.val
@@ -875,7 +878,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
     (operator_minus_correct (m48.next + 1 + 1) [] mA2.next [] (m48.next + 1) [] T52 Z0 0 0 _ hwf52
       hb52 hz0n hw52.1 hnz0 (Or.inl rfl) (Or.inl rfl)
       (by cxx_omega) (by cxx_omega) _ _ hr51n (by cxx_omega) (by cxx_omega) (.inl (by cxx_omega)) (hsepS _ _ _ _ _ hb52 hr51n) (hsepS _ _ _ _ _ hz0n hr51n))
-  obtain ⟨T51, s51, hb51, hw51, hv51, h52at51, -, hk51, hd51⟩ := h
+  obtain ⟨T51, s51, hb51, hw51, hv51, h52at51, -, hk51, hd51, -⟩ := h
   have hwf51 := hk51.wf
   have hn51 := hk51.next_le
   have hf51 := hk51.val
@@ -893,7 +896,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
     (shl_correct (m48.next + 1) [] m48.next [] T51 0 _ _ hwf51 hb51 (Or.inl rfl)
       (by rw [(hsv _ (by decide)).1, hdivW1]; cxx_omega) _ _ hr50n (by cxx_omega)
       (hsepS _ _ _ _ _ hb51 hr50n))
-  obtain ⟨T50, s50, hb50, hw50, hv50, h51at50, hk50, hd50⟩ := h
+  obtain ⟨T50, s50, hb50, hw50, hv50, h51at50, hk50, hd50, -⟩ := h
   have hwf50 := hk50.wf
   have hn50 := hk50.next_le
   have hf50 := hk50.val
@@ -916,7 +919,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
     (operator_plus_correct (D2.next + 1 + 1) [] m48.next [] (D2.next + 1) [] T48 T50 0 0 _ hwf50
       h48n hb50 hw48.1 hw50.1 (Or.inl rfl) (Or.inl rfl)
       (by cxx_omega) (by cxx_omega) _ _ hr47n (by cxx_omega) (by cxx_omega) (.inl (by cxx_omega)) (hsepS _ _ _ _ _ h48n hr47n) (hsepS _ _ _ _ _ hb50 hr47n))
-  obtain ⟨T47, s47, hb47, hw47, hv47, h48at47, h50at47, hk47, hd47⟩ := h
+  obtain ⟨T47, s47, hb47, hw47, hv47, h48at47, h50at47, hk47, hd47, -⟩ := h
   have hwf47 := hk47.wf
   have hn47 := hk47.next_le
   have hf47 := hk47.val
@@ -932,7 +935,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
     (operator_plus_correct (D2.next + 1) [] mA2.next [] D2.next [] T47 Z0 0 0 _ hwf47
       hb47 hz0n3 hw47.1 hnz0 (Or.inl rfl) (Or.inl rfl)
       (by cxx_omega) (by cxx_omega) _ _ hrRn2 (by cxx_omega) (by cxx_omega) (.inl (by cxx_omega)) (hsepS _ _ _ _ _ hb47 hrRn2) (hsepS _ _ _ _ _ hz0n3 hrRn2))
-  obtain ⟨TR, sR, hbR, hwR, hvR, h47R, hz0R, hkR, hdR⟩ := h
+  obtain ⟨TR, sR, hbR, hwR, hvR, h47R, hz0R, hkR, hdR, -⟩ := h
   have hwfR := hkR.wf
   have hnR := hkR.next_le
   have hfR := hkR.val
@@ -1039,7 +1042,7 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
     rw [vectorData_unique hd hdRv] at hb; have := iR b hb; exact hinv5 b (by cxx_omega) (by cxx_omega))
   refine wp_vector_ctor_copy 64 _ rb rp _ _ M5 hkM5.wf hR5.1 old
     (by rw [Mem.read_of_val_eq (hinv5 rb (by cxx_omega) (by cxx_omega))]; exact hretR) _ _
-    (fun MC hvC hkMC hfrC _ _ => ?_)
+    (fun MC hvC hkMC hfrC _ hpC => ?_)
   have hwfC := hkMC.wf
   have hnC := hkMC.next_le
   have hfC := hkMC.val
@@ -1088,8 +1091,11 @@ theorem mul_unsigned_karatsuba_correct (n : Nat) (hn : n < 2 ^ 56)
   obtain ⟨dC, hdC⟩ := vectorAt_data hvC
   refine ⟨TR, vectorAt_congr hvC hdC (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hFC _ (Or.inl rfl))
       (fun b hb => hFC b (Or.inr ⟨by have := hfrC dC hdC b hb; cxx_omega, vectorData_blk_lt hvC hdC hwfC b hb⟩)),
-    hlenP TR hwR.1 (Nat.le_of_eq vR), vR, by rw [← hF]; cxx_kept, fun d hd b hb => ?_⟩
-  have := hfrC d (vd_keeps hd (hFC rb (Or.inl rfl)).symm) b hb; cxx_omega
+    hlenP TR hwR.1 (Nat.le_of_eq vR), vR, by rw [← hF]; cxx_kept, fun d hd b hb => ?_, fun q hq => ?_⟩
+  · have := hfrC d (vd_keeps hd (hFC rb (Or.inl rfl)).symm) b hb; cxx_omega
+  · have hrb : rb < m.next := Mem.blk_lt_of_read hwf hret
+    rw [Mem.read_of_val_eq (hFC rb (Or.inl rfl)), hpC.loc q hq, Mem.read_of_val_eq (hinv5 rb (by cxx_omega) (by cxx_omega)),
+      Mem.read_of_val_eq (KmR.val rb hrb)]
 
 /-- `mul_unsigned_karatsuba_correct` for spans of fewer than `2^56` limbs. -/
 theorem mul_unsigned_karatsuba_spec

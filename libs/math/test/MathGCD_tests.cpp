@@ -104,6 +104,28 @@ TEST_F(MathGCD_tests, extendedGCDWorks)
     }
 }
 
+TEST_F(MathGCD_tests, extendedGCDWithNegativeArgumentIsPositive)
+{
+    {
+        const BigInt a(-4);
+        const BigInt b(0);
+        const auto result = extended_gcd(a, b);
+        const auto& [x, y] = result.second;
+
+        EXPECT_EQ(BigInt(4), result.first);
+        EXPECT_EQ(result.first, a * x + b * y);
+    }
+    {
+        const BigInt a(4);
+        const BigInt b(-6);
+        const auto result = extended_gcd(a, b);
+        const auto& [x, y] = result.second;
+
+        EXPECT_EQ(BigInt(2), result.first);
+        EXPECT_EQ(result.first, a * x + b * y);
+    }
+}
+
 TEST_F(MathGCD_tests, gcdOfZeroAndNegativeIsPositive)
 {
     EXPECT_EQ(BigInt(5), gcd(BigInt(), BigInt(-5)));

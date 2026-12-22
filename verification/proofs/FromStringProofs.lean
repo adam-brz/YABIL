@@ -95,6 +95,11 @@ def ConvLits (m : Mem) : Prop :=
   m.read Cpp.string_literal_82683723CC06759E = some (.array ((cannotConvert ++ [0]).map Storable.toVal)) ∧
   m.read Cpp.string_literal_C0D00CC892FF84B = some (.array ((toNumberOfBase ++ [0]).map Storable.toVal))
 
+/-- `ConvLits` holds in `Cpp.initialMem impl`, the memory the program starts with, on every implementation `impl`. -/
+theorem convLits_initial (impl : Implementation) : ConvLits (Cpp.initialMem impl) := by
+  simp only [ConvLits, Cpp.string_literal_82683723CC06759E.eq_loc, Cpp.string_literal_C0D00CC892FF84B.eq_loc]
+  simp [Cpp.initialMem, Mem.read_loc, cannotConvert, toNumberOfBase]
+
 /-- **`get_digit_value(std::tolower(c))`** of an `unsigned char` `c`: `digitOf c`, the memory unchanged. -/
 theorem get_digit_value_lower (c : BitVec 8) (m : Mem) :
     wpOk (Cpp.yabil.bigint.get_digit_value (if ctype.upper c.toNat = true then c.setWidth 32 + 32 else c.setWidth 32))
@@ -172,9 +177,10 @@ theorem string_dtor_then {M : Mem} {p s : Nat} {cs : List (BitVec 8)} (h : strin
   rw [hk.val_of_next_eq hwf hn' p hne]
   exact Mem.val_isSome_of_read hr
 
-/-- **`check_conversion(c, digitOf c, base)`** for a character that is not a digit of `base` builds its message
-`"Cannot convert character: " + std::string(1, c) + " to number of base: " + std::to_string(base)` in five
-strings, throws `std::invalid_argument` and destroys the strings on the way out. -/
+/-- **`check_conversion(c, digitOf c, base)`** for a character that is not a digit of `base` throws an exception of
+type `std::invalid_argument` (the code builds its message, `"Cannot convert character: " + std::string(1, c) +
+" to number of base: " + std::to_string(base)`, in five strings and destroys them on the way out; the theorem states
+only the type). -/
 theorem check_conversion_throws (c : BitVec 8) (base : BitVec 32) (hc : digitOk base.toNat c = false) (m : Mem)
     (hwf : m.wf) (hl : ConvLits m) (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
     (hE : ∀ e M', ThrowsBase m e M' → E e M') :
@@ -790,11 +796,12 @@ theorem vec_keep {M M' : Mem} {D : Nat} {l : List Val} (h : vectorAt 64 M (.loc 
 
 /-- What `from_string_2`, `from_string_16` and `from_string_any` give back in `(rb, rp)` from the characters `cs`: the
 number they stand for in `base` (`parseSpec`), canonical, in storage of its own; no block below `m.next` other than `rb`
-changes. -/
+changes, and the rest of `rb` (the paths disjoint from `rp`) reads the same. -/
 def Parsed (base : Nat) (cs : List (BitVec 8)) (m : Mem) (rb : Nat) (rp : List Nat) (m' : Mem) : Prop :=
   ∃ n, parseSpec base cs = some n ∧ ∃ xs s, bigIntAt m' rb rp xs s ∧ WellFormed xs s ∧ toInt xs s = n ∧
     m'.wf ∧ m.next ≤ m'.next ∧ (∀ b, b < m.next → b ≠ rb → m'.val b = m.val b) ∧
-    ∀ d b, vectorData m' (.loc rb (rp ++ [0])) d → d.block = some b → m.next ≤ b
+    (∀ d b, vectorData m' (.loc rb (rp ++ [0])) d → d.block = some b → m.next ≤ b) ∧
+    (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))
 
 /-- The throw of `from_string_2` and `from_string_16` for characters `cs` that are not a number in `base`. -/
 def ParseFails (base : Nat) (cs : List (BitVec 8)) (m : Mem) (e : Exn) (m' : Mem) : Prop :=
@@ -934,9 +941,9 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
       rw [Mem.read_of_val_eq (hfrM rb (by cxx_omega)), Mem.read_of_val_eq (hA1 rb hrb)]; exact hret
     -- `BigInt result{std::move(data)}`.
     refine wp_consequence (fun r m' h => ?_) (fun _ _ h => h.elim)
-      (ctor_vector_sign_correct rb rp M1.next [] L 0#8 M hwfM v0 v1 hretM hvM (by cxx_omega)
+      (ctor_vector_sign_paths rb rp M1.next [] L 0#8 M hwfM v0 v1 hretM hvM (by cxx_omega)
         (fun d hd e => by rw [vectorData_unique hd hdM] at e; have := hdMb rb e; cxx_omega))
-    obtain ⟨ys, hvy, hsy, hvaly, hny, hraw, hk7, hvd7⟩ := h
+    obtain ⟨ys, hvy, hsy, hvaly, hny, hraw, hk7, hvd7, -, hp7⟩ := h
     have hwf7 := hk7.wf
     have hn7 := hk7.next_le
     have hf7 := movedBlocks_val hk7
@@ -950,7 +957,7 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
     have hwfy : WellFormed ys 0 := ⟨hny, fun _ => rfl, .inl rfl⟩
     -- `result.set_sign(sign)`.
     refine set_sign_correct rb rp ys 0 m' hbig hwfy hwf7 (signOf cs) (by unfold signOf; split <;> simp) _ _
-      (fun m8 hb8 hw8 ht8 hwf8 hn8 hf8 hvd8 => ?_)
+      (fun m8 hb8 hw8 ht8 hwf8 hn8 hf8 hvd8 hp8 => ?_)
     have hold8 : ∀ b, b < M1.next → b ≠ rb → m8.val b = M.val b := fun b hb hbr => by
       rw [hf8 b hbr, hf7' b hb hbr]
     have hWE8 : (m8.val (Mr.next + 1)).isSome = true := by
@@ -1006,7 +1013,9 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
       bigIntAt_congr hb8 (hF rb (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega)) hkeep,
       hw8, ?_, Mem.wf_deallocate (Mem.wf_deallocate hwf10 (b := M1.next) (by cxx_omega)) (b := m.next) (by simp; cxx_omega),
       by simp; cxx_omega,
-      fun b hb hbr => ?_, fun d b hd hb => ?_⟩
+      fun b hb hbr => ?_, fun d b hd hb => ?_, fun q hq => by
+        rw [Mem.read_of_val_eq (hF rb (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega)), hp8 q hq, hp7 q hq,
+          Mem.read_of_val_eq (hfrM rb (by cxx_omega)), Mem.read_of_val_eq (hA1 rb hrb)]⟩
     · rw [parseSpec_eq _ _ hne, ← hB, hval, hds]; rfl
     · rw [ht8, hvaly, hvalL]; split <;> simp
     · rw [hF b (by cxx_omega) (by cxx_omega) (by cxx_omega) (by cxx_omega), hold8 b (by cxx_omega) hbr, hfrM b (by cxx_omega), hA1 b hb]
@@ -1358,7 +1367,8 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
     (Q : Ptr → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : (∀ c ∈ cs.drop 1, digitOk base.toNat c = true) → ∀ M', M'.wf → M.next ≤ M'.next →
       AccAt M' rb rp lo (digitsValue base.toNat (pre ++ cs.drop 1)) →
-      (∀ b, b < lo → b ≠ rb → M'.val b = M.val b) → Q ((Ptr.loc cb [ci]).offset cs.length) M')
+      (∀ b, b < lo → b ≠ rb → M'.val b = M.val b) →
+      (∀ q, PathDisjoint rp q → M'.read (.loc rb q) = M.read (.loc rb q)) → Q ((Ptr.loc cb [ci]).offset cs.length) M')
     (hE : (∃ c ∈ cs.drop 1, digitOk base.toNat c = false) → ∀ e M', e.type = "std::invalid_argument" → M'.wf →
       M.next ≤ M'.next → (∃ v, AccAt M' rb rp lo v) → (∀ b, b < lo → b ≠ rb → M'.val b = M.val b) → E e M') :
     wp (forIn forever ((Ptr.loc cb [ci]).offset 1) fun _ __s => do
@@ -1395,11 +1405,12 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
   apply wp_forever _ _ (fun p M' => ∃ j, 1 ≤ j ∧ j ≤ cs.length ∧ p = (Ptr.loc cb [ci]).offset j ∧
       (∀ i (_ : 1 ≤ i) (_ : i < j) (hi : i < cs.length), digitOk base.toNat cs[i] = true) ∧
       AccAt M' rb rp lo (digitsValue base.toNat (pre ++ (cs.drop 1).take (j - 1))) ∧
-      (∀ b, b < lo → b ≠ rb → M'.val b = M.val b) ∧ M'.wf ∧ M.next ≤ M'.next)
+      (∀ b, b < lo → b ≠ rb → M'.val b = M.val b) ∧ M'.wf ∧ M.next ≤ M'.next ∧
+      (∀ q, PathDisjoint rp q → M'.read (.loc rb q) = M.read (.loc rb q)))
     (fun p _ => ((Ptr.loc cb [ci]).lastIndex + cs.length) - p.lastIndex)
   · exact ⟨1, by cxx_omega, by cxx_omega, rfl, fun i h1 h2 => absurd h2 (by cxx_omega), by simpa using hacc,
-      fun b _ _ => rfl, hwf, Nat.le_refl _⟩
-  rintro p M' ⟨j, hj1, hjn, rfl, hok, hacc', hfr', hwf', hn'⟩
+      fun b _ _ => rfl, hwf, Nat.le_refl _, fun _ _ => rfl⟩
+  rintro p M' ⟨j, hj1, hjn, rfl, hok, hacc', hfr', hwf', hn', hpM'⟩
   have hv' := viewAt_move (M' := M') (q := .loc sb sp) h (Mem.read_of_val_eq (hfr' sb hsb.1 hsb.2))
     (fun d b hd' hb' => by
       rw [viewData_unique hd' hd] at hb'; simp only [Ptr.block, Option.some.injEq] at hb'
@@ -1413,7 +1424,7 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
   · -- The end: every character after the first was a digit.
     subst hjn'
     simp only [decide_true, Bool.not_true, ite_true, wp_pure]
-    refine hq (fun c hc => ?_) M' hwf' hn' ?_ hfr'
+    refine hq (fun c hc => ?_) M' hwf' hn' ?_ hfr' hpM'
     · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
       simp only [List.getElem_drop]
       exact hok (1 + i) (by cxx_omega) (by simp at hi; cxx_omega) _
@@ -1459,7 +1470,7 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
   obtain ⟨u0, u1, hu⟩ := alloc_bigint_read M'
   refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
     (ctor_unsigned_correct M'.next [] base 0#8 (.inl rfl) _ (Mem.wf_allocate hwf' _) u0 u1 hu)
-  obtain ⟨ys, sy, hby, hwy, hty, hwf2, hn2, hfr2, hst2⟩ := h2
+  obtain ⟨ys, sy, hby, hwy, hty, hwf2, hn2, hfr2, hst2, -⟩ := h2
   simp only [Mem.allocate_next] at hn2 hfr2 hst2
   simp only [signed] at hty
   have hf2 : ∀ b, b < M'.next → M2.val b = M'.val b := fun b hb => by
@@ -1472,7 +1483,7 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
   refine wp_consequence (fun _ M3 h3 => ?_) (fun _ _ h => h.elim)
     (mulAssign_correct rb rp M'.next [] xs ys sx sy M2 hwf2 hbx2.1 hby hwx.2.2 hwy.2.2 (by cxx_omega)
       (by cxx_omega))
-  obtain ⟨-, zs, sz, hbz, hwz, htz, hwf3, hn3, hfr3, hst3⟩ := h3
+  obtain ⟨-, zs, sz, hbz, hwz, htz, hwf3, hn3, hfr3, hst3, hp3⟩ := h3
   have hxst2 : ∀ d b, vectorData M2 (.loc rb (rp ++ [0])) d → d.block = some b → lo ≤ b ∧ b < M'.next :=
     fun d b hd hb => hxst d b ((hbx2.2 d).mp hd) hb
   have hf3 : ∀ b, b < M2.next → b ≠ rb → (b < lo ∨ M'.next ≤ b) → M3.val b = M2.val b := fun b hb hbr hbl =>
@@ -1494,7 +1505,7 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
   obtain ⟨w0, w1, hw⟩ := alloc_bigint_read M4
   refine wp_consequence (fun _ M5 h5 => ?_) (fun _ _ h => h.elim)
     (ctor_int_correct M4.next [] (BitVec.ofInt 32 (digitOf cs[j])) _ (Mem.wf_allocate hwf4 _) w0 w1 hw)
-  obtain ⟨vs, sv, hbv, hwv, htv, hwf5, hn5, hfr5, hst5⟩ := h5
+  obtain ⟨vs, sv, hbv, hwv, htv, hwf5, hn5, hfr5, hst5, -⟩ := h5
   simp only [Mem.allocate_next] at hn5 hfr5 hst5
   rw [toInt_digitOf] at htv
   have hf5 : ∀ b, b < M4.next → M5.val b = M4.val b := fun b hb => by
@@ -1520,7 +1531,7 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
       (fun d hd e => by have := hst5 d hd rb e; cxx_omega)
       (fun dx dy hdx hdy b hb hb' => by
         have := hzst dx b ((hbz5.2 dx).mp hdx) hb; have := hst5 dy hdy b hb'; cxx_omega))
-  obtain ⟨-, zs', sz', hbz', hwz', htz', hwf6, hn6, hfr6, hst6⟩ := h6
+  obtain ⟨-, zs', sz', hbz', hwz', htz', hwf6, hn6, hfr6, hst6, hp6⟩ := h6
   have hzst5 : ∀ d b, vectorData M5 (.loc rb (rp ++ [0])) d → d.block = some b → M2.next ≤ b ∧ b < M3.next :=
     fun d b hd hb => hzst d b ((hbz5.2 d).mp hd) hb
   have hf6 : ∀ b, b < M5.next → b ≠ rb → (b < M2.next ∨ M3.next ≤ b) → M6.val b = M5.val b :=
@@ -1555,7 +1566,11 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
     obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, by cxx_omega⟩
     rw [List.take_add_one]; simp
   refine ⟨⟨j + 1, by cxx_omega, by cxx_omega, by rw [show ((j : Int) + 1) = ((j + 1 : Nat) : Int) by cxx_omega],
-    fun i h1 h2 hi => ?_, ⟨zs', sz', hbz7.1, hwz', ?_, fun d b hd hb => ?_⟩, fun b hb hbr => ?_, hwf7, ?_⟩, ?_⟩
+    fun i h1 h2 hi => ?_, ⟨zs', sz', hbz7.1, hwz', ?_, fun d b hd hb => ?_⟩, fun b hb hbr => ?_, hwf7, ?_,
+    fun q hq => by
+      rw [Mem.read_of_val_eq (hf7 rb (by cxx_omega) (.inl (by cxx_omega))), hp6 q hq, Mem.read_of_val_eq (hf5 rb (by cxx_omega)),
+        Mem.read_of_val_eq (hf4 rb (by cxx_omega) (.inl (by cxx_omega))), hp3 q hq, Mem.read_of_val_eq (hf2 rb (by cxx_omega)),
+        hpM' q hq]⟩, ?_⟩
   · by_cases hij : i = j
     · subst hij; exact hokj
     · exact hok i h1 (by cxx_omega) hi
@@ -1899,9 +1914,9 @@ theorem fromStringAny_correct (vind : Val) (cvt : BitVec 32 → BitVec W)
     rw [Mem.read_of_val_eq (hfr0 rb hrb)]; exact hret
   obtain ⟨dM, hdM⟩ := vectorAt_data hvL
   refine wp_consequence (fun r M1 h => ?_) (fun _ _ h => h.elim)
-    (ctor_vector_sign_correct rb rp m.next [] L 0#8 M0 hwf0 v0 v1 hret0 hvL (by cxx_omega)
+    (ctor_vector_sign_paths rb rp m.next [] L 0#8 M0 hwf0 v0 v1 hret0 hvL (by cxx_omega)
       (fun d hd e => by have := hsto0 d rb hd e; cxx_omega))
-  obtain ⟨ys, hvy, hsy, hvaly, hny, hraw, hk1, hvd1⟩ := h
+  obtain ⟨ys, hvy, hsy, hvaly, hny, hraw, hk1, hvd1, -, hp1⟩ := h
   have hwf1 := hk1.wf
   have hn1 := hk1.next_le
   have hf1 := movedBlocks_val hk1
@@ -1930,7 +1945,7 @@ theorem fromStringAny_correct (vind : Val) (cvt : BitVec 32 → BitVec W)
     hwf1 hv1.1 hd1 hl1 hacc1 (by cxx_omega) (by cxx_omega)
     (fun sb' sp' e => by simp only [Ptr.loc.injEq] at e; obtain ⟨rfl, rfl⟩ := e; exact ⟨by cxx_omega, hsbr⟩)
     ⟨by cxx_omega, hcbr⟩ ⟨by cxx_omega, hccr⟩ ⟨by cxx_omega, htnr⟩ _ _
-    (fun hall M2 hwf2 hn2 hacc2 hfr2 => ?_) (fun hbad e M2 hty hwf2 hn2 hacc2 hfr2 => ?_)
+    (fun hall M2 hwf2 hn2 hacc2 hfr2 hp2 => ?_) (fun hbad e M2 hty hwf2 hn2 hacc2 hfr2 => ?_)
   rotate_left
   · -- A character after the first that is not a digit: the catch destroys `result`.
     obtain ⟨x, hx, hbadx⟩ := hbad
@@ -1957,7 +1972,7 @@ theorem fromStringAny_correct (vind : Val) (cvt : BitVec 32 → BitVec W)
         (ParseFailsAny base.toNat (c :: rest) m rb) m') E' M2 := by
     intro ns E' hns hdne
     refine set_sign_correct rb rp xs sx M2 hbx hwx hwf2 ns (by rw [hns]; unfold signOf; split <;> simp) _ _
-      (fun m8 hb8 hw8 ht8 hwf8 hn8 hf8 hvd8 => ?_)
+      (fun m8 hb8 hw8 ht8 hwf8 hn8 hf8 hvd8 hp8 => ?_)
     have hr8 : m8.read (.loc m.next []) = some (.struct [.ptr .null, .bv 64 0, .bv 64 0]) := by
       rw [Mem.read_of_val_eq (hf8 _ (by cxx_omega))]; exact hraw2
     refine wp_vector_dtor hwf8 (vectorAt_empty_of_read hr8) _ _ (fun m10 hkm10 hn10 _ => ?_)
@@ -1982,7 +1997,9 @@ theorem fromStringAny_correct (vind : Val) (cvt : BitVec 32 → BitVec W)
         (fun d hd b hb => by
           have := hsto8 d b hd hb; rw [Mem.val_deallocate_ne (by cxx_omega), hm10]),
       hw8, ?_, Mem.wf_deallocate hwf10 (b := m.next) (by cxx_omega), by simp; cxx_omega, fun b hb hbr => ?_,
-      fun d b hd hb => ?_⟩
+      fun d b hd hb => ?_, fun q hq => by
+        rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_of_val_eq (hm10 rb), hp8 q hq, hp2 q hq, hp1 q hq,
+          Mem.read_of_val_eq (hfr0 rb hrb)]⟩
     · rw [ht8, hvx, show List.drop 1 (c :: rest) = rest from rfl, hdig, hns]; split <;> simp
     · rw [Mem.val_deallocate_ne (by cxx_omega), hm10, hf8 b hbr, hF2 b hb hbr]
     · have hd8 : vectorData m8 (.loc rb (rp ++ [0])) d :=

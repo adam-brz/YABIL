@@ -1,10 +1,12 @@
 /-
-Proofs about `mod_inverse` of libs/math/src/Math.cpp (from line 198), for 64- and 32-bit limbs: the inverse for
-`gcd(a, n) = 1`, and the `std::runtime_error` (its message built with `a.to_str()`) otherwise.
+Proofs about `mod_inverse` of libs/math/src/Math.cpp (from line 205), for 64- and 32-bit limbs: the
+`std::invalid_argument` for `n ≤ 0`; for `n > 0` the inverse for `gcd(a, n) = 1`, and the `std::runtime_error` (its
+message built with `a.to_str()`) otherwise.
 -/
 import Gen.Bigint
 import CxxTactic
 import ExtGcdProofs
+import ThrowProofs
 import ToStringPow2Proofs
 
 open Cxx CxxStd
@@ -20,6 +22,12 @@ def Lits (m : Mem) : Prop :=
     List (BitVec 8)).map Storable.toVal)) ∧
   m.read Cpp.string_literal_134E36469C135CD8 = some (.array (([32, 105, 115, 32, 110, 111, 116, 32, 105, 110, 118,
     101, 114, 116, 105, 98, 108, 101, 0] : List (BitVec 8)).map Storable.toVal))
+
+/-- `Lits` holds in `Cpp.initialMem impl`, the memory the program starts with, on every implementation `impl`. -/
+theorem lits_initial (impl : Implementation) : Lits (Cpp.initialMem impl) := by
+  simp only [Lits, Cpp.string_literal_4907F150260F32CE.eq_loc, Cpp.string_literal_1DEF8EBA026FF4F6.eq_loc,
+    Cpp.string_literal_134E36469C135CD8.eq_loc]
+  simp [Cpp.initialMem, Mem.read_loc]
 
 set_option maxRecDepth 8000 in
 set_option maxHeartbeats 20000000 in
@@ -37,7 +45,14 @@ theorem mod_inverse_spec (ab : Nat) (ap : List Nat) (nb : Nat)
       Int.gcd (toInt xs sx) (toInt ns sn) = 1 ∧ ∃ v, CtorPost m rb rp v m' ∧
         0 ≤ v ∧ v < toInt ns sn ∧ (toInt xs sx * v) % toInt ns sn = 1 % toInt ns sn)
       (fun e _ => Int.gcd (toInt xs sx) (toInt ns sn) ≠ 1 ∧ e.type = "std::runtime_error") m := by
+  have hN0 : toInt ns sn ≠ 0 := by cxx_omega
+  have hNa : 0 < (toInt ns sn).natAbs := Int.natAbs_pos.mpr hN0
+  have hns0 : ns ≠ [] := fun e => by
+    have h := natAbs_toInt ns sn; rw [(eq_nil_iff_val_eq_zero ns hwn.1).mp e] at h; cxx_omega
   cxx_vcgen [Cpp.yabil.math.mod_inverse]
+  -- `n.is_negative() || n.is_zero()` is false.
+  refine is_negative_correct nb np ns sn m hn hwn _ _ ⟨fun _ => ?_, fun h => absurd hpos (by simp at h; cxx_omega)⟩
+  refine is_zero_correct nb np ns m hn.1 _ _ ⟨fun hz => absurd (by simpa using hz) hns0, fun _ => ?_⟩
   simp only [Mem.allocate_next, Ptr.field_loc]
   rw [show (((m.allocate TripleInd).allocate CppClass.yabil.bigint.BigInt.indeterminate).allocate
     CppClass.yabil.bigint.BigInt.indeterminate).allocate CppClass.yabil.bigint.BigInt.indeterminate = alloc4 m from rfl]
@@ -46,10 +61,6 @@ theorem mod_inverse_spec (ab : Nat) (ap : List Nat) (nb : Nat)
   generalize alloc4 m = M0 at hwf0 hn0 hf0 hR0 hr1 hr2 hr3 ⊢
   have hnb : nb < m.next := Mem.blk_lt_of_read hwf hn.2
   have hrb : rb < m.next := Mem.blk_lt_of_read hwf hret
-  have hN0 : toInt ns sn ≠ 0 := by cxx_omega
-  have hNa : 0 < (toInt ns sn).natAbs := Int.natAbs_pos.mpr hN0
-  have hns0 : ns ≠ [] := fun e => by
-    have h := natAbs_toInt ns sn; rw [(eq_nil_iff_val_eq_zero ns hwn.1).mp e] at h; cxx_omega
   -- What stays below `m.next`.
   have keepN : ∀ M' : Mem, (∀ b, b < m.next → M'.val b = m.val b) → bigIntAt M' nb np ns sn := fun M' h =>
     bigIntAt_congr hn (h nb hnb) (fun d hd b hb => h b (vectorData_blk_lt hn.1 hd hwf b hb))
@@ -60,7 +71,7 @@ theorem mod_inverse_spec (ab : Nat) (ap : List Nat) (nb : Nat)
   refine wp_consequence (fun _ M1 h1 => ?_) (fun _ _ h => h.elim)
     (mod_correct ab ap nb np (m.next + 3) [] xs ns sx sn M0 hwf0
       (bigIntAt_frame hx hwf hf0) (keepN M0 hf0) hwx hwn hxl (by cxx_omega) hns0 u30 u31 hr3)
-  obtain ⟨z3, s3, hz3, hw3, hv3, hwf1, hn1, hf1, hs1⟩ := h1
+  obtain ⟨z3, s3, hz3, hw3, hv3, hwf1, hn1, hf1, hs1, -⟩ := h1
   have hfr1 : ∀ b, b < m.next → M1.val b = m.val b := fun b hb => by rw [hf1 b (by cxx_omega) (by cxx_omega), hf0 b hb]
   have hz3l : value z3 < value ns := by
     rw [← natAbs_toInt z3 s3, ← natAbs_toInt ns sn, hv3, Int.natAbs_tmod]
@@ -71,7 +82,7 @@ theorem mod_inverse_spec (ab : Nat) (ap : List Nat) (nb : Nat)
       hw3.2.2 hwn.2.2 (by have := length_le_of_value_lt z3 ns hw3.1 hz3l; cxx_omega) (by cxx_omega) u20 u21
       (by rw [Mem.read_of_val_eq (hf1 _ (by cxx_omega) (by cxx_omega))]; exact hr2) (by cxx_omega) (by cxx_omega) (Or.inl (by cxx_omega))
       (fun d hd e => by have := hs1 d hd _ e; cxx_omega) (fun d hd e => by have := hdN M1 hfr1 d hd _ e; cxx_omega))
-  obtain ⟨z2, s2, hz2, hw2, hv2, hz3', -, hk2, hs2⟩ := h2
+  obtain ⟨z2, s2, hz2, hw2, hv2, hz3', -, hk2, hs2, -⟩ := h2
   have hwf2 := hk2.wf
   have hn2 := hk2.next_le
   have hf2 := hk2.val
@@ -94,7 +105,7 @@ theorem mod_inverse_spec (ab : Nat) (ap : List Nat) (nb : Nat)
       hz2 (keepN M2 hfr2) hw2 hwn (by cxx_omega) (by cxx_omega) hns0 u10 u11
       (by rw [Mem.read_of_val_eq (hf2 _ (by cxx_omega) (by cxx_omega)), Mem.read_of_val_eq (hf1 _ (by cxx_omega) (by cxx_omega))]
           exact hr1))
-  obtain ⟨z1, s1, hz1, hw1, hv1, hwf3, hn3, hf3, hs3⟩ := h3
+  obtain ⟨z1, s1, hz1, hw1, hv1, hwf3, hn3, hf3, hs3, -⟩ := h3
   have hfr3 : ∀ b, b < m.next → M3.val b = m.val b := fun b hb => by rw [hf3 b (by cxx_omega) (by cxx_omega), hfr2 b hb]
   have hA : toInt z1 s1 = toInt xs sx % toInt ns sn := by
     rw [hv1, hv2, hv3, Int.tmod_eq_emod_of_nonneg (by rw [← hv3, ← hv2]; exact hrange), Int.tmod_def,
@@ -113,9 +124,8 @@ theorem mod_inverse_spec (ab : Nat) (ap : List Nat) (nb : Nat)
       (by have := length_le_of_value_lt z1 ns hw1.1 hz1l; cxx_omega) hnl a0 a1 c0 c1 c2 c3
       (by rw [Mem.read_of_val_eq (hf3 _ (by cxx_omega) (by cxx_omega)), Mem.read_of_val_eq (hf2 _ (by cxx_omega) (by cxx_omega)),
           Mem.read_of_val_eq (hf1 _ (by cxx_omega) (by cxx_omega))]; exact hR0))
-  obtain ⟨g, sg, cs, ss, ct, st, hT4, hwg, hwc, hwt, he, hgabs, hcs, hgnn, hwf4, hn4, hf4⟩ := h4
-  have hgv : toInt g sg = Int.gcd (toInt xs sx) (toInt ns sn) := by
-    have := hgnn hA0 (by cxx_omega); rw [hgA] at hgabs; cxx_omega
+  obtain ⟨g, sg, cs, ss, ct, st, hT4, hwg, hwc, hwt, he, hgv, hcs, hwf4, hn4, hf4, -⟩ := h4
+  rw [hgA] at hgv
   -- `~BigInt()` of `__t1`, `__t2`, `__t3` and their frees.
   have o1 : ObjIn M4 (m.next + 1) z1 s1 M2.next M3.next :=
     (show ObjIn M3 (m.next + 1) z1 s1 M2.next M3.next from
@@ -339,11 +349,12 @@ theorem mod_inverse_spec (ab : Nat) (ap : List Nat) (nb : Nat)
       (∀ b, b < M10.next → b ≠ rb → M11.val b = M10.val b) → bigIntAt M11 rb rp zs sz → WellFormed zs sz →
       (∀ d, vectorData M11 (.loc rb (rp ++ [0])) d → ∀ b, d.block = some b → M10.next ≤ b) →
       0 ≤ toInt zs sz → toInt zs sz < toInt ns sn → toInt xs sx * toInt zs sz % toInt ns sn = 1 % toInt ns sn →
+      (∀ q, PathDisjoint rp q → M11.read (.loc rb q) = m.read (.loc rb q)) →
       wp (Cpp.std.«pair<yabil::bigint::BigInt, std::pair<yabil::bigint::BigInt, yabil::bigint::BigInt>>».dtor
         (.loc m.next [])) (fun _ m' => (m'.val m.next).isSome = true ∧ Int.gcd (toInt xs sx) (toInt ns sn) = 1 ∧
           ∃ v, CtorPost m rb rp v (m'.deallocate m.next) ∧ 0 ≤ v ∧ v < toInt ns sn ∧
             toInt xs sx * v % toInt ns sn = 1 % toInt ns sn) (fun _ _ => False) M11 := by
-    intro M11 zs sz hwf11 hn11 hf11 hz hwz hsz e0 e1 e2
+    intro M11 zs sz hwf11 hn11 hf11 hz hwz hsz e0 e1 e2 hp11
     have hk11 : M11.val m.next = M10.val m.next := hf11 m.next (by cxx_omega) (by cxx_omega)
     have hT11 := hT10.keep hwf10 hk11 (fun b _ hb => hf11 b hb (by cxx_omega))
     have hTS : ∀ (p : List Nat) (l : List Val), vectorAt 64 M10 (.loc m.next p) l →
@@ -367,7 +378,7 @@ theorem mod_inverse_spec (ab : Nat) (ap : List Nat) (nb : Nat)
     have hrv : M12.val rb = M11.val rb := hout rb (by cxx_omega) (by cxx_omega)
     refine ⟨hg, toInt zs sz, ⟨zs, sz, bigIntAt_congr hz hrv (fun d hd b hb => hout b
         (by have := hsz d hd b hb; cxx_omega) (by have := hsz d hd b hb; cxx_omega)), hwz, rfl, hwf12, by cxx_omega,
-      fun b hb hne => ?_, fun d hd b hb => ?_⟩, e0, e1, e2⟩
+      fun b hb hne => ?_, fun d hd b hb => ?_, fun q hq => by rw [Mem.read_of_val_eq hrv, hp11 q hq]⟩, e0, e1, e2⟩
     · rw [hout b (by cxx_omega) (by cxx_omega), hf11 b (by cxx_omega) hne, hfr10 b hb]
     · have := hsz d ((vectorData_iff hrv _ d).1 hd) b hb; cxx_omega
   have hcs10 : bigIntAt M10 m.next ([] ++ [1] ++ [0]) cs ss := hT10.2.1
@@ -383,20 +394,22 @@ theorem mod_inverse_spec (ab : Nat) (ap : List Nat) (nb : Nat)
         hwc.1 hwn.1 hwc.2.2 hwn.2.2 (by cxx_omega) (by cxx_omega) v0 v1 hret10 (by cxx_omega) hrn (Or.inl (by cxx_omega))
         (fun d hd e => by have := hT10.2.2.2.2.1 d hd rb e; cxx_omega)
         (fun d hd e => hrsn d ((vectorData_iff (hfr10 nb hnb) _ d).1 hd) e))
-    obtain ⟨zs, sz, hz, hwz, hvz, -, -, hk11, hs11⟩ := h
+    obtain ⟨zs, sz, hz, hwz, hvz, -, -, hk11, hs11, hp11⟩ := h
     have hwf11 := hk11.wf
     have hn11 := hk11.next_le
     have hf11 := hk11.val
     exact wp_consequence (fun _ _ h => h) (fun _ _ h => h.elim)
-      (tail M11 zs sz hwf11 hn11 hf11 hz hwz hs11 (by cxx_omega) (by cxx_omega) (key _ 1 (by rw [hvz]; cxx_omega)))
+      (tail M11 zs sz hwf11 hn11 hf11 hz hwz hs11 (by cxx_omega) (by cxx_omega) (key _ 1 (by rw [hvz]; cxx_omega))
+        (fun q hq => by rw [hp11 q hq, Mem.read_of_val_eq (hfr10 rb hrb)]))
   · -- `x`
     have hnn' : 0 ≤ toInt cs ss := by simpa using hnn
     refine wp_consequence (fun _ M11 h => ?_) (fun _ _ h => h.elim)
       (ctor_copy_paths rb rp m.next ([] ++ [1] ++ [0]) cs ss M10 hwf10 hcs10 v0 v1 hret10 (by cxx_omega)
         (fun d hd e => by have := hT10.2.2.2.2.1 d hd rb e; cxx_omega))
-    obtain ⟨hz, hwf11, hn11, hf11, hs11, -⟩ := h
+    obtain ⟨hz, hwf11, hn11, hf11, hs11, hp11⟩ := h
     exact wp_consequence (fun _ _ h => h) (fun _ _ h => h.elim)
-      (tail M11 cs ss hwf11 hn11 hf11 hz hwc hs11 hnn' (by cxx_omega) (key _ 0 (by cxx_omega)))
+      (tail M11 cs ss hwf11 hn11 hf11 hz hwc hs11 hnn' (by cxx_omega) (key _ 0 (by cxx_omega))
+        (fun q hq => by rw [hp11 q hq, Mem.read_of_val_eq (hfr10 rb hrb)]))
 
 /-- **`math::mod_inverse(a, n)`** for `n > 0` and `gcd(a, n) = 1` (canonical `a`, `n`; `n` of fewer than `2^51` limbs):
 the inverse of `a` modulo `n` in `[0, n)`, in fresh storage. -/
@@ -427,5 +440,23 @@ theorem mod_inverse_throws (ab : Nat) (ap : List Nat) (nb : Nat)
   wp_consequence (fun _ _ h => hg h.1) (fun _ _ h => h.2)
     (mod_inverse_spec ab ap nb np rb rp xs ns sx sn m hwf hx hn hwx hwn (by cxx_omega) hnl hpos
       (fun _ => ⟨hxl, hlit⟩) v0 v1 hret hrn hrsn)
+
+/-- **`math::mod_inverse(a, n)` for `n ≤ 0`** (canonical `n`) throws `std::invalid_argument`: the exception object is
+the only new block and no existing block changes. -/
+theorem mod_inverse_throws_nonpos (ab : Nat) (ap : List Nat) (nb : Nat) (np : List Nat) (rb : Nat) (rp : List Nat)
+    (ns : List (BitVec W)) (sn : BitVec 8) (m : Mem) (hwf : m.wf) (hn : bigIntAt m nb np ns sn)
+    (hwn : WellFormed ns sn) (hnp : toInt ns sn ≤ 0) :
+    wp (Cpp.yabil.math.mod_inverse (.loc ab ap) (.loc nb np) (.loc rb rp)) (fun _ _ => False)
+      (fun e m' => e.type = "std::invalid_argument" ∧ m'.wf ∧ m'.next = m.next + 1 ∧
+        ∀ b, b < m.next → m'.val b = m.val b) m := by
+  cxx_vcgen [Cpp.yabil.math.mod_inverse]
+  refine is_negative_correct nb np ns sn m hn hwn _ _ ⟨fun _ => ?_, fun _ =>
+    ThrowProofs.ctor_literal_frame m hwf _ _ _ (fun M' a b c => ⟨a, b, c⟩)⟩
+  have hns0 : ns = [] := by
+    rcases hwn.2.2 with rfl | rfl
+    · exact (eq_nil_iff_val_eq_zero ns hwn.1).mpr (by rw [toInt_zero] at hnp; cxx_omega)
+    · exact (eq_nil_iff_val_eq_zero ns hwn.1).mpr (by simp_all [toInt])
+  exact is_zero_correct nb np ns m hn.1 _ _ ⟨fun _ => ThrowProofs.ctor_literal_frame m hwf _ _ _
+    (fun M' a b c => ⟨a, b, c⟩), fun hz => absurd hns0 (by simpa using hz)⟩
 
 end ModInverseProofs

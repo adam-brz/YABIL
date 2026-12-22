@@ -4,11 +4,12 @@ Proofs about `math::pow(number, n, mod)` of libs/math/src/Math.cpp (from line 42
 import Gen.Bigint
 import CxxTactic
 import GcdProofs
+import ThrowProofs
 
 open Cxx CxxStd
 namespace PowModProofs
 open BigIntBasics BigIntMembers CtorProofs DivOperatorProofs DivUnbalancedProofs DivideProofs GcdProofs Limbs
-  OperatorMulProofs ShiftProofs SignParityProofs
+  OperatorMulProofs ShiftProofs SignParityProofs ThrowProofs
 
 /-- One step of the square-and-multiply loop keeps `r * b ^ e mod M`. -/
 theorem powmod_step (r b e M : Nat) :
@@ -102,7 +103,7 @@ theorem mulModStep_correct (xb yb mb : Nat) (mp : List Nat)
       u0 u1 hu (by cxx_omega) (by cxx_omega)
       (fun d hd e => by have := hXst _ ((StoreIn_congr (hA1 xb hxb) _).1 ⟨d, hd, e⟩); cxx_omega)
       (fun d hd e => by have := hYst _ ((StoreIn_congr (hA1 yb hyb) _).1 ⟨d, hd, e⟩); cxx_omega))
-  obtain ⟨ps, sp, hp1, hwp, hvp, hX1, -, hwf1, hn1, hf1, hs1⟩ := h1
+  obtain ⟨ps, sp, hp1, hwp, hvp, hX1, -, hwf1, hn1, hf1, hs1, -⟩ := h1
   have hfr1 : ∀ b, b < M.next → M1.val b = M.val b := fun b hb => by rw [hf1 b (by cxx_omega) (by cxx_omega), hA1 b hb]
   have hpl : ps.length < 2 ^ 53 := by
     have h1 := Limbs.value_lt as
@@ -119,7 +120,7 @@ theorem mulModStep_correct (xb yb mb : Nat) (mp : List Nat)
     (mod_correct (M.next + 1) [] mb mp M.next [] ps ms sp sm M1 hwf1 hp1
       (bigIntAt_frame hm hwf hfr1) hwp hwm hpl hml hm0 t0 t1
       (by rw [Mem.read_of_val_eq (hf1 _ (by cxx_omega) (by cxx_omega))]; exact ht))
-  obtain ⟨zs, sz, hz2, hwz, hvz, hwf2, hn2, hf2, hs2⟩ := h2
+  obtain ⟨zs, sz, hz2, hwz, hvz, hwf2, hn2, hf2, hs2, -⟩ := h2
   have hsz : sz = 0 := sign_zero_of_nonneg zs sz hwz (by
     rw [hvz, hvp]; exact Int.tmod_nonneg _ (Int.mul_nonneg (by simp [toInt]) (by simp [toInt])))
   subst hsz
@@ -136,7 +137,7 @@ theorem mulModStep_correct (xb yb mb : Nat) (mp : List Nat)
       (fun d₀ hd₀ b hb => by
         have := hXst b ((StoreIn_congr hXv2 b).1 ⟨d₀, hd₀, hb⟩)
         exact ⟨by cxx_omega, fun d hd e => by have := hs2 d hd b e; cxx_omega⟩))
-  obtain ⟨-, hX3, he3, hsg3, hvd3, hf3, hwf3, hn3, -, -⟩ := h3
+  obtain ⟨-, hX3, he3, ⟨⟨-, hsg3⟩, -⟩, hvd3, hf3, hwf3, hn3, -, -⟩ := h3
   have hf3' : ∀ c, c ≠ xb → c ≠ M.next → (StoreIn M xb c → False) → M3.val c = M2.val c := fun c h1 h2 h3 =>
     hf3 c h1 h2 (fun d₀ hd₀ e => h3 ((StoreIn_congr hXv2 c).1 ⟨d₀, hd₀, e⟩))
   obtain ⟨dz, hdz⟩ := vectorAt_data hz2.1
@@ -245,7 +246,7 @@ theorem pow_mod_loop_correct (mb : Nat) (mp : List Nat)
     have hBs1 : ∀ c, StoreIn M1 B c ↔ StoreIn mc B c := StoreIn_congr (hk1 B (Or.inl rfl))
     refine wp_consequence (fun _ M2 h2 => ?_) (fun _ _ h => h.elim)
       (shrAssign_correct X [] es 0 (1#64) M1 hwf1 hX1 (Or.inl rfl) (by cxx_omega))
-    obtain ⟨-, zs, sz, hz2, hwz, hvz, hwf2, hn2, hvd2, hf2⟩ := h2
+    obtain ⟨-, zs, sz, hz2, hwz, hvz, hwf2, hn2, hvd2, hf2, -⟩ := h2
     have hsz : sz = 0 := sign_zero_of_nonneg zs sz hwz (by rw [hvz]; simp; cxx_omega)
     subst hsz
     have hvz' : value zs = value es / 2 := by
@@ -416,7 +417,7 @@ theorem pow_mod_correct (xb : Nat) (xp : List Nat) (eb : Nat)
       (mod_correct m.next [] mb mp rb rp os ms so 0 M1 hwf1 ho
         (bigIntAt_frame hm hwf hf1) hwo hwm (by cxx_omega) (by cxx_omega) hms0 v0 v1
         (by rw [Mem.read_of_val_eq (hf1 rb hrb)]; exact hret))
-    obtain ⟨zs, sz, hz2, hwz, hvz, hwf2, hn2, hf2, hs2⟩ := h2
+    obtain ⟨zs, sz, hz2, hwz, hvz, hwf2, hn2, hf2, hs2, hp2⟩ := h2
     have o2 : ObjIn M2 m.next os so (m.next + 1) M1.next :=
       (show ObjIn M1 m.next os so (m.next + 1) M1.next from ⟨ho, fun d hd c hc =>
         ⟨hs1 c ⟨d, hd, hc⟩, vectorData_blk_lt ho.1 hd hwf1 c hc⟩⟩).keep (fun c hc => hf2 c (by cxx_omega) (by cxx_omega))
@@ -426,7 +427,8 @@ theorem pow_mod_correct (xb : Nat) (xp : List Nat) (eb : Nat)
     have hrv : M3.val rb = M2.val rb := hf3 rb (by cxx_omega) (Or.inl (by cxx_omega))
     refine ⟨toInt zs sz, ⟨zs, sz, bigIntAt_congr hz2 hrv (fun d hd c e => by
         have := hs2 d hd c e; exact hf3 c (by cxx_omega) (Or.inr (by cxx_omega))), hwz, rfl, hwf3, by cxx_omega,
-      fun b hb hne => ?_, fun d hd c e => ?_⟩, ?_⟩
+      fun b hb hne => ?_, fun d hd c e => ?_,
+      fun q hq => by rw [Mem.read_of_val_eq hrv, hp2 q hq, Mem.read_of_val_eq (hf1 rb hrb)]⟩, ?_⟩
     · rw [hf3 b (by cxx_omega) (Or.inl (by cxx_omega)), hf2 b (by cxx_omega) hne, hf1 b hb]
     · have := hs2 d ((vectorData_iff hrv _ d).1 hd) c e; cxx_omega
     · rw [hvz, hvo1, toInt_zero]; simp only [value, Nat.pow_zero]; exact_mod_cast tmod_nat 1 (value ms)
@@ -448,7 +450,7 @@ theorem pow_mod_correct (xb : Nat) (xp : List Nat) (eb : Nat)
     (mod_correct xb xp mb mp M1.next [] xs ms 0 0 _ (Mem.wf_allocate hwf1 _)
       (bigIntAt_frame hx hwf hfA) (bigIntAt_frame hm hwf hfA) hwx hwm (by cxx_omega) (by cxx_omega) hms0
       u0 u1 hu)
-  obtain ⟨bs, sb, hb2, hwb, hvb, hwf2, hn2, hf2, hs2⟩ := h2
+  obtain ⟨bs, sb, hb2, hwb, hvb, hwf2, hn2, hf2, hs2, -⟩ := h2
   simp only [Mem.allocate_next] at hn2 hf2 hs2
   have hsb : sb = 0 := sign_zero_of_nonneg bs sb hwb (by
     rw [hvb, toInt_zero, toInt_zero, tmod_nat]; exact Int.natCast_nonneg _)
@@ -485,7 +487,7 @@ theorem pow_mod_correct (xb : Nat) (xp : List Nat) (eb : Nat)
     have hf5 : ∀ b, b ≠ rb → m5.val b = M3.val b := fun b hb => Mem.val_write_other _ _ _ _ _ _ hw5 (Ne.symm hb)
     refine wp_consequence (fun _ m6 h6 => ?_) (fun _ _ h => h.elim)
       (ctor_default_correct rb rp m5 (Mem.wf_write hwf3 hw5) z0 z1 hr5)
-    obtain ⟨hz6, he6, hwf6, hn6, hf6⟩ := h6
+    obtain ⟨hz6, he6, hwf6, hn6, hf6, hp6⟩ := h6
     have k6 : ∀ c, c ≠ rb → m6.val c = M3.val c := fun c hc => by rw [hf6 c hc, hf5 c hc]
     refine wp_consequence (fun _ m7 h => ⟨h.1, ?_⟩) (fun _ _ h => h)
       (dtor_band hwf6 (oX3.keep (fun c hc => k6 c (by cxx_omega))) (by cxx_omega) _)
@@ -508,7 +510,9 @@ theorem pow_mod_correct (xb : Nat) (xp : List Nat) (eb : Nat)
     refine ⟨0, ⟨[], 0, bigIntAt_congr hz6 hrv (fun d hd b hb => by rw [vectorData_null_block he6 hd] at hb; simp at hb),
       ⟨by simp [Normalized], fun _ => rfl, Or.inl rfl⟩, by simp [toInt, value], hwf9,
       by rw [hn9, hn8, hn7, hn6, Mem.write_next _ _ _ _ hw5]; cxx_omega,
-      fun b hb hne => ?_, fun d hd b hb => ?_⟩, ?_⟩
+      fun b hb hne => ?_, fun d hd b hb => ?_, fun q hq => by
+        rw [Mem.read_of_val_eq hrv, hp6 q hq, Mem.read_write_other _ _ _ _ _ _ _ hw5 (Or.inr hq),
+          Mem.read_of_val_eq (hfr3 rb hrb)]⟩, ?_⟩
     · rw [hk9 b hb, k6 b hne, hfr3 b hb]
     · rw [vectorData_null_block he6 ((vectorData_iff hrv _ d).1 hd)] at hb; simp at hb
     · rw [Nat.pow_mod, hxm, Nat.zero_pow hE0, Nat.zero_mod]; rfl
@@ -541,7 +545,7 @@ theorem pow_mod_correct (xb : Nat) (xp : List Nat) (eb : Nat)
     refine wp_consequence (fun _ m5 h5 => ?_) (fun _ _ h => h.elim)
       (ctor_move_paths rb rp m.next [] rs 0 mc hwfc hRc v0 v1 hretc (by cxx_omega)
         (fun d hd e => by have := (hst _ rb (Or.inl rfl) ⟨d, hd, e⟩).1; cxx_omega))
-    obtain ⟨hz5, he5, hs5, hvd5, hf5, hwf5, hn5, -, -⟩ := h5
+    obtain ⟨hz5, he5, ⟨⟨-, hs5⟩, -⟩, hvd5, hf5, hwf5, hn5, hpT5, -⟩ := h5
     have hX5 : bigIntAt m5 M2.next [] es' 0 := keep_obj hXc (fun c hc => by
       rcases hc with hc | hc
       · rw [hc]; exact hf5 _ (by cxx_omega) (by cxx_omega)
@@ -584,7 +588,8 @@ theorem pow_mod_correct (xb : Nat) (xp : List Nat) (eb : Nat)
       (fun h => by have := (hst _ rb (Or.inr (Or.inl rfl)) h).1; cxx_omega)
       (fun h => by have := (hst _ rb (Or.inr (Or.inr rfl)) h).1; cxx_omega)
     refine ⟨((value xs ^ value es % value ms : Nat) : Int), ⟨rs, 0, bigIntAt_congr hz5 hrv8 (fun d hd c e => ?_), hwR,
-      by rw [toInt_zero, hvR], hwf8, by cxx_omega, fun b hb hne => ?_, fun d hd c e => ?_⟩, rfl⟩
+      by rw [toInt_zero, hvR], hwf8, by cxx_omega, fun b hb hne => ?_, fun d hd c e => ?_,
+      fun q hq => by rw [Mem.read_of_val_eq hrv8, hpT5 q hq, Mem.read_of_val_eq (hfrc rb hrb)]⟩, rfl⟩
     · rw [vectorData_unique hd hdret] at e
       have := hst _ c (Or.inl rfl) ⟨dR, hdR, e⟩
       exact hk8 c this.2.1 this.2.2.1 this.2.2.2 (fun h => hRB' c ⟨dR, hdR, e⟩ h) (fun h => hRX' c ⟨dR, hdR, e⟩ h)
@@ -594,48 +599,30 @@ theorem pow_mod_correct (xb : Nat) (xp : List Nat) (eb : Nat)
     · rw [vectorData_unique ((vectorData_iff hrv8 _ d).1 hd) hdret] at e
       exact (hst _ c (Or.inl rfl) ⟨dR, hdR, e⟩).1
 
-/-- A `std::invalid_argument` constructed from a literal just after its allocation, before its `throw`. -/
-theorem ctor_literal_new (m : Mem) (lit : Ptr) (E : Exn → Mem → Prop) :
-    wp (stdexcept.ctor_literal (Ptr.loc m.next []) lit) (fun _ _ => True) E
-      (m.allocate CppClass.std.invalid_argument.indeterminate) := by
-  simp only [stdexcept.ctor_literal, wp_storeVal]
-  obtain ⟨M, hw⟩ := Mem.write_exists (m.allocate CppClass.std.invalid_argument.indeterminate) m.next []
-    (.struct [.ptr lit]) CppClass.std.invalid_argument.indeterminate (by simp [Mem.read_loc, Mem.val_allocate])
-  exact ⟨M, hw, trivial⟩
-
-/-- A `std::invalid_argument` constructed from a literal just after its allocation: the exception object is the one
-new block. -/
-theorem ctor_literal_frame (m : Mem) (hwf : m.wf) (lit : Ptr) (P : Mem → Prop) (E : Exn → Mem → Prop)
-    (hP : ∀ M', M'.wf → M'.next = m.next + 1 → (∀ b, b < m.next → M'.val b = m.val b) → P M') :
-    wp (stdexcept.ctor_literal (Ptr.loc m.next []) lit) (fun _ m' => P m') E
-      (m.allocate CppClass.std.invalid_argument.indeterminate) := by
-  simp only [stdexcept.ctor_literal, wp_storeVal]
-  obtain ⟨M, hw⟩ := Mem.write_exists (m.allocate CppClass.std.invalid_argument.indeterminate) m.next []
-    (.struct [.ptr lit]) CppClass.std.invalid_argument.indeterminate (by simp [Mem.read_loc, Mem.val_allocate])
-  exact ⟨M, hw, hP M (Mem.wf_write (Mem.wf_allocate hwf _) hw) (by rw [Mem.write_next _ _ _ _ hw]; simp)
-    (fun b hb => by rw [Mem.val_write_other _ _ _ _ _ _ hw (by cxx_omega), alloc_val _ _ b hb])⟩
-
-/-- **`math::pow(number, n, mod)` with a negative argument** throws `std::invalid_argument` before touching
-memory. -/
+/-- **`math::pow(number, n, mod)` with a negative argument** throws `std::invalid_argument`: the exception object is
+the only new block and no existing block (`ret` among them) changes. -/
 theorem pow_mod_throws_neg (xb : Nat) (xp : List Nat) (eb : Nat) (ep : List Nat) (mb : Nat) (mp : List Nat)
-    (rb : Nat) (rp : List Nat) (xs es ms : List (BitVec W)) (sx se sm : BitVec 8) (m : Mem)
+    (rb : Nat) (rp : List Nat) (xs es ms : List (BitVec W)) (sx se sm : BitVec 8) (m : Mem) (hwf : m.wf)
     (hx : bigIntAt m xb xp xs sx) (he : bigIntAt m eb ep es se) (hm : bigIntAt m mb mp ms sm)
     (hwx : WellFormed xs sx) (hwe : WellFormed es se) (hwm : WellFormed ms sm)
     (hneg : toInt xs sx < 0 ∨ toInt es se < 0 ∨ toInt ms sm < 0) :
     wp (cxx_fn% yabil.math.pow "const yabil::bigint::BigInt &, const yabil::bigint::BigInt &, const"
       (.loc xb xp) (.loc eb ep) (.loc mb mp) (.loc rb rp)) (fun _ _ => False)
-      (fun e _ => e.type = "std::invalid_argument") m := by
+      (fun e m' => e.type = "std::invalid_argument" ∧ m'.wf ∧ m'.next = m.next + 1 ∧
+        ∀ b, b < m.next → m'.val b = m.val b) m := by
   cxx_vcgen [cxx_fn% yabil.math.pow "const yabil::bigint::BigInt &, const yabil::bigint::BigInt &, const"]
-  refine is_negative_correct xb xp xs sx m hx hwx _ _ ⟨fun h1 => ?_, fun _ => ctor_literal_new m _ _⟩
+  refine is_negative_correct xb xp xs sx m hx hwx _ _
+    ⟨fun h1 => ?_, fun _ => ctor_literal_frame m hwf _ _ _ (fun M' a b c => ⟨a, b, c⟩)⟩
   have h1' : ¬toInt xs sx < 0 := by simpa using h1
-  refine is_negative_correct eb ep es se m he hwe _ _ ⟨fun h2 => ?_, fun _ => ctor_literal_new m _ _⟩
+  refine is_negative_correct eb ep es se m he hwe _ _
+    ⟨fun h2 => ?_, fun _ => ctor_literal_frame m hwf _ _ _ (fun M' a b c => ⟨a, b, c⟩)⟩
   have h2' : ¬toInt es se < 0 := by simpa using h2
   have h3 : toInt ms sm < 0 := by cxx_omega
   exact is_negative_correct mb mp ms sm m hm hwm _ _
-    ⟨fun _ => ctor_literal_new m _ _, fun h => absurd h3 (by simpa using h)⟩
+    ⟨fun _ => ctor_literal_frame m hwf _ _ _ (fun M' a b c => ⟨a, b, c⟩), fun h => absurd h3 (by simpa using h)⟩
 
-/-- **`x % other` for `other == 0`** throws `std::invalid_argument` before any other step: the exception object is the
-one new block, the other blocks keep their values. -/
+/-- **`x % other` for `other == 0`** throws `std::invalid_argument`: the exception object is the only new block and
+no existing block changes. -/
 theorem mod_throws_zero (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (rb : Nat) (rp : List Nat) (m : Mem)
     (hwf : m.wf) (hy : vectorAt 64 m (.loc ob (op ++ [0])) (([] : List (BitVec W)).map Storable.toVal))
     (Q : Unit → Mem → Prop) (E : Exn → Mem → Prop)
@@ -647,14 +634,17 @@ theorem mod_throws_zero (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (r
   exact ctor_literal_frame m hwf _ _ _ (fun M' a b c => hE _ M' rfl a b c)
 
 /-- **`math::pow(number, n, mod)` for `mod == 0`** (`number`, `n` not negative): `BigInt(1) % mod` or
-`number % mod` throws `std::invalid_argument`, after which the temporary or `result` is destroyed. -/
+`number % mod` throws `std::invalid_argument`, after which the temporary or `result` is destroyed and its block freed.
+The memory is well-formed, has more blocks than before, and the blocks below `m.next` (`ret` among them) keep their
+values. -/
 theorem pow_mod_throws_zero (xb : Nat) (xp : List Nat) (eb : Nat) (ep : List Nat) (mb : Nat) (mp : List Nat)
     (rb : Nat) (rp : List Nat) (xs es : List (BitVec W)) (sx se : BitVec 8) (m : Mem) (hwf : m.wf)
     (hx : bigIntAt m xb xp xs sx) (he : bigIntAt m eb ep es se) (hm : bigIntAt m mb mp [] 0)
     (hwx : WellFormed xs sx) (hwe : WellFormed es se) (hx0 : 0 ≤ toInt xs sx) (he0 : 0 ≤ toInt es se) :
     wp (cxx_fn% yabil.math.pow "const yabil::bigint::BigInt &, const yabil::bigint::BigInt &, const"
       (.loc xb xp) (.loc eb ep) (.loc mb mp) (.loc rb rp)) (fun _ _ => False)
-      (fun e _ => e.type = "std::invalid_argument") m := by
+      (fun e m' => e.type = "std::invalid_argument" ∧ m'.wf ∧ m.next < m'.next ∧
+        ∀ b, b < m.next → m'.val b = m.val b) m := by
   have hw0 : WellFormed ([] : List (BitVec W)) 0 := ⟨by simp [Normalized], fun _ => rfl, Or.inl rfl⟩
   cxx_vcgen [cxx_fn% yabil.math.pow "const yabil::bigint::BigInt &, const yabil::bigint::BigInt &, const"]
   refine is_negative_correct xb xp xs sx m hx hwx _ _ ⟨fun _ => ?_, fun h => absurd hx0 (by simpa using h)⟩
@@ -664,17 +654,25 @@ theorem pow_mod_throws_zero (xb : Nat) (xp : List Nat) (eb : Nat) (ep : List Nat
   have hmod : ∀ M : Mem, (∀ b, b < m.next → M.val b = m.val b) →
       vectorAt 64 M (.loc mb (mp ++ [0])) (([] : List (BitVec W)).map Storable.toVal) := fun M h =>
     vectorAt_frame hm.1 hwf h
-  -- After the throw: `~BigInt()` of the object made by `BigInt(1)` in the new block `m.next`.
+  -- After the throw: `~BigInt()` of the object made by `BigInt(1)` in the new block `m.next`, then its free.
   have hD : ∀ M1, CtorPost (m.allocate CppClass.yabil.bigint.BigInt.indeterminate) m.next [] (1#32).toInt M1 →
-      ∀ (e : Exn) (M' : Mem), e.type = "std::invalid_argument" → M'.wf → (∀ b, b < M1.next → M'.val b = M1.val b) →
+      ∀ (e : Exn) (M' : Mem), e.type = "std::invalid_argument" → M'.wf → m.next < M'.next →
+      (∀ b, b < M1.next → M'.val b = M1.val b) →
       wp (Cpp.yabil.bigint.BigInt.dtor (.loc m.next []))
-        (fun _ M3 => (M3.val m.next).isSome = true ∧ e.type = "std::invalid_argument") (fun _ _ => False) M' := by
-    intro M1 h1 e M' he' hwf' hf'
-    obtain ⟨ys, sy, hY, -, -, hwf1, hn1, -, hs1⟩ := h1
-    simp only [Mem.allocate_next] at hn1 hs1
-    exact dtor_free_temp hwf' (bigIntAt_frame hY hwf1 hf') (fun d hd e' => by
-      have := hs1 d ((vectorData_iff (hf' m.next (by cxx_omega)) _ d).1 hd) _ e'; cxx_omega) (fun _ => _) _
-      (fun _ _ _ _ => he')
+        (fun _ M3 => (M3.val m.next).isSome = true ∧ (e.type = "std::invalid_argument" ∧
+          (M3.deallocate m.next).wf ∧ m.next < (M3.deallocate m.next).next ∧
+          ∀ b, b < m.next → (M3.deallocate m.next).val b = m.val b)) (fun _ _ => False) M' := by
+    intro M1 h1 e M' he' hwf' hlt' hf'
+    obtain ⟨ys, sy, hY, -, -, hwf1, hn1, hfr1, hs1, -⟩ := h1
+    simp only [Mem.allocate_next] at hn1 hs1 hfr1
+    have hs' : ∀ d, vectorData M' (.loc m.next ([] ++ [0])) d → ∀ b', d.block = some b' → m.next + 1 ≤ b' :=
+      fun d hd b' e' => hs1 d ((vectorData_iff (hf' m.next (by cxx_omega)) _ d).1 hd) _ e'
+    exact dtor_free_temp hwf' (bigIntAt_frame hY hwf1 hf') (fun d hd e' => by have := hs' d hd _ e'; cxx_omega)
+      (fun M => e.type = "std::invalid_argument" ∧ M.wf ∧ m.next < M.next ∧ ∀ b, b < m.next → M.val b = m.val b) _
+      (fun M'' hwf'' hn'' hfr'' => ⟨he', hwf'', by cxx_omega, fun b hb => by
+        rw [hfr'' b (by cxx_omega)
+          (fun d hd e' => by have := hs' d hd _ e'; cxx_omega), hf' b (by cxx_omega),
+          hfr1 b (by cxx_omega) (by cxx_omega), alloc_val _ _ b hb]⟩)
   have hfm : ∀ M1 v, CtorPost (m.allocate CppClass.yabil.bigint.BigInt.indeterminate) m.next [] v M1 →
       M1.wf ∧ m.next + 1 ≤ M1.next ∧ ∀ b, b < m.next → M1.val b = m.val b := fun M1 v h1 => by
     obtain ⟨-, -, -, -, -, hwf1, hn1, hf1, -⟩ := h1
@@ -685,7 +683,7 @@ theorem pow_mod_throws_zero (xb : Nat) (xp : List Nat) (eb : Nat) (ep : List Nat
     refine wp_consequence (fun _ M1 h1 => ?_) (fun _ _ h => h.elim)
       (ctor_int_correct m.next [] 1#32 _ (Mem.wf_allocate hwf _) v sv (by simp [Mem.read_loc, Mem.val_allocate, hBi]))
     exact mod_throws_zero m.next [] mb mp rb rp M1 (hfm M1 _ h1).1 (hmod M1 (hfm M1 _ h1).2.2) _ _
-      (fun e M' he' hwf' _ hf' => hD M1 h1 e M' he' hwf' hf')
+      (fun e M' he' hwf' hn' hf' => hD M1 h1 e M' he' hwf' (by have := (hfm M1 _ h1).2.1; cxx_omega) hf')
   · -- `BigInt result(1); BigInt base(number % mod);`
     refine wp_consequence (fun _ M1 h1 => ?_) (fun _ _ h => h.elim)
       (ctor_int_correct m.next [] 1#32 _ (Mem.wf_allocate hwf _) v sv (by simp [Mem.read_loc, Mem.val_allocate, hBi]))
@@ -694,6 +692,7 @@ theorem pow_mod_throws_zero (xb : Nat) (xp : List Nat) (eb : Nat) (ep : List Nat
       (Mem.wf_allocate hwf1 _) (hmod _ (fun b hb => by rw [alloc_val _ _ b (by cxx_omega), hf1 b hb])) _ _
       (fun e M' he' hwf' hn' hf' => ⟨by rw [hf' _ (by simp)]; simp [Mem.val_allocate],
         hD M1 h1 e (M'.deallocate M1.next) he' (Mem.wf_deallocate hwf' (b := M1.next) (by simp at hn'; cxx_omega))
+          (by simp at hn' ⊢; cxx_omega)
           (fun b hb => by
             rw [Mem.val_deallocate_ne (by cxx_omega), hf' b (by simp; cxx_omega), alloc_val _ _ b hb])⟩)
 

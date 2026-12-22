@@ -59,22 +59,11 @@ theorem toDigits_head {b : Nat} (hb : 1 < b) (hb16 : b ≤ 16) :
     · obtain ⟨c, t, he, hc⟩ := ih (n / b) (Nat.div_lt_self hn hb) (Nat.div_pos (by cxx_omega) (by cxx_omega))
       exact ⟨c, t ++ [Nat.digitChar (n % b)], by rw [Nat.toDigits_of_base_le hb (by cxx_omega), he]; rfl, hc⟩
 
-/-- The first character other than `0` from the start, as `find_first_not_of('0')` looks for it. -/
-theorem find_zeros (p : BitVec 8 × Nat → Bool) (hz : ∀ i, p (48#8, i) = false) (c : BitVec 8)
-    (hc : ∀ i, p (c, i) = true)
-    (t : List (BitVec 8)) : ∀ z k, ((List.replicate z (48#8) ++ c :: t).zipIdx k).find? p = some (c, k + z)
-  | 0, k => by simp [List.zipIdx_cons, hc]
-  | z + 1, k => by
-    rw [List.replicate_succ, List.cons_append, List.zipIdx_cons, List.find?_cons, hz, find_zeros p hz c hc t z (k + 1)]
-    simp only [Option.some.injEq, Prod.mk.injEq, true_and]
-    cxx_omega
-
+/-- `find_first_not_of('0')` from the start of `z` zeros, then a character `c` other than `0`: the index `z`. -/
 theorem scan_zeros {w : Nat} (z : Nat) (c : BitVec 8) (hc : c ≠ 48#8) (t : List (BitVec 8)) :
     string.scan w false false (List.replicate z (48#8) ++ c :: t) [48#8] 0 = BitVec.ofNat w z := by
-  unfold string.scan
-  simp only [Bool.false_eq_true, ite_false]
-  rw [find_zeros _ (fun i => by simp) c (fun i => by simp [hc]) t z 0]
-  simp [string.indexOrNpos]
+  rw [string.scan_forward_zero, List.findIdx?_append]
+  simp [List.findIdx?_replicate, List.findIdx?_cons, hc, string.indexOrNpos]
 
 /-- The low `k` binary digits of `n`, highest first, as `std::bitset` writes them. -/
 theorem fixedDigits_two : ∀ k n, Dec.fixedDigits 2 k n =
@@ -636,7 +625,7 @@ theorem str_push (P : Nat) (ps : List (List (BitVec 8))) (sbs : List Nat) (X : M
     · simp [Ptr.block] at hb; subst hb; exact hD _ (by cxx_omega) (by cxx_omega)
     · simp [Ptr.block] at hb; subst hb
       exact hD _ (fun e => hxd5 _ hd5 (by simp [Ptr.block, e])) hc5x
-    · exact hD b (by rcases hsb5 b hb with h | h <;> (try have := hsbn b h) <;> cxx_omega) (fun e => hxb5.2 (e ▸ hb))
+    · exact hD b (by rcases hsb5 b hb with h | h; have := hsbn b h; cxx_omega; cxx_omega) (fun e => hxb5.2 (e ▸ hb))
   · have hd5 : vectorData m5 (.loc P []) d :=
       (vectorData_iff (hD _ (by cxx_omega) (by cxx_omega)).symm _ d).2 hd
     by_cases hc4 : c < m4.next
@@ -741,7 +730,7 @@ theorem to_string_8_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s
       (bigIntAt_frame hx hwf (alloc_val _ _)) (by cxx_omega) m.next [] v0 v1
       (by simp [Mem.read_loc, Mem.val_allocate, hBi]) (fun d hd e => by
         have := vectorData_blk_lt hx.1 ((vectorData_iff (alloc_val _ _ nb hnb) _ d).1 hd) hwf _ e; cxx_omega))
-  obtain ⟨zs1, sz1, hZ1, hwZ1, hvZ1, hwf1, hn1, hf1, hs1⟩ := h1
+  obtain ⟨zs1, sz1, hZ1, hwZ1, hvZ1, hwf1, hn1, hf1, hs1, -⟩ := h1
   simp only [Mem.allocate_next] at hn1 hf1 hs1
   have hsz1 : sz1 = 0 := sign_zero_of_nonneg zs1 sz1 hwZ1 (by rw [hvZ1]; exact Int.natCast_nonneg _)
   subst hsz1
@@ -775,7 +764,7 @@ theorem to_string_8_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s
   refine ConversionProofs.to_uint64_correct _ _ zs 0 mc hZ _ _ ?_
   refine wp_consequence (fun r M3 h3 => ?_) (fun _ _ h => h.elim)
     (shrAssign_correct m.next [] zs 0 63#64 mc hwfc hZ (Or.inl rfl) (by cxx_omega))
-  obtain ⟨rfl, zs3, sz3, hZ3, hwZ3, hvZ3, hwf3, hn3, hd3, hf3⟩ := h3
+  obtain ⟨rfl, zs3, sz3, hZ3, hwZ3, hvZ3, hwf3, hn3, hd3, hf3, -⟩ := h3
   simp only [show ¬((0 : BitVec 8) = 1) by decide, ite_false] at hvZ3
   have hsz3 : sz3 = 0 := sign_zero_of_nonneg zs3 sz3 hwZ3 (by rw [hvZ3]; exact Int.natCast_nonneg _)
   subst hsz3

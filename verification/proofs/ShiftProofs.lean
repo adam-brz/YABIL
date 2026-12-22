@@ -213,7 +213,8 @@ theorem sub_add_one_eq {n i : Nat} (h1 : 1 ≤ i) (h2 : i ≤ n) : n - i + 1 = n
 
 /-- **`BigInt::operator<<(uint64_t shift) const`** on a `BigInt` object `x` with a sign of `Plus` or `Minus`, built in the
 live return slot `ret` (outside `x` and its storage): the canonical `BigInt` of `x * 2^shift`, in fresh storage; `x` is
-unchanged, and the memory is kept but for `ret`'s block (`KeepsExcept`). -/
+unchanged, the memory is kept but for `ret`'s block (`KeepsExcept`), and the rest of `ret`'s block (the paths disjoint
+from `rp`) reads the same. -/
 theorem shl_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : List (BitVec W)) (sx : BitVec 8)
     (shift : BitVec 64) (m : Mem) (hwf : m.wf) (hx : bigIntAt m tb tp xs sx) (hsx : sx = 0 ∨ sx = 1)
     (hlen : shift.toNat / W + xs.length + 1 < 2 ^ 60)
@@ -222,7 +223,8 @@ theorem shl_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
     wpOk (Cpp.yabil.bigint.BigInt.«operator<<» (.loc tb tp) shift (.loc rb rp)) (fun _ m' =>
       ∃ zs : List (BitVec W), ∃ sz : BitVec 8, bigIntAt m' rb rp zs sz ∧ WellFormed zs sz ∧
         toInt zs sz = toInt xs sx * 2 ^ shift.toNat ∧ bigIntAt m' tb tp xs sx ∧ KeepsExcept (· = rb) m m' ∧
-        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b')) m := by
+        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+        (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))) m := by
   obtain ⟨hvx, hsx'⟩ := hx
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator<<»]
   refine ⟨by decide, by decide, ?_⟩
@@ -301,7 +303,8 @@ theorem shl_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
             (fun _ m' => (m'.val m.next).isSome = true ∧ ∃ zs sz, bigIntAt (m'.deallocate m.next) rb rp zs sz ∧
               WellFormed zs sz ∧ toInt zs sz = toInt xs sx * 2 ^ shift.toNat ∧
               bigIntAt (m'.deallocate m.next) tb tp xs sx ∧ KeepsExcept (· = rb) m (m'.deallocate m.next) ∧
-              (∀ d, vectorData (m'.deallocate m.next) (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b'))
+              (∀ d, vectorData (m'.deallocate m.next) (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+              (∀ q, PathDisjoint rp q → (m'.deallocate m.next).read (.loc rb q) = m.read (.loc rb q)))
             (fun _ _ => False) m')
           (fun _ m' => wp (vector.dtor 64 (Ptr.loc m.next [])) (fun _ m' => (m'.val m.next).isSome = true ∧ False)
             (fun _ _ => False) m') mc := by
@@ -309,9 +312,9 @@ theorem shl_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
     obtain ⟨⟨hvxc, hsxc⟩, hdxc, hretc⟩ := hops mc hK
     refine ⟨_, hsxc, sx, by simp, ?_⟩
     refine wp_consequence (fun _ m5 h => ?_) (fun _ _ h => h.elim)
-      (ctor_vector_sign_correct rb rp m.next [] Z sx mc hK.wf v0 v1 hretc hvZ (by cxx_omega)
+      (ctor_vector_sign_paths rb rp m.next [] Z sx mc hK.wf v0 v1 hretc hvZ (by cxx_omega)
         (fun d' hd' e => by rw [vectorData_unique hd' hdZ] at e; have := hdfresh rb e; cxx_omega))
-    obtain ⟨zs', hvz5, hsz5, hzv', hnz', hraw5, hk5, hvd5⟩ := h
+    obtain ⟨zs', hvz5, hsz5, hzv', hnz', hraw5, hk5, hvd5, -, hp5⟩ := h
     have hwf5 := hk5.wf
     have hn5 := hk5.next_le
     have hf5 := movedBlocks_val hk5
@@ -354,7 +357,10 @@ theorem shl_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
           simp [Ptr.block] at hb; subst hb
           simp [Mem.val_deallocate, show rb ≠ m.next by cxx_omega, hm6])
         rw [vectorData_unique hdm (hvd5 d hdZ)] at hb'
-        have := hdfresh b' hb'; cxx_omega⟩
+        have := hdfresh b' hb'; cxx_omega,
+      fun q hq => by
+        rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_of_val_eq (hm6 rb), hp5 q hq,
+          Mem.read_of_val_eq (hmc _ hrb)]⟩
     · intro h; simp [h]
     · by_cases hz : zs' = [] <;> rcases hsx with h | h <;> simp [hz, h]
     · have hz := eq_nil_iff_val_eq_zero zs' hnz'
@@ -562,8 +568,9 @@ theorem shl_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
           (by rw [Nat.mul_add, Nat.pow_add])
 
 /-- **`operator>>`**: the magnitude is shifted, the sign kept (zero is made `Plus` by
-the constructor). The limb count is below `2^63`: `crend() - removed_items_count` converts the
-count to a signed difference. -/
+the constructor), in the return slot `ret` (outside `x` and its storage), in fresh storage; `x` is unchanged, only
+`ret`'s block changes below `m.next`, and the rest of `ret`'s block (the paths disjoint from `rp`) reads the same. The
+limb count is below `2^63`: `crend() - removed_items_count` converts the count to a signed difference. -/
 theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : List (BitVec W)) (sx : BitVec 8)
     (shift : BitVec 64) (m : Mem) (hwf : m.wf) (hx : bigIntAt m tb tp xs sx) (hsx : sx = 0 ∨ sx = 1)
     (hlen : xs.length < 2 ^ 60)
@@ -573,7 +580,8 @@ theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
       ∃ zs : List (BitVec W), ∃ sz : BitVec 8, bigIntAt m' rb rp zs sz ∧ WellFormed zs sz ∧
         toInt zs sz = (if sx = 1 then -((value xs / 2 ^ shift.toNat : Nat) : Int) else (value xs / 2 ^ shift.toNat : Nat)) ∧
         bigIntAt m' tb tp xs sx ∧ m'.wf ∧ m.next ≤ m'.next ∧ (∀ b', b' < m.next → b' ≠ rb → m'.val b' = m.val b') ∧
-        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b')) m := by
+        (∀ d, vectorData m' (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+        (∀ q, PathDisjoint rp q → m'.read (.loc rb q) = m.read (.loc rb q))) m := by
   obtain ⟨hvx, hsx'⟩ := hx
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator>>»]
   refine ⟨by decide, by decide, ?_⟩
@@ -622,7 +630,10 @@ theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
         (fun b hb => hfr b (fun e => hrsx dx hdx (e ▸ hb))), ?_⟩,
       Mem.wf_write (Mem.wf_write (Mem.wf_write hwf hw1) hw2) hw3,
       by rw [Mem.write_next _ _ _ _ hw3, Mem.write_next _ _ _ _ hw2, Mem.write_next _ _ _ _ hw1]; exact Nat.le_refl _,
-      fun b _ hne => hfr b hne, fun d hd b hb => ?_⟩
+      fun b _ hne => hfr b hne, fun d hd b hb => ?_, fun q hq => by
+        rw [Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr (hq.append_left 1)),
+          Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr (hq.append_left 0)),
+          Mem.read_write_other _ _ _ _ _ _ _ hw1 (Or.inr hq)]⟩
     · rw [Mem.read_write_other _ _ _ _ _ _ _ hw3 (Or.inr (PathDisjoint.append_singleton (by decide)))]
       exact Mem.read_write_same _ _ _ _ _ hw2
     · have h0 : value xs / 2 ^ shift.toNat = 0 := by
@@ -697,7 +708,8 @@ theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
                 bigIntAt (m'.deallocate m.next) tb tp xs sx ∧ (m'.deallocate m.next).wf ∧
                 m.next ≤ (m'.deallocate m.next).next ∧
                 (∀ b', b' < m.next → b' ≠ rb → (m'.deallocate m.next).val b' = m.val b') ∧
-                (∀ d, vectorData (m'.deallocate m.next) (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b'))
+                (∀ d, vectorData (m'.deallocate m.next) (.loc rb (rp ++ [0])) d → ∀ b', d.block = some b' → m.next ≤ b') ∧
+                (∀ q, PathDisjoint rp q → (m'.deallocate m.next).read (.loc rb q) = m.read (.loc rb q)))
               (fun _ _ => False) m')
             (fun _ m' => wp (vector.dtor 64 (Ptr.loc m.next [])) (fun _ m' => (m'.val m.next).isSome = true ∧ False)
               (fun _ _ => False) m') mc := by
@@ -705,9 +717,9 @@ theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
       obtain ⟨⟨hvxc, hsxc⟩, hdxc, hretc⟩ := hops mc hK
       refine ⟨_, hsxc, sx, by simp, ?_⟩
       refine wp_consequence (fun _ m5 h => ?_) (fun _ _ h => h.elim)
-        (ctor_vector_sign_correct rb rp m.next [] Z sx mc hK.wf v0 v1 hretc hvZ (by cxx_omega)
+        (ctor_vector_sign_paths rb rp m.next [] Z sx mc hK.wf v0 v1 hretc hvZ (by cxx_omega)
           (fun d' hd' e => by rw [vectorData_unique hd' hdZ] at e; have := hdfresh rb e; cxx_omega))
-      obtain ⟨zs', hvz5, hsz5, hzv', hnz', hraw5, hk5, hvd5⟩ := h
+      obtain ⟨zs', hvz5, hsz5, hzv', hnz', hraw5, hk5, hvd5, -, hp5⟩ := h
       have hwf5 := hk5.wf
       have hn5 := hk5.next_le
       have hf5 := movedBlocks_val hk5
@@ -736,7 +748,9 @@ theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
           (fun b hb => by rw [hkm _ (hdxl b hb) (fun e => hrsx dx hdx (e ▸ hb)), hmc _ (hdxl b hb)]),
          by rw [Mem.read_of_val_eq (hkm _ htb (Ne.symm hrt)), Mem.read_of_val_eq (hmc _ htb)]; exact hsx'⟩,
         Mem.wf_deallocate hwf6 (by cxx_omega), by simp; cxx_omega, fun b hb hne => by rw [hkm b hb hne, hmc b hb],
-        fun d' hd' b' hb' => ?_⟩
+        fun d' hd' b' hb' => ?_, fun q hq => by
+          rw [Mem.read_deallocate_other (by cxx_omega), Mem.read_of_val_eq (hm6 rb), hp5 q hq,
+            Mem.read_of_val_eq (hmc _ hrb)]⟩
       · intro h; simp [h]
       · by_cases hz : zs' = [] <;> rcases hsx with h | h <;> simp [hz, h]
       · have hz := eq_nil_iff_val_eq_zero zs' hnz'
@@ -1126,8 +1140,9 @@ theorem shr_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
               cxx_omega
 
 /-- **`operator<<=`**: `this` holds its value times `2^shift`, canonical, and only `this`
-(its object and its storage) changes. The resized vector stays below half the size range
-(`resize` asks for `2 * n + 1 < 2^64`). -/
+(its object and its storage) changes: below `m.next` only the block of `this` and its old storage change, its storage is
+the old one or a new block, and the rest of the block of `this` (the paths disjoint from `tp`) reads the same. The
+resized vector stays below half the size range (`resize` asks for `2 * n + 1 < 2^64`). -/
 theorem shlAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx : BitVec 8) (shift : BitVec 64)
     (m : Mem) (hwf : m.wf) (hx : bigIntAt m tb tp xs sx) (hsx : sx = 0 ∨ sx = 1)
     (hlen : xs.length + shift.toNat / W + 1 < 2 ^ 60) :
@@ -1137,7 +1152,8 @@ theorem shlAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
         (∀ b, b < m.next → b ≠ tb → (∀ d, vectorData m (.loc tb (tp ++ [0])) d → d.block ≠ some b) →
           m'.val b = m.val b) ∧ m.next ≤ m'.next ∧
         (∀ d b', vectorData m' (.loc tb (tp ++ [0])) d → d.block = some b' → b' < m.next →
-          vectorData m (.loc tb (tp ++ [0])) d)) m := by
+          vectorData m (.loc tb (tp ++ [0])) d) ∧
+        (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))) m := by
   obtain ⟨hvx, hsx'⟩ := hx
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator<<=»]
   refine ⟨by decide, by decide, ?_⟩
@@ -1193,7 +1209,8 @@ theorem shlAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
                     (∀ (b : Nat), b < m.next → b ≠ tb →
                       (∀ (d : Ptr), vectorData m (Ptr.loc tb (tp ++ [0])) d → d.block ≠ some b) → m'.val b = m.val b) ∧
                     m.next ≤ m'.next ∧ (∀ d b', vectorData m' (Ptr.loc tb (tp ++ [0])) d → d.block = some b' →
-                      b' < m.next → vectorData m (Ptr.loc tb (tp ++ [0])) d))
+                      b' < m.next → vectorData m (Ptr.loc tb (tp ++ [0])) d) ∧
+                    (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q)))
                   (fun _ _ => False) (m'_1.deallocate m'.next))
               (fun _ _ => False) (m'.allocate (Storable.toVal (0#32))))
         (fun _ _ => False) mc := by
@@ -1236,8 +1253,8 @@ theorem shlAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
     have hs3 : (m3.deallocate m2.next).read (.loc tb (tp ++ [1])) = some (.bv 8 sx) := by
       rw [Mem.read_of_val_eq (hm1 _ htb2 hne1)]; exact hs1
     have hwfD := Mem.wf_deallocate (hwf3 (Mem.wf_allocate hwf2' _)) (by cxx_omega : m2.next < m3.next)
-    refine wp_consequence (fun _ m4 h => ?_) (fun _ _ h => h) (normalize_correct tb tp _ sx _ hwfD hv3d hs3)
-    obtain ⟨ys, hvy, hsy, hvaly, hny, -, hk4, hkeep4⟩ := h
+    refine wp_consequence (fun _ m4 h => ?_) (fun _ _ h => h) (normalize_paths tb tp _ sx _ hwfD hv3d hs3)
+    obtain ⟨ys, hvy, hsy, hvaly, hny, -, hk4, hkeep4, hp4⟩ := h
     have hwf4 := hk4.wf
     have hn4 := hk4.next_le
     have hfr4 := objectBlocks_val hk4
@@ -1248,7 +1265,8 @@ theorem shlAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
       simp [Nat.mul_assoc]
     refine ⟨ys, if ys = [] then 0 else sx, ⟨hvy, hsy⟩, ⟨hny, fun h => by simp [h], by
       by_cases h : ys = [] <;> rcases hsx with h' | h' <;> simp [h, h']⟩,
-      ?_, hwf4, fun b hb hbt hnd => ?_, ?_, fun d' b' hd' hb' hlt => ?_⟩
+      ?_, hwf4, fun b hb hbt hnd => ?_, ?_, fun d' b' hd' hb' hlt => ?_, fun q hq => by
+        rw [hp4 q hq, Mem.read_of_val_eq (hm1 _ htb2 hne1), hpath1 tb (tp ++ [0]) rfl q (hq.append_left 0)]⟩
     · have hz := eq_nil_iff_val_eq_zero ys hny
       rw [hvaly, hval3] at hz
       by_cases h0 : ys = []
@@ -1454,7 +1472,8 @@ theorem shlAssignDigits_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)
           vectorData m (.loc tb (tp ++ [0])) d)) m := by
   have h := shlAssign_correct tb tp xs sx shift m hwf hx hsx hlen
   rw [hk] at h
-  exact h
+  exact wp_consequence (fun _ _ ⟨hr, zs, sz, h1, h2, h3, h4, h5, h6, h7, _⟩ => ⟨hr, zs, sz, h1, h2, h3, h4, h5, h6, h7⟩)
+    (fun _ _ h => h) h
 
 /-- The `get_digit` lambda of `operator>>=`: limb `idx` of `this`, or 0 past its end. -/
 theorem get_digit_correct (L tb : Nat) (tp : List Nat) (Z : List (BitVec W)) (mc : Mem) (j : BitVec 64)
@@ -1481,7 +1500,8 @@ theorem get_digit_correct (L tb : Nat) (tp : List Nat) (Z : List (BitVec W)) (mc
     rwa [List.getD_eq_getElem?_getD, List.getElem?_eq_none hj', Option.getD_none] at hq
 
 /-- **`operator>>=`**: `this` holds its magnitude shifted right, the sign kept (zero is
-made `Plus`), and only `this` changes. -/
+made `Plus`), and only `this` changes: it keeps its storage, below `m.next` only the block of `this` and its storage
+change, and the rest of the block of `this` (the paths disjoint from `tp`) reads the same. -/
 theorem shrAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx : BitVec 8) (shift : BitVec 64)
     (m : Mem) (hwf : m.wf) (hx : bigIntAt m tb tp xs sx) (hsx : sx = 0 ∨ sx = 1) (hlen : xs.length < 2 ^ 63) :
     wpOk (Cpp.yabil.bigint.BigInt.«operator>>=» (.loc tb tp) shift) (fun r m' => r = .loc tb tp ∧
@@ -1489,8 +1509,9 @@ theorem shrAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
         toInt zs sz = (if sx = 1 then -((value xs / 2 ^ shift.toNat : Nat) : Int) else (value xs / 2 ^ shift.toNat : Nat)) ∧
         m'.wf ∧ m.next ≤ m'.next ∧
         (∀ d, vectorData m (.loc tb (tp ++ [0])) d → vectorData m' (.loc tb (tp ++ [0])) d) ∧
-        ∀ b, b < m.next → b ≠ tb → (∀ d, vectorData m (.loc tb (tp ++ [0])) d → d.block ≠ some b) →
-          m'.val b = m.val b) m := by
+        (∀ b, b < m.next → b ≠ tb → (∀ d, vectorData m (.loc tb (tp ++ [0])) d → d.block ≠ some b) →
+          m'.val b = m.val b) ∧
+        (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q))) m := by
   obtain ⟨hvx, hsx'⟩ := hx
   cxx_vcgen [Cpp.yabil.bigint.BigInt.«operator>>=»]
   refine ⟨by decide, by decide, ?_⟩
@@ -1522,7 +1543,9 @@ theorem shrAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
     refine ⟨[], 0, ⟨by simpa using vectorAt_write_disjoint hv1 hw2 hdis, by
         rw [Mem.read_write_same _ _ _ _ _ hw2]; rfl⟩, ⟨by simp [Normalized], fun _ => rfl, Or.inl rfl⟩, ?_,
       Mem.wf_write hk1.wf hw2, by rw [Mem.write_next _ _ _ _ hw2, hn1] <;> cxx_omega,
-      fun d hd => vectorData_write_disjoint (hd1 d hd) hw2 hdis, fun b hb hbt hnd => ?_⟩
+      fun d hd => vectorData_write_disjoint (hd1 d hd) hw2 hdis, fun b hb hbt hnd => ?_, fun q hq => by
+        rw [Mem.read_write_other _ _ _ _ _ _ _ hw2 (Or.inr (hq.append_left 1)),
+          hpath1 tb (tp ++ [0]) rfl q (hq.append_left 0)]⟩
     · have h0 : value xs / 2 ^ shift.toNat = 0 := by
         apply Nat.div_eq_of_lt
         calc value xs < 2 ^ (W * xs.length) := value_lt xs
@@ -1546,8 +1569,9 @@ theorem shrAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
                 (toInt zs sz = if sx = 1 then -↑(value xs / 2 ^ shift.toNat) else ↑(value xs / 2 ^ shift.toNat)) ∧
                 m'.wf ∧ m.next ≤ m'.next ∧
                 (∀ d, vectorData m (.loc tb (tp ++ [0])) d → vectorData m' (.loc tb (tp ++ [0])) d) ∧
-                ∀ (b : Nat), b < m.next → b ≠ tb →
-                  (∀ (d : Ptr), vectorData m (Ptr.loc tb (tp ++ [0])) d → d.block ≠ some b) → m'.val b = m.val b)
+                (∀ (b : Nat), b < m.next → b ≠ tb →
+                  (∀ (d : Ptr), vectorData m (Ptr.loc tb (tp ++ [0])) d → d.block ≠ some b) → m'.val b = m.val b) ∧
+                (∀ q, PathDisjoint tp q → m'.read (.loc tb q) = m.read (.loc tb q)))
               (fun _ _ => False) m')
             (fun _ _ => False) m')
             (fun _ _ => False) m')
@@ -1566,14 +1590,15 @@ theorem shrAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
         rw [Mem.read_of_val_eq (hfrc _ htb hne)]; exact hsx'
       have hs1 : m1.read (.loc tb (tp ++ [1])) = some (.bv 8 sx) := by
         rw [hpath1 tb (tp ++ [0]) rfl _ hdis]; exact hsc
-      refine wp_consequence (fun _ m4 h => ?_) (fun _ _ h => h) (normalize_correct tb tp _ sx _ hk1.wf hv1 hs1)
-      obtain ⟨ys, hvy, hsy, hvaly, hny, -, hk4, hd4⟩ := h
+      refine wp_consequence (fun _ m4 h => ?_) (fun _ _ h => h) (normalize_paths tb tp _ sx _ hk1.wf hv1 hs1)
+      obtain ⟨ys, hvy, hsy, hvaly, hny, -, hk4, hd4, hp4⟩ := h
       have hwf4 := hk4.wf
       have hn4 := hk4.next_le
       have hfr4 := objectBlocks_val hk4
       refine ⟨ys, if ys = [] then 0 else sx, ⟨hvy, hsy⟩, ⟨hny, fun h => by simp [h], by
         by_cases h : ys = [] <;> rcases hsx with h' | h' <;> simp [h, h']⟩, ?_, hwf4, by cxx_omega,
-        fun d hd => by rw [vectorData_unique hd hdx]; exact hd4 dx (hd1 dx hdR), fun b hb hbt hnd => ?_⟩
+        fun d hd => by rw [vectorData_unique hd hdx]; exact hd4 dx (hd1 dx hdR), fun b hb hbt hnd => ?_, fun q hq => by
+          rw [hp4 q hq, hpath1 tb (tp ++ [0]) rfl q (hq.append_left 0), Mem.read_of_val_eq (hfrc _ htb hne)]⟩
       · have hz := eq_nil_iff_val_eq_zero ys hny
         rw [hvaly, hvalR] at hz
         by_cases h0 : ys = []
