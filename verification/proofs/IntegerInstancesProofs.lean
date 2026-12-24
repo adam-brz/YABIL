@@ -301,7 +301,7 @@ theorem to_signed_narrow (k : Nat) (hk : k < 32) (tb : Nat) (tp : List Nat) (xs 
   rw [← signed_result xs s hwf.2.2] at hq
   by_cases hneg : toInt xs s < 0
   · simp only [hneg, decide_true, ite_true] at hq ⊢
-    simp only [wp_bind, wp_sneg, wp_pure]
+    simp only [wp_bind, Cxx.wp_site, wp_sneg, wp_pure]
     exact ⟨h3, by rw [h2]; exact hq⟩
   · simp only [hneg, decide_false, Bool.false_eq_true, ite_false] at hq ⊢
     simp only [wp_pure]

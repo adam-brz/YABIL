@@ -233,8 +233,8 @@ theorem is_power_of_2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) 
     intro mc hfr hn
     exact vectorAt_arrayAt (vectorAt_frame hv hmwf hfr) (vectorData_frame hd (fun b hb => by
       simp [Ptr.block] at hb; subst hb; exact hfr _ hpb)) hn
-  apply wp_forever _ _ (fun (st : Option Bool × BitVec 64) mc => ∃ i, i ≤ xs.length ∧ st.1 = none ∧
-      st.2.toNat = bitCount (xs.take i) ∧ st.2.toNat ≤ 1 ∧
+  apply wp_forever _ _ (fun (st : Cpp.yabil.bigint.BigInt.is_power_of_2.loop1.State) mc => ∃ i, i ≤ xs.length ∧ st.__ret = none ∧
+      st.non_zero_bits.toNat = bitCount (xs.take i) ∧ st.non_zero_bits.toNat ≤ 1 ∧
       mc.read (.loc m.next []) = some (Storable.toVal (d.offset (i : Int))) ∧
       mc.read (.loc (m.next + 1) []) = some (Storable.toVal (d.offset (xs.length : Int))) ∧
       (∀ b, b < m.next → mc.val b = m.val b) ∧ mc.wf ∧ mc.next = m.next + 2)
@@ -242,7 +242,7 @@ theorem is_power_of_2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) 
       | some (.ptr p) => (d.lastIndex + xs.length) - p.lastIndex
       | _ => 0)
   · exact ⟨0, by cxx_omega, rfl, by simp [bitCount], by simp, by simpa using hM2b, hM2e, hM2v, hM2wf, hM2n⟩
-  rintro ⟨o, c⟩ mc ⟨i, hin, ho, hc, hc1, hrb, hre, hfr, hwf, hnx⟩
+  rintro ⟨c, o⟩ mc ⟨i, hin, ho, hc, hc1, hrb, hre, hfr, hwf, hnx⟩
   simp only at ho hc hc1
   subst ho
   simp only [wp_bind, wp_load]
@@ -365,7 +365,7 @@ theorem to_uint64_correct {f : Ptr → CxxM (BitVec 64)} (tb : Nat) (tp : List N
         have hA := vectorAt_arrayAt h.1 hd hn
         rw [wp_bind, wp_load]
         refine ⟨_, by simpa using read_offset_arrayAt hA 0 hn, x, Storable.ofVal_toVal _, ?_⟩
-        simp only [wp_bind, wp_shiftAmount, wp_pure]
+        simp only [wp_bind, Cxx.wp_site, wp_shiftAmount, wp_pure]
         refine ⟨by decide, by decide, ?_⟩
         rw [wp_forever_step]
         simp only [wp_bind]
@@ -388,7 +388,7 @@ theorem to_uint64_correct {f : Ptr → CxxM (BitVec 64)} (tb : Nat) (tp : List N
           refine wp_vector_index h.1 (0#64 + 1#64) (by simp) _ _ (fun d' hd' => ?_)
           rw [vectorData_unique hd' hd, wp_bind, wp_load]
           refine ⟨_, by simpa using read_offset_arrayAt hA 1 h1, y, Storable.ofVal_toVal _, ?_⟩
-          simp only [wp_bind, wp_shiftAmount, wp_pure]
+          simp only [wp_bind, Cxx.wp_site, wp_shiftAmount, wp_pure]
           refine ⟨by decide, by decide, ?_⟩
           rw [wp_forever_step]
           simp only [wp_bind]

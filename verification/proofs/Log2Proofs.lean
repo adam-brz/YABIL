@@ -237,7 +237,7 @@ theorem log2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitV
   rw [hi0, wp_bind, wp_load]
   refine ⟨_, read_offset_arrayAt hA0 _ hi, _, Storable.ofVal_toVal _, ?_⟩
   rw [hlast]
-  simp only [wp_bind, wp_ssub, wp_shiftAmount, wp_load, wp_store, wp_pure, BitVec.add_sub_cancel, hc64]
+  simp only [wp_bind, Cxx.wp_site, wp_ssub, wp_shiftAmount, wp_load, wp_store, wp_pure, BitVec.add_sub_cancel, hc64]
   first
   | -- 64-bit limbs: one limb in the loop, then the bits of the next limb.
     have hW64 : W = 64 := rfl
@@ -344,7 +344,7 @@ theorem log2_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (s : BitV
     have hA1 := vectorAt_arrayAt hv1 hd1 (by simpa using hn)
     rw [hi1, wp_bind, wp_load]
     refine ⟨_, read_offset_arrayAt hA1 _ (by cxx_omega), _, Storable.ofVal_toVal _, ?_⟩
-    simp only [wp_bind, wp_ssub, wp_shiftAmount, wp_load, wp_store, wp_pure, BitVec.add_sub_cancel, hc64]
+    simp only [wp_bind, Cxx.wp_site, wp_ssub, wp_shiftAmount, wp_load, wp_store, wp_pure, BitVec.add_sub_cancel, hc64]
     obtain ⟨M2, hw2, hC2⟩ := cellAt_write hC1 (r1 ||| BitVec.setWidth 64 xs[xs.length - 2] <<< (W - 1 - p) <<<
       (1#64).toNat <<< (64#64 - (0#64 + 1#64 + 1#64) * 32#64).toNat)
     refine ⟨hssub, by simp, by cxx_omega, by simp, by decide, by simp, by decide, _, hC1.1, _, Storable.ofVal_toVal _,

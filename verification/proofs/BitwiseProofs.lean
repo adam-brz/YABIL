@@ -549,14 +549,14 @@ theorem loop_shorter (f : BitVec W → BitVec W → BitVec W) {m : Mem} (hwf : m
     {lq sq : List Nat} {lg sh : List (BitVec W)} (hvl : vectorAt 64 m (.loc lb (lq ++ [0])) (lg.map Storable.toVal))
     (hvs : vectorAt 64 m (.loc sb (sq ++ [0])) (sh.map Storable.toVal)) (hls : sh.length ≤ lg.length)
     (hlg : lg.length < 2 ^ 60) (g : Nat → BitVec W) (hg : ∀ k, k < sh.length → g k = f (lg.getD k 0) (sh.getD k 0))
-    (M0 : Mem) (hS0 : LoopState m r ab ib (.loc lb lq) (.loc sb sq) g 0 M0) (Q : PUnit → Mem → Prop)
-    (E : Exn → Mem → Prop) (hQ : ∀ M, LoopState m r ab ib (.loc lb lq) (.loc sb sq) g sh.length M → Q () M) :
-    wp (forIn forever PUnit.unit fun _ _ => do
+    (M0 : Mem) (hS0 : LoopState m r ab ib (.loc lb lq) (.loc sb sq) g 0 M0) {σ : Type} {s0 : σ} (Q : σ → Mem → Prop)
+    (E : Exn → Mem → Prop) (hQ : ∀ M, LoopState m r ab ib (.loc lb lq) (.loc sb sq) g sh.length M → Q s0 M) :
+    wp (forIn forever s0 fun _ _ => do
       let t5 : BitVec 64 ← load (Ptr.loc ib [])
       let t6 : Ptr ← load (Ptr.loc ab ([] ++ [1]))
       checkObject t6
       let t7 ← vector.size 64 (t6.field 0)
-      if t5.ult t7 = false then pure (ForInStep.done PUnit.unit)
+      if t5.ult t7 = false then pure (ForInStep.done s0)
         else do
           let t9 : Ptr ← load (Ptr.loc ab ([] ++ [0]))
           checkObject t9
@@ -574,7 +574,7 @@ theorem loop_shorter (f : BitVec W → BitVec W → BitVec W) {m : Mem} (hwf : m
           free t8
           let t18 : BitVec 64 ← load (Ptr.loc ib [])
           store (Ptr.loc ib []) (t18 + 1#64)
-          pure (ForInStep.yield PUnit.unit)) Q E M0 := by
+          pure (ForInStep.yield s0)) Q E M0 := by
   apply wp_forever _ _ (fun _ M => ∃ i, i ≤ sh.length ∧ LoopState m r ab ib (.loc lb lq) (.loc sb sq) g i M)
     (fun _ M => sh.length - cnt M ib)
   · exact ⟨0, Nat.zero_le _, hS0⟩
@@ -628,14 +628,14 @@ theorem loop_longer {m : Mem} (hwf : m.wf) {r ab ib lb sb : Nat}
     {lq sq : List Nat} {lg sh : List (BitVec W)} (hvl : vectorAt 64 m (.loc lb (lq ++ [0])) (lg.map Storable.toVal))
     (hls : sh.length ≤ lg.length) (hlg : lg.length < 2 ^ 60) (g : Nat → BitVec W)
     (hg : ∀ k, sh.length ≤ k → k < lg.length → g k = lg.getD k 0)
-    (M0 : Mem) (hS0 : LoopState m r ab ib (.loc lb lq) (.loc sb sq) g sh.length M0) (Q : PUnit → Mem → Prop)
-    (E : Exn → Mem → Prop) (hQ : ∀ M, LoopState m r ab ib (.loc lb lq) (.loc sb sq) g lg.length M → Q () M) :
-    wp (forIn forever PUnit.unit fun _ _ => do
+    (M0 : Mem) (hS0 : LoopState m r ab ib (.loc lb lq) (.loc sb sq) g sh.length M0) {σ : Type} {s0 : σ} (Q : σ → Mem → Prop)
+    (E : Exn → Mem → Prop) (hQ : ∀ M, LoopState m r ab ib (.loc lb lq) (.loc sb sq) g lg.length M → Q s0 M) :
+    wp (forIn forever s0 fun _ _ => do
       let t20 : BitVec 64 ← load (Ptr.loc ib [])
       let t21 : Ptr ← load (Ptr.loc ab ([] ++ [0]))
       checkObject t21
       let t22 ← vector.size 64 (t21.field 0)
-      if t20.ult t22 = false then pure (ForInStep.done PUnit.unit)
+      if t20.ult t22 = false then pure (ForInStep.done s0)
         else do
           let t23 : Ptr ← load (Ptr.loc ab ([] ++ [0]))
           checkObject t23
@@ -645,7 +645,7 @@ theorem loop_longer {m : Mem} (hwf : m.wf) {r ab ib lb sb : Nat}
           vector.push_back 64 CxxTarget.stdImpl Val.indeterminate (Ptr.loc r []) (Storable.toVal t26)
           let t18 : BitVec 64 ← load (Ptr.loc ib [])
           store (Ptr.loc ib []) (t18 + 1#64)
-          pure (ForInStep.yield PUnit.unit)) Q E M0 := by
+          pure (ForInStep.yield s0)) Q E M0 := by
   apply wp_forever _ _ (fun _ M => ∃ i, sh.length ≤ i ∧ i ≤ lg.length ∧
       LoopState m r ab ib (.loc lb lq) (.loc sb sq) g i M) (fun _ M => lg.length - cnt M ib)
   · exact ⟨sh.length, Nat.le_refl _, hls, hS0⟩
@@ -805,13 +805,13 @@ theorem and_correct (tb : Nat) (tp : List Nat) (ob : Nat) (op : List Nat) (rb : 
   have hnl : (BitVec.ofNat 64 (min xs.length ys.length)).toNat = min xs.length ys.length :=
     toNat_ofNat_lt (by cxx_omega)
   refine local_reserve hL2 he2 _ (by decide) _ (by rw [hnl]; cxx_omega) _ _ (fun M3 hL3 hn3 hf3 _ => ?_)
-  apply wp_forever _ _ (fun (i : BitVec 64) M => i.toNat ≤ min xs.length ys.length ∧
+  apply wp_forever _ _ (fun ⟨i⟩ M => i.toNat ≤ min xs.length ys.length ∧
       Local m (m.next + 1 + 1) ((List.range i.toNat).map (fun k => xs.getD k 0 &&& ys.getD k 0)) M)
-    (fun i _ => min xs.length ys.length - i.toNat)
+    (fun ⟨i⟩ _ => min xs.length ys.length - i.toNat)
   · exact ⟨by simp, by simpa using hL3⟩
   have htb : tb < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hvx hwf; simp at he; cxx_omega
   have hob : ob < m.next := by obtain ⟨_, _, he, h⟩ := vectorAt_blk_lt hvy hwf; simp at he; cxx_omega
-  intro i M ⟨hi, hL⟩
+  rintro ⟨i⟩ M ⟨hi, hL⟩
   cxx_vcgen
   have hvxM := vectorAt_frame hvx hwf hL.2.2.2.2.1
   have hvyM := vectorAt_frame hvy hwf hL.2.2.2.2.1
@@ -1285,24 +1285,26 @@ theorem assign_loop (f : BitVec W → BitVec W → BitVec W) {m : Mem} {tb : Nat
     (hg : ∀ k, k < n → g k = f (D.getD k 0) (ys.getD k 0)) (pn : Ptr)
     (hpn : ∀ M L, AssignState m tb tp ob op ys sx sy dx L M → L.length = D.length →
       ∃ l : List Val, vectorAt 64 M pn l ∧ l.length = n)
-    (M0 : Mem) (h0 : AssignState m tb tp ob op ys sx sy dx D M0) (Q : BitVec 64 → Mem → Prop) (E : Exn → Mem → Prop)
+    (M0 : Mem) (h0 : AssignState m tb tp ob op ys sx sy dx D M0) {σ : Type} {mk : BitVec 64 → σ} {get : σ → BitVec 64}
+    (Q : σ → Mem → Prop) (E : Exn → Mem → Prop)
     (hQ : ∀ M, AssignState m tb tp ob op ys sx sy dx ((List.range n).map g ++ D.drop n) M →
-      Q (BitVec.ofNat 64 n) M) :
-    wp (forIn forever 0#64 fun _ s => do
+      Q (mk (BitVec.ofNat 64 n)) M) (hget : ∀ x, get (mk x) = x := by intro; rfl) :
+    wp (forIn forever (mk 0#64) fun _ s => do
       let t10 ← vector.size 64 pn
-      if s.ult t10 = false then pure (ForInStep.done s)
+      if (get s).ult t10 = false then pure (ForInStep.done (mk (get s)))
         else do
-          let t11 ← vector.index 64 (Ptr.loc ob (op ++ [0])) s
+          let t11 ← vector.index 64 (Ptr.loc ob (op ++ [0])) (get s)
           let t12 : BitVec W ← load t11
-          let t14 ← vector.index 64 (Ptr.loc tb (tp ++ [0])) s
+          let t14 ← vector.index 64 (Ptr.loc tb (tp ++ [0])) (get s)
           let t15 : BitVec W ← load t14
           store t14 (f t15 t12)
-          pure (ForInStep.yield (s + 1#64))) Q E M0 := by
-  apply wp_forever _ _ (fun (i : BitVec 64) M => i.toNat ≤ n ∧
-      AssignState m tb tp ob op ys sx sy dx ((List.range i.toNat).map g ++ D.drop i.toNat) M)
-    (fun i _ => n - i.toNat)
-  · exact ⟨by simp, by simpa using h0⟩
-  intro i M ⟨hi, hS⟩
+          pure (ForInStep.yield (mk (get s + 1#64)))) Q E M0 := by
+  apply wp_forever _ _ (fun (s : σ) M => (get s).toNat ≤ n ∧
+      AssignState m tb tp ob op ys sx sy dx ((List.range (get s).toNat).map g ++ D.drop (get s).toNat) M)
+    (fun s _ => n - (get s).toNat)
+  · exact ⟨by simp [hget], by simpa [hget] using h0⟩
+  intro s M ⟨hi, hS⟩
+  generalize get s = i at hi hS ⊢
   have hLl : ((List.range i.toNat).map g ++ D.drop i.toNat).length = D.length := by simp; cxx_omega
   obtain ⟨l, hvl, hll⟩ := hpn M _ hS hLl
   cxx_vcgen
@@ -1332,7 +1334,9 @@ theorem assign_loop (f : BitVec W → BitVec W → BitVec W) {m : Mem} {tb : Nat
     (Storable.toVal (f ((List.range i.toNat).map g ++ D.drop i.toNat)[i.toNat] ys[i.toNat]))
   have hle : (i + 1#64).toNat ≤ n := by rw [hi1]; cxx_omega
   have hlt' : n - (i + 1#64).toNat < n - i.toNat := by rw [hi1]; cxx_omega
-  refine ⟨M', hw, ⟨hle, ?_⟩, hlt'⟩
+  refine ⟨M', hw, ?_⟩
+  simp only [hget]
+  refine ⟨⟨hle, ?_⟩, hlt'⟩
   have hS' := AssignState.store hS (by rw [hLl]; cxx_omega) hw
   have hel : ((List.range i.toNat).map g ++ D.drop i.toNat)[i.toNat]'(by rw [hLl]; cxx_omega) = D[i.toNat]'(by cxx_omega) := by
     rw [List.getElem_append_right (by simp)]; simp
@@ -1758,24 +1762,26 @@ vector, which holds `D`; each limb is read twice before it is written. -/
 theorem assign_self_loop (f : BitVec W → BitVec W → BitVec W) {m : Mem} {tb : Nat} {tp : List Nat} {sx : BitVec 8}
     {dx : Ptr} (D : List (BitVec W)) (hlen : D.length < 2 ^ 60) (g : Nat → BitVec W)
     (hg : ∀ k, k < D.length → g k = f (D.getD k 0) (D.getD k 0))
-    (M0 : Mem) (h0 : AssignSelfState m tb tp sx dx D M0) (Q : BitVec 64 → Mem → Prop) (E : Exn → Mem → Prop)
+    (M0 : Mem) (h0 : AssignSelfState m tb tp sx dx D M0) {σ : Type} {mk : BitVec 64 → σ} {get : σ → BitVec 64}
+    (Q : σ → Mem → Prop) (E : Exn → Mem → Prop)
     (hQ : ∀ M, AssignSelfState m tb tp sx dx ((List.range D.length).map g ++ D.drop D.length) M →
-      Q (BitVec.ofNat 64 D.length) M) :
-    wp (forIn forever 0#64 fun _ s => do
+      Q (mk (BitVec.ofNat 64 D.length)) M) (hget : ∀ x, get (mk x) = x := by intro; rfl) :
+    wp (forIn forever (mk 0#64) fun _ s => do
       let t10 ← vector.size 64 (Ptr.loc tb (tp ++ [0]))
-      if s.ult t10 = false then pure (ForInStep.done s)
+      if (get s).ult t10 = false then pure (ForInStep.done (mk (get s)))
         else do
-          let t11 ← vector.index 64 (Ptr.loc tb (tp ++ [0])) s
+          let t11 ← vector.index 64 (Ptr.loc tb (tp ++ [0])) (get s)
           let t12 : BitVec W ← load t11
-          let t14 ← vector.index 64 (Ptr.loc tb (tp ++ [0])) s
+          let t14 ← vector.index 64 (Ptr.loc tb (tp ++ [0])) (get s)
           let t15 : BitVec W ← load t14
           store t14 (f t15 t12)
-          pure (ForInStep.yield (s + 1#64))) Q E M0 := by
-  apply wp_forever _ _ (fun (i : BitVec 64) M => i.toNat ≤ D.length ∧
-      AssignSelfState m tb tp sx dx ((List.range i.toNat).map g ++ D.drop i.toNat) M)
-    (fun i _ => D.length - i.toNat)
-  · exact ⟨by simp, by simpa using h0⟩
-  intro i M ⟨hi, hS⟩
+          pure (ForInStep.yield (mk (get s + 1#64)))) Q E M0 := by
+  apply wp_forever _ _ (fun (s : σ) M => (get s).toNat ≤ D.length ∧
+      AssignSelfState m tb tp sx dx ((List.range (get s).toNat).map g ++ D.drop (get s).toNat) M)
+    (fun s _ => D.length - (get s).toNat)
+  · exact ⟨by simp [hget], by simpa [hget] using h0⟩
+  intro s M ⟨hi, hS⟩
+  generalize get s = i at hi hS ⊢
   have hLl : ((List.range i.toNat).map g ++ D.drop i.toNat).length = D.length := by simp; cxx_omega
   have hv := hS.1
   have hd := hS.2.1
@@ -1807,7 +1813,9 @@ theorem assign_self_loop (f : BitVec W → BitVec W → BitVec W) {m : Mem} {tb 
       ((List.range i.toNat).map g ++ D.drop i.toNat)[i.toNat]))
   have hle : (i + 1#64).toNat ≤ D.length := by rw [hi1]; cxx_omega
   have hlt' : D.length - (i + 1#64).toNat < D.length - i.toNat := by rw [hi1]; cxx_omega
-  refine ⟨M', hw, ⟨hle, ?_⟩, hlt'⟩
+  refine ⟨M', hw, ?_⟩
+  simp only [hget]
+  refine ⟨⟨hle, ?_⟩, hlt'⟩
   have hS' := AssignSelfState.store hS (by rw [hLl]; cxx_omega) hw
   have hel : ((List.range i.toNat).map g ++ D.drop i.toNat)[i.toNat]'(by rw [hLl]; cxx_omega) = D[i.toNat]'(by cxx_omega) := by
     rw [List.getElem_append_right (by simp)]; simp

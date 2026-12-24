@@ -203,13 +203,13 @@ theorem ctor_dw_correct (tb : Nat) (tp : List Nat) (number : BitVec (2 * W)) (s 
           refine Nat.le_of_not_lt (fun hlt => ?_)
           have := hnull _ (hold b0 rfl (by cxx_omega)); simp at this
     rw [wp_forever_step]
-    simp only [show (0#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, wp_shiftAmount,
+    simp only [show (0#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, Cxx.wp_site, wp_shiftAmount,
       wp_pure, wp_alloc, wp_load, wp_free_loc]
     refine ⟨by decide, by decide, _, by simp only [Mem.read_loc, Mem.val_allocate, ↓reduceIte]; rfl, _,
       Storable.ofVal_toVal _, ?_⟩
     refine push_cell hB (by decide) _ _ (fun M1 hB1 => ?_)
     rw [wp_forever_step]
-    simp only [show (0#64 + 1#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, wp_shiftAmount,
+    simp only [show (0#64 + 1#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, Cxx.wp_site, wp_shiftAmount,
       wp_pure, wp_alloc, wp_load, wp_free_loc]
     refine ⟨by decide, by decide, _, by simp only [Mem.read_loc, Mem.val_allocate, ↓reduceIte]; rfl, _,
       Storable.ofVal_toVal _, ?_⟩
@@ -779,16 +779,18 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
       have hC0 : Core m M1 M2 M4 dq xs ys mm mm M0 := Core_frame ⟨hwfC, hnC, hfC, zs0, qs0, hAC, hnzC, hstC, hqC, hdqC,
         hqlC, hq0C, hsumC, hltC⟩ hwf0 (by cxx_omega) hf0
       have hm1i' : (mB - 1#64).toInt = (mm : Int) - 1 := by rw [hmmi, hmBi]; rfl
-      refine wp_forever _ _ (fun i M => ∃ j : Nat, (j : Int) - 1 = i.toInt ∧ j ≤ mm ∧
+      refine wp_forever _ _ (fun st M => ∃ j : Nat, (j : Int) - 1 = st.i.toInt ∧ j ≤ mm ∧
           Core m M1 M2 M4 dq xs ys mm j M ∧ M0.next ≤ M.next ∧
           M.read (.loc M'.next [0]) = some (.ptr (.loc m.next [])) ∧
           (∀ d, vectorData M (.loc m.next ([] ++ [0])) d → d.block ≠ some M'.next))
-        (fun i _ => (i.toInt + 1).toNat) _ _ M0 ⟨mm, by rw [hm1i'], Nat.le_refl _, hC0, Nat.le_refl _, hl0,
-          fun d hd e => ?_⟩ (fun i M hI => ?_)
+        (fun st _ => (st.i.toInt + 1).toNat) _ _ M0 ⟨mm, by rw [hm1i'], Nat.le_refl _, hC0, Nat.le_refl _, hl0,
+          fun d hd e => ?_⟩ (fun st M hI => ?_)
       · obtain ⟨_, _, _, _, _, _, hd', _⟩ := hC0
         have hd' : vectorData M' (.loc m.next ([] ++ [0])) d := vectorData_frame hd (fun b hb => by
           simp [Ptr.block] at hb; subst hb; exact (hf0 _ (Mem.blk_lt_of_read hwfC hAC.2)).symm)
         have := vectorData_blk_lt hAC.1 hd' hwfC _ e; cxx_omega
+      obtain ⟨i⟩ := st
+      dsimp only at hI
       obtain ⟨j, hj, hjm, hCj, hn0M, hlM, hlbM⟩ := hI
       cxx_vcgen [Cpp.yabil.bigint.BigInt.raw_data]
       refine ⟨fun hle => ?_, fun hle => ?_⟩
@@ -1202,16 +1204,19 @@ theorem div_unsigned_basecase_correct (sa da sb db : Ptr)
         vectorData_unique (vectorData_frame hd (fun b hb => by
           simp [Ptr.block] at hb; subst hb; exact (hX0N4 _ (Or.inl hAM)).symm)) hdA4
       have hnX0 : N3.next ≤ N7.next := by cxx_omega
-      refine wp_forever _ _ (fun qc X => X.wf ∧ N3.next ≤ X.next ∧
+      refine wp_forever _ _ (fun st X => X.wf ∧ N3.next ≤ X.next ∧
           (∀ b, b < M.next → b ≠ m.next → dA.block ≠ some b → X.val b = M.val b) ∧
           ∃ zX sX, bigIntAt X m.next [] zX sX ∧ WellFormed zX sX ∧
             (∀ d, vectorData X (.loc m.next ([] ++ [0])) d → ∀ b, d.block = some b →
               dA.block = some b ∨ N3.next ≤ b) ∧
-            toInt zX sX = (value zs : Int) - ((qc.toNat * S : Nat) : Int) ∧ value zs / S ≤ qc.toNat ∧ qc.toNat < 2 ^ W)
-        (fun qc _ => qc.toNat - value zs / S) _ _ _
+            toInt zX sX = (value zs : Int) - ((st.q_i.toNat * S : Nat) : Int) ∧ value zs / S ≤ st.q_i.toNat ∧
+              st.q_i.toNat < 2 ^ W)
+        (fun st _ => st.q_i.toNat - value zs / S) _ _ _
         ⟨hwfN7, hnX0, hX0M, zA4, sA4, hAX0, hAw4,
           fun d hd b hb => by rw [hdAX0 d hd] at hb; exact hdA4b b hb, hvA4, hqge, hqlt⟩
-        (fun qc X hJ => ?_)
+        (fun st X hJ => ?_)
+      obtain ⟨qc⟩ := st
+      dsimp only at hJ
       obtain ⟨hwfX, hnX, hfX, zX, sX, hAX, hAwX, hstX, hvX, hqgeX, hqltX⟩ := hJ
       cxx_vcgen
       refine is_negative_correct m.next [] zX sX X hAX hAwX _ _ ?_

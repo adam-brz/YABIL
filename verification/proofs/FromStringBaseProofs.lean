@@ -94,15 +94,16 @@ theorem from_string_8_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
     unfold vectorData at hd; rw [Mem.read_field _ _ _ 0 hraw2] at hd; simp at hd; subst hd; simp [Ptr.block]
   generalize hds : digitsOf cs = ds at hview hok hn50
   -- The loop over the windows, from the end: `window_end` is `k`, `shift` is `63 * n`.
-  refine wp_forever _ _ (fun (st : BitVec 64 × BitVec 64) M => ∃ (k n : Nat) (xs : List (BitVec W))
+  refine wp_forever _ _ (fun (st : Cpp.yabil.bigint.impl.anonymous.from_string_8.loop1.State) M =>
+      ∃ (k n : Nat) (xs : List (BitVec W))
       (sx : BitVec 8), k ≤ ds.length ∧
-      (k = 0 ∨ 21 * n = ds.length - k) ∧ st.2 = BitVec.ofNat 64 (63 * n) ∧ st.1 = BitVec.ofNat 64 k ∧
+      (k = 0 ∨ 21 * n = ds.length - k) ∧ st.shift = BitVec.ofNat 64 (63 * n) ∧ st.window_end = BitVec.ofNat 64 k ∧
       bigIntAt M rb rp xs sx ∧ WellFormed xs sx ∧ toInt xs sx = digitsValue 8 (ds.drop k) ∧
       (∀ d b, vectorData M (.loc rb (rp ++ [0])) d → d.block = some b → M1.next + 1 ≤ b ∧ b < M.next) ∧
       (∃ x : BitVec 64, M.read (.loc M1.next []) = some (Storable.toVal x)) ∧
       (∀ b, b < M1.next → b ≠ rb → M.val b = M1.val b) ∧ M.wf ∧ M1.next + 1 ≤ M.next ∧
       (∀ q, PathDisjoint rp q → M.read (.loc rb q) = m.read (.loc rb q)))
-    (fun st _ => st.1.toNat) _ _ _ ?_ ?_
+    (fun st _ => st.window_end.toNat) _ _ _ ?_ ?_
   · have hfa : ∀ b, b < M1.next → (M2.allocate (Storable.toVal (0#64))).val b = M2.val b := fun b hb =>
       alloc_val _ _ b (by cxx_omega)
     refine ⟨ds.length, 0, [], 0, Nat.le_refl _, .inr (by simp), rfl, rfl,
@@ -428,8 +429,10 @@ def fromString10 (wsz cbv : BitVec 64) (str : Ptr) (__ret : Ptr) : CxxM Unit := 
         try
           let __t3 ← CxxStd.string_view.size 64 (Ptr.field arg 0)
           let mut window_end : (BitVec 64) := __t3
-          for _ in forever do
-            if !((BitVec.ult (0#64) window_end)) then break
+          let __t21 ← forIn (m := CxxM) forever
+              ({ window_end } : Cpp.yabil.bigint.impl.anonymous.from_string_10.loop1.State) fun _ __t22 => do
+            let mut window_end := __t22.window_end
+            if !((BitVec.ult (0#64) window_end)) then return ForInStep.done { window_end }
             let window_start : (BitVec 64) := (window_end - (if BitVec.ult wsz window_end then wsz else window_end))
             let window_len : (BitVec 64) := (window_end - window_start)
             let number_chunk ← alloc CppClass.std.string_view_i8.indeterminate
@@ -488,8 +491,10 @@ def fromString10 (wsz cbv : BitVec 64) (str : Ptr) (__ret : Ptr) : CxxM Unit := 
               pure ()
             finally
               free number_chunk
-          let __t21 : (BitVec 8) ← load (Ptr.field arg 1)
-          Cpp.yabil.bigint.BigInt.set_sign result __t21
+            return ForInStep.yield { window_end }
+          window_end := __t21.window_end
+          let __t23 : (BitVec 8) ← load (Ptr.field arg 1)
+          Cpp.yabil.bigint.BigInt.set_sign result __t23
           return ()
         finally
           free processed
@@ -589,7 +594,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
   have hS64 : 10 ^ S < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by cxx_omega) hS18) (by decide)
   generalize hds : digitsOf cs = ds at hview hok hn50
   -- The loop over the windows, from the end: `window_end` is `k`, `decimal_place` is `(10 ^ S) ^ n`.
-  apply wp_forever _ _ (fun we M => ∃ (k n : Nat) (xs ps : List (BitVec W)) (sx sp : BitVec 8), k ≤ ds.length ∧
+  apply wp_forever _ _ (fun ⟨we⟩ M => ∃ (k n : Nat) (xs ps : List (BitVec W)) (sx sp : BitVec 8), k ≤ ds.length ∧
       (k = 0 ∨ S * n = ds.length - k) ∧ we = BitVec.ofNat 64 k ∧
       bigIntAt M rb rp xs sx ∧ WellFormed xs sx ∧ toInt xs sx = digitsValue 10 (ds.drop k) ∧
       (∀ d b, vectorData M (.loc rb (rp ++ [0])) d → d.block = some b → M3.next + 1 ≤ b ∧ b < M.next) ∧
@@ -601,7 +606,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
       (∃ x : BitVec 64, M.read (.loc M3.next []) = some (Storable.toVal x)) ∧
       (∀ b, b < M1.next → b ≠ rb → M.val b = M1.val b) ∧ M.wf ∧ M3.next + 1 ≤ M.next ∧
       (∀ q, PathDisjoint rp q → M.read (.loc rb q) = m.read (.loc rb q)))
-    (fun we _ => we.toNat)
+    (fun ⟨we⟩ _ => we.toNat)
   · have hfa : ∀ b, b < M3.next → (M3.allocate (Storable.toVal (0#64))).val b = M3.val b := alloc_val _ _
     have hrb3 : M3.val rb = M2.val rb := hf23 rb (by cxx_omega)
     have hp3 : ∀ d b, vectorData M3 (.loc M2.next ([] ++ [0])) d → d.block = some b → M2.next < b ∧ b < M3.next :=
@@ -623,7 +628,7 @@ theorem fromString10_correct (wsz cbv : BitVec 64) (S : Nat) (hS : wsz.toNat = S
       exact absurd hb (hraw2' d b ((viewData_of_val hrb3).mp ((hbr.2 d).mp hd)))
     · simp [Mem.read_loc, Mem.val_allocate]
     · intro b hb hbr; rw [hfa b (by cxx_omega), hfr13 b hb hbr]
-  rintro we M ⟨k, n, xs, ps, sx, sp, hk, hkn, rfl, hbx, hwx, htx, hsx, hbp, hwp, htp, hsp, hap, ⟨x, hP⟩, hfrM,
+  rintro ⟨we⟩ M ⟨k, n, xs, ps, sx, sp, hk, hkn, rfl, hbx, hwx, htx, hsx, hbp, hwp, htp, hsp, hap, ⟨x, hP⟩, hfrM,
     hwfM, hnM, hpM⟩
   cxx_vcgen
   have hkv : (BitVec.ofNat 64 k).toNat = k := Nat.mod_eq_of_lt (by cxx_omega)

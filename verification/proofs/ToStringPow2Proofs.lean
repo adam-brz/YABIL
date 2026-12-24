@@ -214,17 +214,17 @@ theorem merge_loop (P : Nat) (pp : List Nat) (B : Nat) (sbs : List Nat) (ss : Li
     (hv : stringVectorAt 64 m (.loc P pp) sbs ss) (hd : vectorData m (.loc P pp) (.loc B [0]))
     (hn : 0 < ss.length) (hrbm : rb < m.next) (hrP : rb ≠ P)
     (hrB : rb ≠ B) (hrs : rb ∉ sbs) (hI : m.next ≤ I) (hlen : pre.length + ss.flatten.length < 2 ^ 63)
-    (mc : Mem) (h0 : MergeInv m B ss rb rp pre I mc) (Q : PUnit → Mem → Prop) (E : Exn → Mem → Prop)
+    (mc : Mem) (h0 : MergeInv m B ss rb rp pre I mc) {σ : Type} {s0 : σ} (Q : σ → Mem → Prop) (E : Exn → Mem → Prop)
     (hQ : ∀ M, ToString10Proofs.Building m rb rp (pre ++ ss.reverse.flatten) M → MergeInv m B ss rb rp pre I M →
-      Q () M) :
-    wp (forIn forever PUnit.unit fun _ _ => do
+      Q s0 M) :
+    wp (forIn forever s0 fun _ _ => do
       -- The reverse iterator's indeterminate struct (its `CppClass` name depends on the standard library).
       let __t5 ← alloc (.struct [Val.indeterminate])
       let __t6 ← vector.begin_ 64 (Ptr.loc P pp)
       reverse_iterator.ctor __t5 __t6
       let __t7 ← reverse_iterator.ne (Ptr.loc I []) __t5
       free __t5
-      if __t7 = false then pure (ForInStep.done PUnit.unit)
+      if __t7 = false then pure (ForInStep.done s0)
         else do
           let __t9 ← string.end_ 64 (Ptr.loc rb rp)
           let __t8 ← alloc (Storable.toVal __t9)
@@ -238,7 +238,7 @@ theorem merge_loop (P : Nat) (pp : List Nat) (B : Nat) (sbs : List Nat) (ss : Li
           let _ ← string.insert_range 64 (Ptr.loc rb rp) __t10 __t12 __t14
           free __t8
           let _ ← reverse_iterator.increment (Ptr.loc I [])
-          pure (ForInStep.yield PUnit.unit)) Q E mc := by
+          pure (ForInStep.yield s0)) Q E mc := by
   apply wp_forever _ _ (fun _ mc => MergeInv m B ss rb rp pre I mc) (fun _ mc => itIdx I mc) _ _ _ h0
   rintro _ mc ⟨k, hk, hB, hit, hIn, hrI⟩
   have hB0 := hB
@@ -396,16 +396,16 @@ theorem merge_loop_eq (P : Nat) (pp : List Nat) (B : Nat) (sbs : List Nat) (ss :
     (hv : stringVectorAt 64 m (.loc P pp) sbs ss) (hd : vectorData m (.loc P pp) (.loc B [0]))
     (hn : 0 < ss.length) (hrbm : rb < m.next) (hrP : rb ≠ P)
     (hrB : rb ≠ B) (hrs : rb ∉ sbs) (hI : m.next ≤ I) (hlen : pre.length + ss.flatten.length < 2 ^ 63)
-    (mc : Mem) (h0 : MergeInv m B ss rb rp pre I mc) (Q : PUnit → Mem → Prop) (E : Exn → Mem → Prop)
+    (mc : Mem) (h0 : MergeInv m B ss rb rp pre I mc) {σ : Type} {s0 : σ} (Q : σ → Mem → Prop) (E : Exn → Mem → Prop)
     (hQ : ∀ M, ToString10Proofs.Building m rb rp (pre ++ ss.reverse.flatten) M → MergeInv m B ss rb rp pre I M →
-      Q () M) :
-    wp (forIn forever PUnit.unit fun _ _ => do
+      Q s0 M) :
+    wp (forIn forever s0 fun _ _ => do
       let __t5 ← alloc (.struct [Val.indeterminate])
       let __t6 ← vector.begin_ 64 (Ptr.loc P pp)
       reverse_iterator.ctor __t5 __t6
       let __t7 ← reverse_iterator.eq (Ptr.loc I []) __t5
       free __t5
-      if (!__t7) = false then pure (ForInStep.done PUnit.unit)
+      if (!__t7) = false then pure (ForInStep.done s0)
         else do
           let __t9 ← string.end_ 64 (Ptr.loc rb rp)
           let __t8 ← alloc (Storable.toVal __t9)
@@ -419,7 +419,7 @@ theorem merge_loop_eq (P : Nat) (pp : List Nat) (B : Nat) (sbs : List Nat) (ss :
           let _ ← string.insert_range 64 (Ptr.loc rb rp) __t10 __t12 __t14
           free __t8
           let _ ← reverse_iterator.increment (Ptr.loc I [])
-          pure (ForInStep.yield PUnit.unit)) Q E mc := by
+          pure (ForInStep.yield s0)) Q E mc := by
   have h := merge_loop P pp B sbs ss rb rp pre I m hwf hv hd hn hrbm hrP hrB hrs hI hlen mc h0 Q E hQ
   simp only [reverse_iterator.ne, bind_assoc, pure_bind] at h
   exact h
@@ -1095,12 +1095,14 @@ theorem to_string_2_correct (nb : Nat) (np : List Nat) (xs : List (BitVec W)) (s
   simp only [Ptr.field_loc]
   -- `std::vector<std::string> result_parts` at `m.next`: no storage
   refine wp_vector_ctor_fresh hwf _ _ (fun m1 hr1 hwf1 hn1 hm1 => ?_)
-  apply wp_forever _ _ (fun j mc => j.toNat ≤ xs.length ∧
-    ∃ sbs, PartsAt m.next ((xs.take j.toNat).map fun d => fixedBytes 2 W d.toNat) sbs mc ∧
-      ∀ b, b < m.next → mc.val b = m.val b) (fun j _ => xs.length - j.toNat)
+  apply wp_forever _ _ (fun st mc => st.i.toNat ≤ xs.length ∧
+    ∃ sbs, PartsAt m.next ((xs.take st.i.toNat).map fun d => fixedBytes 2 W d.toNat) sbs mc ∧
+      ∀ b, b < m.next → mc.val b = m.val b) (fun st _ => xs.length - st.i.toNat)
     _ _ _ ⟨by simp, [], ⟨stringVectorAt_nil (vectorAt_empty_of_read hr1), hwf1, by cxx_omega, by simp,
       fun d c hd hc => by rw [vectorData_null_block hr1 hd] at hc; simp at hc⟩, hm1⟩
-  rintro j mc ⟨hj, sbs, hP, hfrc⟩
+  rintro ⟨j⟩ mc h
+  dsimp only at h
+  obtain ⟨hj, sbs, hP, hfrc⟩ := h
   obtain ⟨hv, hwfc, hnc, hsb, hsd⟩ := id hP
   have hxc : bigIntAt mc nb np xs s := bigIntAt_frame hx hwf hfrc
   cxx_vcgen

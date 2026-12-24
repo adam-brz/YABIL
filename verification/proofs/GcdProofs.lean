@@ -71,34 +71,36 @@ theorem tz_loop_correct (d : Ptr) (xs : List (BitVec W)) (bc ec : Nat) (m : Mem)
     (hbe : bc ≠ ec) (hlen : W * xs.length < 2 ^ 64)
     (hb : m.read (.loc bc []) = some (Storable.toVal d))
     (he : m.read (.loc ec []) = some (Storable.toVal (d.offset (xs.length : Int))))
-    (Q : BitVec 64 → Mem → Prop) (E : Exn → Mem → Prop)
+    {σ : Type} {mk : BitVec 64 → σ} {get : σ → BitVec 64} (Q : σ → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ mc (c : BitVec 64), mc.wf → mc.next = m.next → (∀ b, b ≠ bc → mc.val b = m.val b) →
-      (mc.val bc).isSome = true → 2 ^ c.toNat ∣ value xs → c.toNat ≤ W * xs.length → Q c mc) :
-    wp (forIn forever (0#64) fun _ acc => do
+      (mc.val bc).isSome = true → 2 ^ c.toNat ∣ value xs → c.toNat ≤ W * xs.length → Q (mk c) mc)
+    (hget : ∀ x, get (mk x) = x := by intro; rfl) :
+    wp (forIn forever (mk 0#64) fun _ st => do
         let a : Ptr ← load (Ptr.loc bc [])
         let e : Ptr ← load (Ptr.loc ec [])
         let t ← Cxx.ptrEq a e
-        if (!t) = false then pure (ForInStep.done acc) else do
+        if (!t) = false then pure (ForInStep.done (mk (get st))) else do
           let p : Ptr ← load (Ptr.loc bc [])
           checkObject p
           let x : BitVec W ← load p
           if (BitVec.signExtend 64 (bit.countr_zero x) != BitVec.ofNat 64 W) = true then
-            pure (ForInStep.done (acc + BitVec.signExtend 64 (bit.countr_zero x)))
+            pure (ForInStep.done (mk (get st + BitVec.signExtend 64 (bit.countr_zero x))))
           else do
             let p : Ptr ← load (Ptr.loc bc [])
             let q ← ptrAdd p 1
             store (Ptr.loc bc []) q
-            pure (ForInStep.yield (acc + BitVec.signExtend 64 (bit.countr_zero x)))) Q E m := by
-  apply wp_forever _ _ (fun acc mc => ∃ i, i ≤ xs.length ∧ value (xs.take i) = 0 ∧
-      acc = BitVec.ofNat 64 (W * i) ∧
+            pure (ForInStep.yield (mk (get st + BitVec.signExtend 64 (bit.countr_zero x))))) Q E m := by
+  apply wp_forever _ _ (fun st mc => ∃ i, i ≤ xs.length ∧ value (xs.take i) = 0 ∧
+      get st = BitVec.ofNat 64 (W * i) ∧
       mc.read (.loc bc []) = some (Storable.toVal (d.offset (i : Int))) ∧
       mc.read (.loc ec []) = some (Storable.toVal (d.offset (xs.length : Int))) ∧
       (∀ b, b ≠ bc → mc.val b = m.val b) ∧ mc.wf ∧ mc.next = m.next)
     (fun _ mc => match mc.read (.loc bc []) with
       | some (.ptr p) => (d.lastIndex + xs.length) - p.lastIndex
       | _ => 0)
-  · exact ⟨0, by cxx_omega, by simp [value], by simp, by simpa using hb, he, fun _ _ => rfl, hwf, rfl⟩
-  rintro _ mc ⟨i, hin, hz, rfl, hrb, hre, hfr, hwfc, hnx⟩
+  · exact ⟨0, by cxx_omega, by simp [value], by simp [hget], by simpa using hb, he, fun _ _ => rfl, hwf, rfl⟩
+  rintro st mc ⟨i, hin, hz, hst, hrb, hre, hfr, hwfc, hnx⟩
+  rw [hst]
   have hAc : 0 < xs.length → arrayAt mc d xs := fun hn =>
     arrayAt_congr (hA hn) (fun b hb => hfr b (hdb b hb))
   simp only [wp_bind, wp_load]
@@ -139,7 +141,8 @@ theorem tz_loop_correct (d : Ptr) (xs : List (BitVec W)) (bc ec : Nat) (m : Mem)
         Mem.wf_write hwfc hw2, by rw [Mem.write_next _ _ _ _ hw2, hnx]⟩, ?_⟩
       · rw [List.take_add_one, List.getElem?_eq_getElem hil, Option.toList_some, value_append, hz, value_singleton, hx]
         simp
-      · exact BitVec.eq_of_toNat_eq (by
+      · rw [hget]
+        exact BitVec.eq_of_toNat_eq (by
           rw [hsum, hcW, toNat_ofNat_lt (by rw [Nat.mul_add_one]; cxx_omega), Nat.mul_add_one])
       · rw [Mem.read_of_val_eq (hf2 _ (Ne.symm hbe))]; exact hre
       · rw [hf2 b h1]; exact hfr b h1
@@ -247,7 +250,7 @@ theorem euclid_loop_correct (nb ob : Nat) (A0 B0 : List (BitVec W))
     (hsA : ∀ d, vectorData m (.loc nb ([] ++ [0])) d → ∀ b, d.block = some b → b ≠ ob)
     (hsB : ∀ d, vectorData m (.loc ob ([] ++ [0])) d → ∀ b, d.block = some b → b ≠ nb)
     (hap : StorageApart m (.loc nb ([] ++ [0])) (.loc ob ([] ++ [0])))
-    (Q : PUnit → Mem → Prop) (E : Exn → Mem → Prop)
+    {σ : Type} {s0 : σ} (Q : σ → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : ∀ mc (G : List (BitVec W)), mc.wf → m.next ≤ mc.next → bigIntAt mc nb [] G 0 → WellFormed G 0 →
       value G = Nat.gcd (value A0) (value B0) → G.length < 2 ^ 53 →
       (∀ b, b < m.next → b ≠ nb → b ≠ ob → (∀ d, vectorData m (.loc nb ([] ++ [0])) d → d.block ≠ some b) →
@@ -255,10 +258,10 @@ theorem euclid_loop_correct (nb ob : Nat) (A0 B0 : List (BitVec W))
       (∀ d, vectorData mc (.loc nb ([] ++ [0])) d → ∀ b, d.block = some b → b ≠ nb ∧ b ≠ ob ∧
         ((∃ d0, vectorData m (.loc nb ([] ++ [0])) d0 ∧ d0.block = some b) ∨
           (∃ d0, vectorData m (.loc ob ([] ++ [0])) d0 ∧ d0.block = some b) ∨ m.next ≤ b)) →
-      Q PUnit.unit mc) :
-    wp (forIn forever PUnit.unit fun _ _ => do
+      Q s0 mc) :
+    wp (forIn forever s0 fun _ _ => do
       let t44 ← Cpp.yabil.bigint.BigInt.is_zero (Ptr.loc ob [])
-      if (!t44) = false then pure (ForInStep.done PUnit.unit)
+      if (!t44) = false then pure (ForInStep.done s0)
         else do
           let t45 ← alloc CppClass.std.tuple_ref_yabil__bigint__BigInt_ref_yabil__bigint__BigInt.indeterminate
           store (t45.field 0) (Ptr.loc nb [])
@@ -279,7 +282,7 @@ theorem euclid_loop_correct (nb ob : Nat) (A0 B0 : List (BitVec W))
           Cpp.yabil.bigint.BigInt.dtor t48
           free t48
           free t45
-          pure (ForInStep.yield PUnit.unit)) Q E m := by
+          pure (ForInStep.yield s0)) Q E m := by
   -- `Old b`: `b` is a storage block of `number` or `other` in `m`.
   apply wp_forever _ _ (fun _ mc => ∃ A B : List (BitVec W), bigIntAt mc nb [] A 0 ∧ bigIntAt mc ob [] B 0 ∧
       WellFormed A 0 ∧ WellFormed B 0 ∧ Nat.gcd (value A) (value B) = Nat.gcd (value A0) (value B0) ∧
@@ -781,9 +784,9 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
     simp [Int.natCast_mul, Int.natCast_pow]
   -- The Euclid loop and the shift back, shared by the two slow paths.
   have hloop : ∀ M : Mem, M.wf → M6.next ≤ M.next → (∀ b, b < M6.next → M.val b = M6.val b) →
-      wp (forIn forever PUnit.unit fun _ _ => do
+      wp (forIn forever ({} : Cpp.yabil.math.gcd.loop3.State) fun _ _ => do
           let t44 ← Cpp.yabil.bigint.BigInt.is_zero (Ptr.loc ob [])
-          if (!t44) = false then pure (ForInStep.done PUnit.unit)
+          if (!t44) = false then pure (ForInStep.done {})
             else do
               let t45 ← alloc CppClass.std.tuple_ref_yabil__bigint__BigInt_ref_yabil__bigint__BigInt.indeterminate
               store (t45.field 0) (Ptr.loc nb [])
@@ -805,7 +808,7 @@ theorem gcd_correct (nb ob rb : Nat) (rp : List Nat)
               Cpp.yabil.bigint.BigInt.dtor t48
               free t48
               free t45
-              pure (ForInStep.yield PUnit.unit))
+              pure (ForInStep.yield {}))
         (fun _ m' => wp (Cpp.yabil.bigint.BigInt.«operator<<» (Ptr.loc nb []) k (Ptr.loc rb rp))
           (fun _ m' => ∃ zs sz, bigIntAt m' rb rp zs sz ∧ WellFormed zs sz ∧
               toInt zs sz = ↑((toInt xs sx).gcd (toInt ys sy)) ∧ m'.wf ∧ m.next ≤ m'.next ∧

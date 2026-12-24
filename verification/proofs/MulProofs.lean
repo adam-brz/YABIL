@@ -198,16 +198,16 @@ theorem mul_unsigned_basecase_correct (a b da db : Ptr) (xs ys : List (BitVec W)
       by rw [Mem.read_of_val_eq (hK.val _ hpn (by cxx_omega))]; exact hr1,
       vectorData_frame hres3.2 (fun b hb => by simp [Ptr.block] at hb; subst hb; exact hK.val _ (by cxx_omega) (by cxx_omega))⟩
   -- The rows: after row `i`, the result holds `L * S[0..i)`, and its limbs from `|L| + i` on are 0.
-  apply wp_forever_rel (KeepsExcept (fun b => m.next ≤ b ∧ b < m2.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _ (fun (i : BitVec 64) mc => ∃ R : List (BitVec W),
+  apply wp_forever_rel (KeepsExcept (fun b => m.next ≤ b ∧ b < m2.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _ (fun ⟨i⟩ mc => ∃ R : List (BitVec W),
       vectorAt 64 mc (.loc rb rp) (R.map Storable.toVal) ∧
       R.length = xs.length + ys.length ∧ i.toNat ≤ lS.length ∧ value R = value lL * value (lS.take i.toNat) ∧
       (∀ k (hk : k < R.length), lL.length + i.toNat ≤ k → R[k] = 0))
-    (fun i _ => lS.length - i.toNat) _ _ _ (KeepsExcept.refl _ hwf3)
+    (fun ⟨i⟩ _ => lS.length - i.toNat) _ _ _ (KeepsExcept.refl _ hwf3)
   · exact ⟨_, hres3.1, by simp, by simp,
       by rw [value_eq_zero_of_all_zero (List.replicate (xs.length + ys.length) (0#W))
         (fun x hx => (List.mem_replicate.mp hx).2)]; simp [value],
       fun k hk _ => by simp⟩
-  rintro i mc ⟨R, hvR, hRl, hil, hval, hz⟩ hR
+  rintro ⟨i⟩ mc ⟨R, hvR, hRl, hil, hval, hz⟩ hR
   obtain ⟨hLc, hSc, hp0, hp1, hdR⟩ := hops mc hR
   cxx_vcgen
   simp only [Ptr.field_loc, List.nil_append]
@@ -248,7 +248,7 @@ theorem mul_unsigned_basecase_correct (a b da db : Ptr) (xs ys : List (BitVec W)
     -- Row `i`, column `j`: the result plus the carry at `i + j` is the old result plus
     -- `S[i] * L[0..j)` at `i`; the limbs from `i + j` on are the old ones.
     apply wp_forever_rel (KeepsExcept (fun b => (m.next ≤ b ∧ b < m2.next) ∨ b = mc.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-      (fun (c : BitVec (2 * W)) mj => ∃ (jv : BitVec 64) (R' : List (BitVec W)),
+      (fun ⟨c⟩ mj => ∃ (jv : BitVec 64) (R' : List (BitVec W)),
         mj.read (.loc mc.next []) = some (.bv 64 jv) ∧ jv.toNat ≤ lL.length ∧
         vectorAt 64 mj (.loc rb rp) (R'.map Storable.toVal) ∧
         R'.length = xs.length + ys.length ∧ c.toNat < 2 ^ W ∧
@@ -258,7 +258,7 @@ theorem mul_unsigned_basecase_correct (a b da db : Ptr) (xs ys : List (BitVec W)
       (fun _ mj => lL.length - cnt mj mc.next) _ _ _ (KeepsExcept.refl _ (by cxx_kept))
     · exact ⟨0, R, hj4, by simp, hv4, hRl, by simp; exact Nat.two_pow_pos W, by simp [value],
         fun _ _ _ _ => rfl⟩
-    rintro c mj ⟨jv, R', hj, hjl, hv', hl', hc, hsum, hag⟩ hRj
+    rintro ⟨c⟩ mj ⟨jv, R', hj, hjl, hv', hl', hc, hsum, hag⟩ hRj
     obtain ⟨hLj, hSj, hp0j, hp1j, hd'⟩ := hops mj (by cxx_kept)
     cxx_vcgen
     have hdrb : d.block ≠ some rb := fun e => by have := hdfresh rb e; cxx_omega

@@ -463,14 +463,14 @@ theorem shl_correct (tb : Nat) (tp : List Nat) (rb : Nat) (rp : List Nat) (xs : 
       simp [this])
     simp only [Mem.allocate_next]
     apply wp_forever_rel (KeepsExcept (fun b => m.next + 2 ≤ b ∧ b < m2.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-      (fun (st : BitVec W × BitVec 64) mc => ∃ Z : List (BitVec W),
+      (fun (st : Cpp.yabil.bigint.BigInt.«operator<<».loop_i.State) mc => ∃ Z : List (BitVec W),
         vectorAt 64 mc (.loc m.next []) (Z.map Storable.toVal) ∧
-        Z.length = shift.toNat / W + xs.length + 1 ∧ st.2.toNat ≤ xs.length ∧
-        st.1.toNat < 2 ^ (shift.toNat % W) ∧
-        (∀ k (hk : k < Z.length), shift.toNat / W + st.2.toNat ≤ k → Z[k] = 0) ∧
-        value Z + st.1.toNat * 2 ^ (W * (shift.toNat / W + st.2.toNat)) =
-          2 ^ (W * (shift.toNat / W)) * 2 ^ (shift.toNat % W) * value (xs.take st.2.toNat))
-      (fun st _ => xs.length - st.2.toNat) _ _ _ (KeepsExcept.refl _ hMwf)
+        Z.length = shift.toNat / W + xs.length + 1 ∧ st.i.toNat ≤ xs.length ∧
+        st.shifted_val.toNat < 2 ^ (shift.toNat % W) ∧
+        (∀ k (hk : k < Z.length), shift.toNat / W + st.i.toNat ≤ k → Z[k] = 0) ∧
+        value Z + st.shifted_val.toNat * 2 ^ (W * (shift.toNat / W + st.i.toNat)) =
+          2 ^ (W * (shift.toNat / W)) * 2 ^ (shift.toNat % W) * value (xs.take st.i.toNat))
+      (fun st _ => xs.length - st.i.toNat) _ _ _ (KeepsExcept.refl _ hMwf)
     · refine ⟨_, hvM.1, by simp, by simp, by simpa using Nat.two_pow_pos _, fun k hk _ => by simp, ?_⟩
       rw [value_eq_zero_of_all_zero (List.replicate _ (0#W)) (fun x hx => (List.mem_replicate.mp hx).2)]
       simp [value]
@@ -1324,7 +1324,7 @@ theorem shlAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
       by rw [toInt_of_toNat_lt (by rw [toNat_ofNat_lt hxl]; cxx_omega), toNat_ofNat_lt hxl]
     have h1 : (1#64).toInt = 1 := by decide
     refine ⟨by simp only [List.length_map, BitVec.ssubOverflow, hn64, h1]; simp; cxx_omega, ?_⟩
-    apply wp_forever _ _ (fun (idx : BitVec 64) mc => ∃ i, ∃ t0 : BitVec W, ∃ rest : List (BitVec W),
+    apply wp_forever _ _ (fun ⟨idx⟩ mc => ∃ i, ∃ t0 : BitVec W, ∃ rest : List (BitVec W),
         i ≤ xs.length ∧ idx.toInt = (i : Int) - 1 ∧ rest.length = xs.length - i ∧
         vectorAt 64 mc (.loc tb (tp ++ [0]))
           (((xs ++ List.replicate (shift.toNat / W + 1) (0#W)).take (i + shift.toNat / W) ++ t0 :: rest).map
@@ -1332,7 +1332,7 @@ theorem shlAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
         vectorData mc (.loc tb (tp ++ [0])) d1 ∧
         value (t0 :: rest) = value (xs.drop i) * 2 ^ (shift.toNat % W) ∧ t0.toNat % 2 ^ (shift.toNat % W) = 0 ∧
         (∀ b, d1.block ≠ some b → mc.val b = m1.val b) ∧ mc.wf ∧ mc.next = m1.next)
-      (fun idx _ => (idx.toInt + 1).toNat)
+      (fun ⟨idx⟩ _ => (idx.toInt + 1).toNat)
     · refine ⟨xs.length, 0#W, [], Nat.le_refl _, ?_, by simp, ?_, hd1, by simp [value], by simp, fun _ _ => rfl,
         hwf1, rfl⟩
       · simp only [List.length_map]
@@ -1341,7 +1341,7 @@ theorem shlAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
       · rw [List.take_append, List.take_of_length_le (by cxx_omega), Nat.add_sub_cancel_left, List.take_replicate,
           Nat.min_eq_left (by cxx_omega), List.append_assoc, ← List.replicate_succ']
         exact hv1'
-    · rintro idx mc ⟨i, t0, rest, hi, hidx, hrl, hvZ, hdZ, hval, hmod, hfrc, hwfc, hnc⟩
+    · rintro ⟨idx⟩ mc ⟨i, t0, rest, hi, hidx, hrl, hvZ, hdZ, hval, hmod, hfrc, hwfc, hnc⟩
       cxx_vcgen
       have h0i : (0#64 : BitVec 64).toInt = 0 := by decide
       refine ⟨fun hge => ?_, fun hlt => ?_⟩
@@ -1657,17 +1657,17 @@ theorem shrAssign_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (sx 
         fun b hb => by simp [Ptr.block] at hb; subst hb; exact hfL _ htb
       have hvL := vectorAt_congr hvx hdx hvbL (fun b hb => hfL b (hdl b hb))
       have hdL := vectorData_frame hdx hvbL
-      apply wp_forever _ _ (fun (idx : BitVec 64) mc => ∃ k, ∃ R : List (BitVec W), idx.toNat = k ∧ k ≤ xs.length ∧
+      apply wp_forever _ _ (fun ⟨idx⟩ mc => ∃ k, ∃ R : List (BitVec W), idx.toNat = k ∧ k ≤ xs.length ∧
           R.length = k ∧ vectorAt 64 mc (.loc tb (tp ++ [0])) ((R ++ xs.drop k).map Storable.toVal) ∧
           vectorData mc (.loc tb (tp ++ [0])) dx ∧ mc.read (.loc m.next [0]) = some (.ptr (.loc tb tp)) ∧
           (∀ b, b < m.next → dx.block ≠ some b → mc.val b = m.val b) ∧ mc.wf ∧ mc.next = m.next + 1 ∧
           value R + 2 ^ (W * k) * (value ((xs.drop (shift.toNat / W)).drop k) / 2 ^ (shift.toNat % W)) =
             value (xs.drop (shift.toNat / W)) / 2 ^ (shift.toNat % W))
-        (fun idx _ => xs.length - idx.toNat)
+        (fun ⟨idx⟩ _ => xs.length - idx.toNat)
       · refine ⟨0, [], rfl, by cxx_omega, rfl, by simpa using hvL, hdL, ?_, fun b hb _ => hfL b hb,
           Mem.wf_write (Mem.wf_allocate hwf _) hwL, by rw [Mem.write_next _ _ _ _ hwL]; simp, by simp [value]⟩
         simpa using Mem.read_write_same _ _ _ _ _ hwL
-      · rintro idx mc ⟨k, R, hk, hkn, hRl, hvZ, hdZ, hL, hfrc, hwfc, hnc, hval⟩
+      · rintro ⟨idx⟩ mc ⟨k, R, hk, hkn, hRl, hvZ, hdZ, hL, hfrc, hwfc, hnc, hval⟩
         cxx_vcgen
         have hZl : (R ++ xs.drop k).length = xs.length := by simp; cxx_omega
         rw [wp_vector_size hvZ]

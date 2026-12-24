@@ -335,12 +335,12 @@ theorem ctor_uint64_correct {f : Ptr → BitVec 64 → BitVec 8 → CxxM Unit} (
               refine Nat.le_of_not_lt (fun hlt => ?_)
               have := hnull _ (hold b0 rfl (by cxx_omega)); simp at this
         rw [wp_forever_step]
-        simp only [show (0#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, wp_shiftAmount,
+        simp only [show (0#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, Cxx.wp_site, wp_shiftAmount,
           wp_pure, wp_alloc, wp_load, wp_free_loc]
         refine ⟨by decide, by decide, _, by simp only [Mem.read_loc, Mem.val_allocate, ↓reduceIte]; rfl, _, Storable.ofVal_toVal _, ?_⟩
         refine push_cell hB (by decide) _ _ (fun M1 hB1 => ?_)
         rw [wp_forever_step]
-        simp only [show (0#64 + 1#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, wp_shiftAmount,
+        simp only [show (0#64 + 1#64).ult 2#64 = true from rfl, Bool.true_eq_false, ite_false, wp_bind, Cxx.wp_site, wp_shiftAmount,
           wp_pure, wp_alloc, wp_load, wp_free_loc]
         refine ⟨by decide, by decide, _, by simp only [Mem.read_loc, Mem.val_allocate, ↓reduceIte]; rfl, _, Storable.ofVal_toVal _, ?_⟩
         refine push_cell hB1 (by simp; decide) _ _ (fun M2 hB2 => ?_)

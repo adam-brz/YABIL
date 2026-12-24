@@ -4,8 +4,9 @@
 #include <yabil/utils/IterUtils.h>
 #include <yabil/utils/TypeUtils.h>
 
-#include <cstddef>
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <span>
 #include <vector>
 
@@ -43,11 +44,9 @@ std::vector<bigint_base_t> mul_unsigned_karatsuba(const std::span<const bigint_b
                                                   const std::span<const bigint_base_t> &b)
 {
     const auto &config = BigIntGlobalConfig::instance();
-    // With threshold 0 or 1, two 1-digit operands give `m2 = 0` and the call recurses on the same operands; 4 makes
-    // every recursive call shorter.
-    constexpr std::size_t min_threshold = 4;
-    const std::size_t threshold =
-        config.karatsuba_threshold < min_threshold ? std::size_t{min_threshold} : config.karatsuba_threshold;
+    // With threshold 0 or 1, two 1-digit operands give `m2 = 0` and the call recurses on the same operands; a
+    // threshold of at least 4 makes every recursive call shorter.
+    const std::size_t threshold = std::max<std::size_t>(config.karatsuba_threshold, 4);
 
     if (a.size() < threshold || b.size() < threshold)
     {

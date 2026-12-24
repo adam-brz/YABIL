@@ -198,7 +198,7 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
     simp only [List.length_map] at hw1 ⊢
     have hr1 := Mem.read_write_same _ _ _ _ _ hw1
     have hk1 : Keeps m m1 := by cxx_kept
-    apply wp_forever_rel (KeepsExcept (· = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _ (fun st mc => ∃ k, k ≤ xs.length ∧ st.toNat = value (xs.drop k) % other.toNat ∧
+    apply wp_forever_rel (KeepsExcept (· = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _ (fun ⟨st⟩ mc => ∃ k, k ≤ xs.length ∧ st.toNat = value (xs.drop k) % other.toNat ∧
         mc.read (.loc m.next [0]) = some (.ptr (d.offset (k : Int))) ∧ (mc.val m.next).isSome ∧
         m.next + 1 ≤ mc.next)
       (fun _ mc => match mc.read (.loc m.next [0]) with
@@ -206,7 +206,7 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
         | _ => 0) _ _ _ (KeepsExcept.refl _ hk1.wf)
     · refine ⟨xs.length, Nat.le_refl _, by simp [value], read_field0 hr1, Mem.val_isSome_of_read hr1, ?_⟩
       rw [Mem.write_next _ _ _ _ hw1]; simp
-    rintro st mc ⟨k, hkl, hst, hit, hcs, hnc⟩ hR
+    rintro ⟨st⟩ mc ⟨k, hkl, hst, hit, hcs, hnc⟩ hR
     have hkc : Keeps m mc := by cxx_kept
     have hfr := hkc.val
     have hwfc := hkc.wf
@@ -259,7 +259,7 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
     simp only [List.length_map] at hw1 ⊢
     have hr1 := Mem.read_write_same _ _ _ _ _ hw1
     have hk1 : Keeps m m1 := by cxx_kept
-    apply wp_forever_rel (KeepsExcept (· = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _ (fun st mc => ∃ k, k ≤ xs.length ∧ st.toNat = value (xs.drop k) % other.toNat ∧
+    apply wp_forever_rel (KeepsExcept (· = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _ (fun ⟨st⟩ mc => ∃ k, k ≤ xs.length ∧ st.toNat = value (xs.drop k) % other.toNat ∧
         mc.read (.loc m.next [0]) = some (.ptr (d.offset (k : Int))) ∧ (mc.val m.next).isSome ∧
         m.next + 1 ≤ mc.next)
       (fun _ mc => match mc.read (.loc m.next [0]) with
@@ -267,7 +267,7 @@ theorem mod_digit_correct (tb : Nat) (tp : List Nat) (xs : List (BitVec W)) (oth
         | _ => 0) _ _ _ (KeepsExcept.refl _ hk1.wf)
     · refine ⟨xs.length, Nat.le_refl _, by simp [value], read_field0 hr1, Mem.val_isSome_of_read hr1, ?_⟩
       rw [Mem.write_next _ _ _ _ hw1]; simp
-    rintro st mc ⟨k, hkl, hst, hit, hcs, hnc⟩ hR
+    rintro ⟨st⟩ mc ⟨k, hkl, hst, hit, hcs, hnc⟩ hR
     have hkc : Keeps m mc := by cxx_kept
     have hfr := hkc.val
     have hwfc := hkc.wf

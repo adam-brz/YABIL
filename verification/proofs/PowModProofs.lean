@@ -195,22 +195,22 @@ theorem pow_mod_loop_correct (mb : Nat) (mp : List Nat)
     (ms : List (BitVec W)) (m : Mem) (hwf : m.wf)
     (hm : bigIntAt m mb mp ms 0) (hwm : WellFormed ms 0) (hm0 : ms ≠ []) (hml : ms.length < 2 ^ 50)
     (R B X N P : Nat) (hN : N < 2 ^ (W * 2 ^ 52)) (hR : m.next ≤ R) (hRB : R < B) (hBX : B < X) (mc0 : Mem)
-    (h0 : PmInv m R B X (value ms) N P mc0) (Q : PUnit → Mem → Prop) (E : Exn → Mem → Prop)
-    (hQ : ∀ mc, PmDone m R B X P mc → Q PUnit.unit mc) :
-    wp (forIn forever PUnit.unit fun _ _ => do
+    (h0 : PmInv m R B X (value ms) N P mc0) {σ : Type} {s0 : σ} (Q : σ → Mem → Prop) (E : Exn → Mem → Prop)
+    (hQ : ∀ mc, PmDone m R B X P mc → Q s0 mc) :
+    wp (forIn forever s0 fun _ _ => do
       let t13 ← Cpp.yabil.bigint.BigInt.is_zero (Ptr.loc X [])
-      if (!t13) = false then pure (ForInStep.done PUnit.unit)
+      if (!t13) = false then pure (ForInStep.done s0)
         else do
           let t14 ← Cpp.yabil.bigint.BigInt.is_even (Ptr.loc X [])
           if t14 = false then do
               mulModStep (Ptr.loc R []) (Ptr.loc B []) (Ptr.loc mb mp)
               let _ ← Cpp.yabil.bigint.BigInt.«operator>>=» (Ptr.loc X []) 1#64
               mulModStep (Ptr.loc B []) (Ptr.loc B []) (Ptr.loc mb mp)
-              pure (ForInStep.yield PUnit.unit)
+              pure (ForInStep.yield s0)
             else do
               let _ ← Cpp.yabil.bigint.BigInt.«operator>>=» (Ptr.loc X []) 1#64
               mulModStep (Ptr.loc B []) (Ptr.loc B []) (Ptr.loc mb mp)
-              pure (ForInStep.yield PUnit.unit)) Q E mc0 := by
+              pure (ForInStep.yield s0)) Q E mc0 := by
   apply wp_forever _ _ (fun _ mc => PmInv m R B X (value ms) N P mc) (fun _ mc => otherVal X mc) _ _ _ h0
   rintro _ mc ⟨rs, bs, es, hRc, hwR, hBc, hwB, hXc, hwX, hrM, hbM, heN, hP, hwfc, hXn, hfrc, hst, hRB', hRX', hBX'⟩
   cxx_vcgen

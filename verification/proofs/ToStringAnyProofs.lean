@@ -75,9 +75,9 @@ set_option maxHeartbeats 20000000 in
 str_number.append(1, get_digit_char(r.to<int>())); } while (!n.is_zero());`). -/
 theorem any_loop_correct (m : Mem) (hwf : m.wf)
     (rb : Nat) (rp : List Nat) (hrb : rb < m.next) (N b X : Nat) (hb2 : 2 ≤ b) (hb16 : b ≤ 16)
-    (hX : X < 2 ^ (W * 2 ^ 50)) (mc0 : Mem) (h0 : AnyInv m rb rp N b X mc0) (Q : PUnit → Mem → Prop)
-    (E : Exn → Mem → Prop) (hQ : ∀ mc, AnyDone m rb rp N b X mc → Q PUnit.unit mc) :
-    wp (forIn forever PUnit.unit fun _ _ => do
+    (hX : X < 2 ^ (W * 2 ^ 50)) (mc0 : Mem) (h0 : AnyInv m rb rp N b X mc0) {σ : Type} {s0 : σ} (Q : σ → Mem → Prop)
+    (E : Exn → Mem → Prop) (hQ : ∀ mc, AnyDone m rb rp N b X mc → Q s0 mc) :
+    wp (forIn forever s0 fun _ _ => do
       let arg ← alloc CppClass.std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».indeterminate
       let t3 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       onThrow (Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» t3 (BitVec.ofNat 32 b) 0#8) do
@@ -100,7 +100,7 @@ theorem any_loop_correct (m : Mem) (hwf : m.wf)
           Cpp.std.«pair<yabil::bigint::BigInt, yabil::bigint::BigInt>».dtor arg
           free arg
       let t9 ← Cpp.yabil.bigint.BigInt.is_zero (Ptr.loc N [])
-      if (!t9) = false then pure (ForInStep.done PUnit.unit) else pure (ForInStep.yield PUnit.unit)) Q E mc0 := by
+      if (!t9) = false then pure (ForInStep.done s0) else pure (ForInStep.yield s0)) Q E mc0 := by
   apply wp_forever _ _ (fun _ mc => AnyInv m rb rp N b X mc) (fun _ mc => otherVal N mc) _ _ _ h0
   rintro _ mc ⟨zs, str, hZ, hwZ, hB, hZX, hrel, hmN, hNc, hsZ, hsS⟩
   cxx_vcgen

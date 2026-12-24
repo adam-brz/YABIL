@@ -54,7 +54,8 @@ theorem factorial_correct (n : BitVec 64) (hn : n.toNat < 2 ^ 54) (rb : Nat)
   have h0' : FactInv m rb rp n 0#64 M0 := ⟨by simp, by simpa [signed, natFactorial] using h0⟩
   -- The `try` around the loop: on a throw, `result` is destroyed.
   simp only [wp_tryCatch, wp_earlyReturn, EarlyReturn.runK, wp_bind, wp_pure]
-  refine wp_forever _ _ (FactInv m rb rp n) (fun i _ => n.toNat - i.toNat) _ _ M0 h0' (fun i M hI => ?_)
+  refine wp_forever _ _ (fun ⟨i⟩ => FactInv m rb rp n i) (fun st _ => n.toNat - st.i.toNat) _ _ M0 h0' (fun st M hI => ?_)
+  obtain ⟨i⟩ := st
   obtain ⟨hin, xs, sx, hx, hwx, hvx, hwfM, hnM, hfrM, hfrsM, hpM⟩ := hI
   have hrb : rb < m.next := Mem.blk_lt_of_read hwf hret
   by_cases hlt : i.toNat < n.toNat

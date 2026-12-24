@@ -148,9 +148,9 @@ theorem sqrt_loop_correct (nb : Nat) (np : List Nat)
     (xs : List (BitVec W)) (m : Mem) (hwf : m.wf)
     (hx : bigIntAt m nb np xs 0) (hwx : WellFormed xs 0) (hxl : xs.length < 2 ^ 52) (R s : Nat)
     (hs : s * s ≤ value xs) (hs1 : value xs < (s + 1) * (s + 1)) (hsp : 0 < s) (hR : m.next < R) (mc0 : Mem)
-    (h0 : SqInv m R (value xs) s mc0) (Q : PUnit → Mem → Prop) (E : Exn → Mem → Prop)
-    (hQ : ∀ mc, SqDone m R s mc → Q PUnit.unit mc) :
-    wp (forIn forever PUnit.unit fun _ _ => do
+    (h0 : SqInv m R (value xs) s mc0) {σ : Type} {s0 : σ} (Q : σ → Mem → Prop) (E : Exn → Mem → Prop)
+    (hQ : ∀ mc, SqDone m R s mc → Q s0 mc) :
+    wp (forIn forever s0 fun _ _ => do
       let _ ← Cpp.yabil.bigint.BigInt.«operator=(const BigInt &)» (Ptr.loc R []) (Ptr.loc m.next [])
       let t6 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
       let t7 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
@@ -178,7 +178,7 @@ theorem sqrt_loop_correct (nb : Nat) (np : List Nat)
       Cpp.yabil.bigint.BigInt.dtor t9
       free t9
       let t11 ← Cpp.yabil.bigint.BigInt.«operator<» (Ptr.loc m.next []) (Ptr.loc R [])
-      if t11 = false then pure (ForInStep.done PUnit.unit) else pure (ForInStep.yield PUnit.unit)) Q E mc0 := by
+      if t11 = false then pure (ForInStep.done s0) else pure (ForInStep.yield s0)) Q E mc0 := by
   apply wp_forever _ _ (fun _ mc => SqInv m R (value xs) s mc) (fun _ mc => otherVal m.next mc) _ _ _ h0
   rintro _ mc ⟨ts, rl, rs, hT, hwT, hsT, hTN, hRc, hwfc, hRn, hfrc, hsTc, hsRc, hapc⟩
   cxx_vcgen

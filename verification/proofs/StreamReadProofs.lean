@@ -169,10 +169,10 @@ theorem resultAt_frame {m M M' : Mem} {R L v : Nat} (h : ResultAt m M R L v) (hw
 
 /-- The loop of `operator>>` as `cxx_vcgen` leaves it, on the stream at `(ib, ip)`, with `result` at `R` and the lambda
 at `L`. -/
-abbrev readLoop (ib : Nat) (ip : List Nat) (R L : Nat) : CxxM PUnit :=
-  forIn forever PUnit.unit fun _ __s => do
+abbrev readLoop (ib : Nat) (ip : List Nat) (R L : Nat) : CxxM Cpp.yabil.bigint.«operator>>».loop1.State :=
+  forIn forever ({} : Cpp.yabil.bigint.«operator>>».loop1.State) fun _ __s => do
     let __t17 ← Cpp.yabil.bigint.«operator>>».lambda_1.«operator()» (Ptr.loc L [])
-    if (!__t17) = false then pure (ForInStep.done PUnit.unit)
+    if (!__t17) = false then pure (ForInStep.done {})
       else do
         let __t18 ← input.get (Ptr.loc ib ip)
         let __t19 ← ctype.tolower (BitVec.setWidth 32 (BitVec.signExtend 8 __t18))
@@ -192,7 +192,7 @@ abbrev readLoop (ib : Nat) (ip : List Nat) (R L : Nat) : CxxM PUnit :=
           free __t25
         Cpp.yabil.bigint.BigInt.dtor __t25
         free __t25
-        pure (ForInStep.yield PUnit.unit)
+        pure (ForInStep.yield {})
 
 set_option maxHeartbeats 4000000 in
 /-- The loop of `operator>>` (`io.cpp:50`) on the stream at `(ib, ip)`, read up to `j0`, with the text `rest` left: for
@@ -209,11 +209,11 @@ theorem read_digits (m : Mem) (ib : Nat) (ip : List Nat) (cs rest : List (BitVec
     (hlen : cs.length < 2 ^ 50) (M : Mem) (hwf : M.wf) (hLM : L < M.next) (h : istreamAt M (.loc ib ip) cs j0 0)
     (hL : M.read (.loc L [0]) = some (.ptr (.loc ib ip))) (hl : ConvLits M)
     (hacc : ResultAt m M R L (digitsValue 10 pre))
-    (Q : PUnit → Mem → Prop) (E : Exn → Mem → Prop)
+    (Q : Cpp.yabil.bigint.«operator>>».loop1.State → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : (∀ c ∈ rest.takeWhile notSpace, digitOk 10 c = true) → ∀ M', M'.wf → M.next ≤ M'.next →
       istreamAt M' (.loc ib ip) cs (j0 + (rest.takeWhile notSpace).length)
         (if rest.dropWhile notSpace = [] then input.eofBit else 0) →
-      ResultAt m M' R L (digitsValue 10 (pre ++ rest.takeWhile notSpace)) → ReadBlocksUnchanged m ib F L M M' → Q PUnit.unit M')
+      ResultAt m M' R L (digitsValue 10 (pre ++ rest.takeWhile notSpace)) → ReadBlocksUnchanged m ib F L M M' → Q {} M')
     (hE : (∃ c ∈ rest.takeWhile notSpace, digitOk 10 c = false) → ∀ e M', e.type = "std::invalid_argument" →
       M'.wf → M.next ≤ M'.next →
       istreamAt M' (.loc ib ip) cs (j0 + ((rest.takeWhile notSpace).takeWhile (digitOk 10)).length + 1) 0 →

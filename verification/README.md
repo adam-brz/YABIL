@@ -15,7 +15,7 @@ Everything is checked twice, once for each limb type the library can be built wi
 (configuration `limb64`) and `uint32_t` (`limb32`). The same proofs serve both; they talk about a limb width `W`
 that is 64 or 32.
 
-Last run (cxxproof `309cb148`, macOS arm64, libc++): for each configuration, 823 theorems checked (axioms: only Lean's
+Last run (cxxproof `45c3e005`, macOS arm64, libc++): for each configuration, 823 theorems checked (axioms: only Lean's
 standard `propext`, `Classical.choice` and `Quot.sound`), 32231 differential-test outcomes agree and 0 disagree,
 SAW verified 18 functions and optimization levels; `cxxproof check verification` exited 0.
 
@@ -134,7 +134,7 @@ the steps they share. The text of each theorem's doc says exactly what it states
 | `div_unsigned_basecase(a, b)` | `DivBasecaseProofs.div_unsigned_basecase_correct` | [DivBasecaseProofs.lean](proofs/DivBasecaseProofs.lean#L488) |
 | `div_unsigned_recursive(a, b)` | `DivRecursiveProofs.div_unsigned_recursive_correct` | [DivRecursiveProofs.lean](proofs/DivRecursiveProofs.lean#L461) |
 | `div_unsigned_unbalanced(a, b)` | `DivUnbalancedProofs.div_unsigned_unbalanced_correct` | [DivUnbalancedProofs.lean](proofs/DivUnbalancedProofs.lean#L114) |
-| `div_unsigned(a, b)` | `DivUnbalancedProofs.div_unsigned_correct` | [DivUnbalancedProofs.lean](proofs/DivUnbalancedProofs.lean#L1136) |
+| `div_unsigned(a, b)` | `DivUnbalancedProofs.div_unsigned_correct` | [DivUnbalancedProofs.lean](proofs/DivUnbalancedProofs.lean#L1138) |
 
 #### Construction, conversion, sign
 
@@ -263,13 +263,13 @@ the steps they share. The text of each theorem's doc says exactly what it states
 | `BigInt::operator|` | `BitwiseProofs.or_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L930) |
 | `BigInt::operator^` | `BitwiseProofs.xor_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L972) |
 | `BigInt::operator~` | `BitwiseProofs.not_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1047) |
-| `BigInt::operator&=` | `BitwiseProofs.andAssign_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1542) |
-| `BigInt::operator|=` | `BitwiseProofs.orAssign_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1614) |
-| `BigInt::operator^=` | `BitwiseProofs.xorAssign_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1672) |
-| `BigInt::operator&=` with `other` the object itself (`x &= x`) | `BitwiseProofs.andAssign_self_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1926) |
-| `BigInt::operator|=` with `other` the object itself (`x |= x`) | `BitwiseProofs.orAssign_self_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1980) |
-| `BigInt::operator^=` with `other` the object itself (`x ^= x`) | `BitwiseProofs.xorAssign_self_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L2028) |
-| `BigInt::set_bit(n, bit_value)` | `BitwiseProofs.setBit_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L2154) |
+| `BigInt::operator&=` | `BitwiseProofs.andAssign_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1546) |
+| `BigInt::operator|=` | `BitwiseProofs.orAssign_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1618) |
+| `BigInt::operator^=` | `BitwiseProofs.xorAssign_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1676) |
+| `BigInt::operator&=` with `other` the object itself (`x &= x`) | `BitwiseProofs.andAssign_self_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1934) |
+| `BigInt::operator|=` with `other` the object itself (`x |= x`) | `BitwiseProofs.orAssign_self_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L1988) |
+| `BigInt::operator^=` with `other` the object itself (`x ^= x`) | `BitwiseProofs.xorAssign_self_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L2036) |
+| `BigInt::set_bit(n, bit_value)` | `BitwiseProofs.setBit_correct` | [BitwiseProofs.lean](proofs/BitwiseProofs.lean#L2162) |
 | `BigInt::operator<<(uint64_t shift) const` | `ShiftProofs.shl_correct` | [ShiftProofs.lean](proofs/ShiftProofs.lean#L214) |
 | `operator>>` | `ShiftProofs.shr_correct` | [ShiftProofs.lean](proofs/ShiftProofs.lean#L570) |
 | `operator<<=` | `ShiftProofs.shlAssign_correct` | [ShiftProofs.lean](proofs/ShiftProofs.lean#L1144) |
@@ -291,18 +291,18 @@ the steps they share. The text of each theorem's doc says exactly what it states
 | `check_conversion(c, converted, base)` | `FromStringProofs.check_conversion_ok` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L127) |
 | `check_conversion(c, digitOf c, base)` | `FromStringProofs.check_conversion_throws` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L180) |
 | The literals of `check_conversion`'s message (`ConvLits`) at the start of the program | `FromStringProofs.convLits_initial` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L98) |
-| `extract_sign_and_check_digits(str, base)` | `FromStringProofs.extract_sign_and_check_digits_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L471) |
-| `fromStringPow2` | `FromStringProofs.fromStringPow2_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L801) |
-| `from_string_2(str)` | `FromStringProofs.from_string_2_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L1208) |
-| `from_string_16(str)` | `FromStringProofs.from_string_16_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L1223) |
-| `fromStringAny` | `FromStringProofs.fromStringAny_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L1710) |
-| `from_string_any(str, base)` | `FromStringProofs.from_string_any_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L1974) |
+| `extract_sign_and_check_digits(str, base)` | `FromStringProofs.extract_sign_and_check_digits_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L474) |
+| `fromStringPow2` | `FromStringProofs.fromStringPow2_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L812) |
+| `from_string_2(str)` | `FromStringProofs.from_string_2_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L1222) |
+| `from_string_16(str)` | `FromStringProofs.from_string_16_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L1237) |
+| `fromStringAny` | `FromStringProofs.fromStringAny_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L1726) |
+| `from_string_any(str, base)` | `FromStringProofs.from_string_any_correct` | [FromStringProofs.lean](proofs/FromStringProofs.lean#L1990) |
 | `from_string_8(str)` | `FromStringBaseProofs.from_string_8_correct` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L25) |
-| `fromString10` | `FromStringBaseProofs.fromString10_correct` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L511) |
-| `from_string_10(str)` | `FromStringBaseProofs.from_string_10_correct` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L1026) |
-| `impl::from_string(str, base)` | `FromStringBaseProofs.from_string_correct` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L1046) |
-| `impl::from_string(str, base)` | `FromStringBaseProofs.from_string_spec` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L1097) |
-| `BigInt(str, base)` | `FromStringBaseProofs.ctor_string_correct` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L1112) |
+| `fromString10` | `FromStringBaseProofs.fromString10_correct` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L516) |
+| `from_string_10(str)` | `FromStringBaseProofs.from_string_10_correct` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L1031) |
+| `impl::from_string(str, base)` | `FromStringBaseProofs.from_string_correct` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L1051) |
+| `impl::from_string(str, base)` | `FromStringBaseProofs.from_string_spec` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L1102) |
+| `BigInt(str, base)` | `FromStringBaseProofs.ctor_string_correct` | [FromStringBaseProofs.lean](proofs/FromStringBaseProofs.lean#L1117) |
 | `to_string_10(number)` | `ToString10Proofs.to_string_10_correct` | [ToString10Proofs.lean](proofs/ToString10Proofs.lean#L588) |
 | `to_string(number, 10)` | `ToString10Proofs.to_string_base10_correct` | [ToString10Proofs.lean](proofs/ToString10Proofs.lean#L1180) |
 | The literal `"0"` of `to_string` (`hlit`) at the start of the program | `ToString10Proofs.zero_literal_initial` | [ToString10Proofs.lean](proofs/ToString10Proofs.lean#L1173) |
@@ -313,11 +313,11 @@ the steps they share. The text of each theorem's doc says exactly what it states
 | `to_string_8(number)` | `ToStringPow2Proofs.to_string_8_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L714) |
 | `to_string(number, 8)` | `ToStringPow2Proofs.to_string_base8_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L919) |
 | `to_string_2(number)` | `ToStringPow2Proofs.to_string_2_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1083) |
-| `to_string_16(number)` | `ToStringPow2Proofs.to_string_16_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1214) |
-| `to_string(number, 2)` | `ToStringPow2Proofs.to_string_base2_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1413) |
-| `to_string(number, 16)` | `ToStringPow2Proofs.to_string_base16_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1452) |
-| `to_string(number, base)` | `ToStringPow2Proofs.to_string_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1509) |
-| `number.to_str(base)` | `ToStringPow2Proofs.to_str_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1535) |
+| `to_string_16(number)` | `ToStringPow2Proofs.to_string_16_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1216) |
+| `to_string(number, 2)` | `ToStringPow2Proofs.to_string_base2_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1415) |
+| `to_string(number, 16)` | `ToStringPow2Proofs.to_string_base16_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1454) |
+| `to_string(number, base)` | `ToStringPow2Proofs.to_string_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1511) |
+| `number.to_str(base)` | `ToStringPow2Proofs.to_str_correct` | [ToStringPow2Proofs.lean](proofs/ToStringPow2Proofs.lean#L1537) |
 | The characters of `to_str(b)` parse back | `StringRoundTripProofs.parseSpec_toText` | [StringRoundTripProofs.lean](proofs/StringRoundTripProofs.lean#L57) |
 | `BigInt(str, b)` of the characters `to_str(b)` writes is the number again | `StringRoundTripProofs.ctor_to_text_correct` | [StringRoundTripProofs.lean](proofs/StringRoundTripProofs.lean#L76) |
 | `yabil::verification::round_trip(number, base)` | `StringRoundTripProofs.round_trip_correct` | [StringRoundTripProofs.lean](proofs/StringRoundTripProofs.lean#L113) |
@@ -339,9 +339,9 @@ the steps they share. The text of each theorem's doc says exactly what it states
 | `double math::log(const BigInt &number, const BigInt &base)`: sign, for a math library meeting `Log2Bounded` | `Log2Proofs.log_bigint_bounds` | [Log2Proofs.lean](proofs/Log2Proofs.lean#L737) |
 | `math::factorial(n)` | `FactorialProofs.factorial_correct` | [FactorialProofs.lean](proofs/FactorialProofs.lean#L44) |
 | The trailing-zero loop of `gcd` | `GcdProofs.tz_loop_correct` | [GcdProofs.lean](proofs/GcdProofs.lean#L66) |
-| `x = x.abs()` | `GcdProofs.abs_assign_correct` | [GcdProofs.lean](proofs/GcdProofs.lean#L164) |
-| The Euclid loop of `gcd` | `GcdProofs.euclid_loop_correct` | [GcdProofs.lean](proofs/GcdProofs.lean#L240) |
-| `math::gcd(number, other)` | `GcdProofs.gcd_correct` | [GcdProofs.lean](proofs/GcdProofs.lean#L541) |
+| `x = x.abs()` | `GcdProofs.abs_assign_correct` | [GcdProofs.lean](proofs/GcdProofs.lean#L167) |
+| The Euclid loop of `gcd` | `GcdProofs.euclid_loop_correct` | [GcdProofs.lean](proofs/GcdProofs.lean#L243) |
+| `math::gcd(number, other)` | `GcdProofs.gcd_correct` | [GcdProofs.lean](proofs/GcdProofs.lean#L544) |
 | One Bezout statement | `ExtGcdProofs.bezout_step_correct` | [ExtGcdProofs.lean](proofs/ExtGcdProofs.lean#L218) |
 | The loop of `extended_gcd` | `ExtGcdProofs.ext_loop_correct` | [ExtGcdProofs.lean](proofs/ExtGcdProofs.lean#L657) |
 | `x = -x;` | `ExtGcdProofs.neg_step_correct` | [ExtGcdProofs.lean](proofs/ExtGcdProofs.lean#L783) |

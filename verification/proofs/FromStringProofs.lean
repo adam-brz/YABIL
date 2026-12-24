@@ -356,23 +356,26 @@ theorem check_conversion_throws (c : BitVec 8) (base : BitVec 32) (hc : digitOk 
 character is a digit of `base`, it ends at `d + ds.size()` with the memory unchanged; otherwise
 `check_conversion` throws at the first character that is not. -/
 theorem scan_digits (base : BitVec 32) (d : Ptr) (ds : List (BitVec 8)) (M : Mem) (hwf : M.wf) (hl : ConvLits M)
-    (hA : 0 < ds.length → arrayAt M d ds) (Q : Ptr → Mem → Prop) (E : Exn → Mem → Prop)
-    (hq : (∀ c ∈ ds, digitOk base.toNat c = true) → Q (d.offset ds.length) M)
+    (hA : 0 < ds.length → arrayAt M d ds)
+    (Q : Cpp.yabil.bigint.impl.anonymous.extract_sign_and_check_digits.loop1.State → Mem → Prop)
+    (E : Exn → Mem → Prop)
+    (hq : (∀ c ∈ ds, digitOk base.toNat c = true) → Q { __begin3' := d.offset ds.length } M)
     (hE : (∃ c ∈ ds, digitOk base.toNat c = false) → ∀ e M', ThrowsBase M e M' → E e M') :
-    wp (forIn forever d fun _ __s => do
-        let __t13 ← Cxx.ptrEq __s (d.offset ds.length)
-        if (!__t13) = false then pure (ForInStep.done __s) else do
-          let __t14 ← load __s
+    wp (forIn forever ({ __begin3' := d } : Cpp.yabil.bigint.impl.anonymous.extract_sign_and_check_digits.loop1.State)
+      fun _ __s => do
+        let __t13 ← Cxx.ptrEq __s.__begin3' (d.offset ds.length)
+        if (!__t13) = false then pure (ForInStep.done { __begin3' := __s.__begin3' }) else do
+          let __t14 ← load __s.__begin3'
           let __t15 ← ctype.tolower (BitVec.setWidth 32 __t14)
           let __t16 ← Cpp.yabil.bigint.get_digit_value __t15
           Cpp.yabil.bigint.check_conversion __t14 __t16 base
-          let __t17 ← ptrAdd __s 1
-          pure (ForInStep.yield __t17)) Q E M := by
-  apply wp_forever _ _ (fun p M' => M' = M ∧ ∃ k, k ≤ ds.length ∧ p = d.offset k ∧
+          let __t17 ← ptrAdd __s.__begin3' 1
+          pure (ForInStep.yield { __begin3' := __t17 })) Q E M := by
+  apply wp_forever _ _ (fun ⟨p⟩ M' => M' = M ∧ ∃ k, k ≤ ds.length ∧ p = d.offset k ∧
       ∀ j (_ : j < k) (hj : j < ds.length), digitOk base.toNat ds[j] = true)
-    (fun p _ => (d.lastIndex + ds.length) - p.lastIndex)
+    (fun ⟨p⟩ _ => (d.lastIndex + ds.length) - p.lastIndex)
   · exact ⟨rfl, 0, by cxx_omega, by simp [Ptr.offset_zero], fun j hj => absurd hj (by cxx_omega)⟩
-  rintro p M' ⟨hM, k, hk, rfl, hall⟩
+  rintro ⟨p⟩ M' ⟨hM, k, hk, rfl, hall⟩
   subst M'
   simp only [wp_bind]
   rw [wp_ptrEq_range hA k ds.length hk (Nat.le_refl _)]
@@ -708,30 +711,35 @@ theorem readInteger_window {B : Nat} (hB : 2 ≤ B ∧ B ≤ 16) (ch : List (Bit
 conversion `cvt` of a window's value to a limb: `from_string_2_eq` and `from_string_16_eq` check, by `rfl`, that each
 is this code. -/
 def fromStringPow2 (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (esz : Nat) (cvt : BitVec 64 → BitVec W)
-    (str : Ptr) (__ret : Ptr) : CxxM Unit := do
+    (tag : String) {σ : Type} (mk : BitVec 64 → σ) (get : σ → BitVec 64) (str : Ptr) (__ret : Ptr) : CxxM Unit := do
   -- `std::pair<std::string_view, Sign>` (its `CppClass` name depends on the standard library).
   let arg ← alloc (.struct [CppClass.std.string_view_i8.indeterminate, Val.indeterminate])
-  onThrow (Cpp.yabil.bigint.impl.anonymous.extract_sign_and_check_digits str bs arg) (free arg)
+  let __t1 : CxxM Unit := do
+    free arg
+  (onThrow (Cpp.yabil.bigint.impl.anonymous.extract_sign_and_check_digits str bs arg) __t1)
   try
     let data ← alloc vind
     CxxStd.vector.ctor 64 data
     try
-      let __t1 ← CxxStd.string_view.size 64 (Ptr.field arg 0)
-      let __t2 ← Arith.udiv __t1 wsz
-      let __t3 := (__t2 + (1#64))
-      CxxStd.vector.checkReserve 64 CxxTarget.stdImpl esz data __t3
-      CxxStd.vector.reserve 64 Val.indeterminate data __t3
+      let __t2 ← CxxStd.string_view.size 64 (Ptr.field arg 0)
+      let __t3 ← Cxx.site tag (Arith.udiv __t2 wsz)
+      let __t4 := (__t3 + (1#64))
+      CxxStd.vector.checkReserve 64 CxxTarget.stdImpl esz data __t4
+      CxxStd.vector.reserve 64 Val.indeterminate data __t4
       let processed ← alloc (Storable.toVal ((0#64) : (BitVec 64)))
       try
-        let __t4 ← CxxStd.string_view.size 64 (Ptr.field arg 0)
-        let mut window_end : (BitVec 64) := __t4
-        for _ in forever do
-          if !((BitVec.ult (0#64) window_end)) then break
+        let __t5 ← CxxStd.string_view.size 64 (Ptr.field arg 0)
+        let mut window_end : (BitVec 64) := __t5
+        let __t15 ← forIn (m := CxxM) forever (mk window_end) fun _ __t16 => do
+          let mut window_end := get __t16
+          if !((BitVec.ult (0#64) window_end)) then return ForInStep.done (mk window_end)
           let window_start : (BitVec 64) := (window_end - (if BitVec.ult wsz window_end then wsz else window_end))
           let window_len : (BitVec 64) := (window_end - window_start)
           let number_chunk ← alloc CppClass.std.string_view_i8.indeterminate
-          onThrow (CxxStd.string_view.substr 64 number_chunk (Ptr.field arg 0) window_start window_len)
-            (free number_chunk)
+          let __t7 : CxxM Unit := do
+            free number_chunk
+          (onThrow (CxxStd.string_view.substr 64 number_chunk (Ptr.field arg 0) window_start window_len)
+            __t7)
           try
             let __t8 ← alloc CppClass.std.string_i8.indeterminate
             CxxStd.string.ctor_view 64 __t8 number_chunk
@@ -750,21 +758,24 @@ def fromStringPow2 (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (esz : Nat) (
                 ["std::invalid_argument", "std::logic_error", "std::exception"] __t12)
             let __t13 ← alloc (Storable.toVal ((cvt chunk_value) : (BitVec W)))
             let __t14 : (BitVec W) ← load __t13
-            CxxStd.vector.push_back 64 CxxTarget.stdImpl Val.indeterminate data (Storable.toVal (__t14 : (BitVec W)))
+            CxxStd.vector.push_back 64 CxxTarget.stdImpl Val.indeterminate data
+              (Storable.toVal (__t14 : (BitVec W)))
             free __t13
             window_end := window_start
             pure ()
           finally
             free number_chunk
+          return ForInStep.yield (mk window_end)
+        window_end := get __t15
         let result : Ptr := __ret
         Cpp.yabil.bigint.BigInt.«ctor(std::vector<bigint_base_t> &&, Sign)» result data (0#8)
         try
-          let __t15 : (BitVec 8) ← load (Ptr.field arg 1)
-          Cpp.yabil.bigint.BigInt.set_sign result __t15
+          let __t17 : (BitVec 8) ← load (Ptr.field arg 1)
+          Cpp.yabil.bigint.BigInt.set_sign result __t17
           return ()
-        catch __t16 =>
+        catch __t18 =>
           Cpp.yabil.bigint.BigInt.dtor result
-          throw __t16
+          throw __t18
         pure ()
       finally
         free processed
@@ -804,10 +815,11 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
     (cvt : BitVec 64 → BitVec W) (B S : Nat) (hB : bs.toNat = B) (hB2 : 2 ≤ B ∧ B ≤ 16) (hS : wsz.toNat = S)
     (hS2 : 2 ≤ S) (hBS : B ^ S = 2 ^ W) (hesz : 0 < esz ∧ esz ≤ 8)
     (hcvt : ∀ x : BitVec 64, cvt x = x.setWidth W)
+    (tag : String) {σ : Type} (mk : BitVec 64 → σ) (get : σ → BitVec 64) (hget : ∀ x, get (mk x) = x)
     (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ []) (hlen : cs.length < 2 ^ 60) (rb : Nat) (rp : List Nat)
     (m : Mem) (hwf : m.wf) (h : viewAt 64 m str cs) (hl : ConvLits m) (v0 v1 : Val)
     (hret : m.read (.loc rb rp) = some (.struct [v0, v1])) (hsep : ∀ d, viewData m str d → d.block ≠ some rb) :
-    wp (fromStringPow2 bs wsz vind esz cvt str (.loc rb rp)) (fun _ m' => Parsed B cs m rb rp m')
+    wp (fromStringPow2 bs wsz vind esz cvt tag mk get str (.loc rb rp)) (fun _ m' => Parsed B cs m rb rp m')
       (ParseFails B cs m) m := by
   have hrb : rb < m.next := Mem.blk_lt_of_read hwf hret
   have hcc : Cpp.string_literal_82683723CC06759E.memoryBlock < m.next := Mem.blk_lt_of_read hwf hl.1
@@ -883,15 +895,15 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
   have hok : ∀ c ∈ digitsOf cs, digitOk B c = true := by
     have := hval; simp only [validDigits, Bool.and_eq_true, List.all_eq_true] at this; rw [← hB]; exact this.2
   generalize hds : digitsOf cs = ds at hv1 hn60 hk64 hkS hq3 hq60 hok
-  apply wp_forever _ _ (fun we M => ∃ (k : Nat) (L : List (BitVec W)), k ≤ ds.length ∧
+  apply wp_forever _ _ (fun st M => ∃ (k : Nat) (L : List (BitVec W)), k ≤ ds.length ∧
       (k = 0 ∨ S * L.length = ds.length - k) ∧
-      value L = digitsValue B (ds.drop k) ∧ we = BitVec.ofNat 64 k ∧
+      value L = digitsValue B (ds.drop k) ∧ get st = BitVec.ofNat 64 k ∧
       (∃ x : BitVec 64, M.read (.loc Mr.next []) = some (Storable.toVal x)) ∧
       vectorAt 64 M (.loc M1.next []) (L.map Storable.toVal) ∧
       (∀ d b, vectorData M (.loc M1.next []) d → d.block = some b → M1.next < b ∧ b ≠ Mr.next ∧ b < M.next) ∧
       (∀ b, b < M1.next → M.val b = M1.val b) ∧ M.wf ∧ Mr.next + 1 ≤ M.next)
-    (fun we _ => we.toNat)
-  · refine ⟨ds.length, [], Nat.le_refl _, .inr (by simp), by simp [value, digitsValue], rfl, ⟨0#64, ?_⟩, ?_, ?_, ?_,
+    (fun st _ => (get st).toNat)
+  · refine ⟨ds.length, [], Nat.le_refl _, .inr (by simp), by simp [value, digitsValue], hget _, ⟨0#64, ?_⟩, ?_, ?_, ?_,
       ?_, ?_⟩
     · simp [Mem.read_loc, Mem.val_allocate]
     · exact vectorAt_frame hvr hwfr (fun b hb => by rw [alloc_val _ _ b hb])
@@ -904,7 +916,8 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
     · intro b hb; rw [alloc_val _ _ b (by cxx_omega), hVr b hb]
     · exact Mem.wf_allocate hwfr _
     · simp
-  rintro we M ⟨k, L, hk, hkL, hvalL, rfl, ⟨x, hP⟩, hvM, hstoM, hfrM, hwfM, hnM⟩
+  rintro st M ⟨k, L, hk, hkL, hvalL, hst, ⟨x, hP⟩, hvM, hstoM, hfrM, hwfM, hnM⟩
+  rw [hst]
   cxx_vcgen
   have hkv : (BitVec.ofNat 64 k).toNat = k := Nat.mod_eq_of_lt (by cxx_omega)
   refine ⟨fun hk0 => ?_, fun hk0 => ?_⟩
@@ -1164,7 +1177,7 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
         rcases hb with rfl | ⟨d, hd', hb'⟩
         · cxx_omega
         · rcases hstoJ d b hd' hb' with h | h <;> cxx_omega))
-    refine ⟨k - min k S, L ++ [cvt (BitVec.ofNat 64 (digitsValue B ch))], by cxx_omega, ?_, ?_, rfl,
+    refine ⟨k - min k S, L ++ [cvt (BitVec.ofNat 64 (digitsValue B ch))], by cxx_omega, ?_, ?_, hget _,
       ⟨BitVec.ofNat 64 ch.length, ?_⟩,
       ?_, ?_, ?_,
       Mem.wf_deallocate (Mem.wf_deallocate hwfj (by cxx_omega)) (by simp; cxx_omega), by cxx_omega⟩
@@ -1187,23 +1200,24 @@ theorem fromStringPow2_correct (bs : BitVec 32) (wsz : BitVec 64) (vind : Val) (
       rw [hMm b (by cxx_omega) (by cxx_omega), hJ b (by cxx_omega) (by cxx_omega) (fun e => by have := hdMb _ e; cxx_omega),
         hMi b (by cxx_omega) (by cxx_omega), hfrM b hb]
   · -- The measure: `window_end` decreases.
+    rw [hget]
     show (BitVec.ofNat 64 (k - min k S)).toNat < (BitVec.ofNat 64 k).toNat
     rw [hkv, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by cxx_omega)]
     cxx_omega
 
 /-- `from_string_2` is `fromStringPow2` for base 2, a window of `W` digits per limb. -/
-theorem from_string_2_eq (str ret : Ptr) : ∃ vind esz cvt, (0 < esz ∧ esz ≤ 8) ∧
+theorem from_string_2_eq (str ret : Ptr) : ∃ vind esz cvt tag, (0 < esz ∧ esz ≤ 8) ∧
     (∀ x : BitVec 64, cvt x = x.setWidth W) ∧
     Cpp.yabil.bigint.impl.anonymous.from_string_2 str ret =
-      fromStringPow2 2#32 (BitVec.ofNat 64 W) vind esz cvt str ret :=
-  ⟨_, _, _, by decide, fun x => by first | rfl | exact (BitVec.setWidth_eq x).symm, rfl⟩
+      fromStringPow2 2#32 (BitVec.ofNat 64 W) vind esz cvt tag Cpp.yabil.bigint.impl.anonymous.from_string_2.loop1.State.mk Cpp.yabil.bigint.impl.anonymous.from_string_2.loop1.State.window_end str ret :=
+  ⟨_, _, _, _, by decide, fun x => by first | rfl | exact (BitVec.setWidth_eq x).symm, rfl⟩
 
 /-- `from_string_16` is `fromStringPow2` for base 16, a window of `W / 4` digits per limb. -/
-theorem from_string_16_eq (str ret : Ptr) : ∃ vind esz cvt, (0 < esz ∧ esz ≤ 8) ∧
+theorem from_string_16_eq (str ret : Ptr) : ∃ vind esz cvt tag, (0 < esz ∧ esz ≤ 8) ∧
     (∀ x : BitVec 64, cvt x = x.setWidth W) ∧
     Cpp.yabil.bigint.impl.anonymous.from_string_16 str ret =
-      fromStringPow2 16#32 (BitVec.ofNat 64 (W / 4)) vind esz cvt str ret :=
-  ⟨_, _, _, by decide, fun x => by first | rfl | exact (BitVec.setWidth_eq x).symm, rfl⟩
+      fromStringPow2 16#32 (BitVec.ofNat 64 (W / 4)) vind esz cvt tag Cpp.yabil.bigint.impl.anonymous.from_string_16.loop1.State.mk Cpp.yabil.bigint.impl.anonymous.from_string_16.loop1.State.window_end str ret :=
+  ⟨_, _, _, _, by decide, fun x => by first | rfl | exact (BitVec.setWidth_eq x).symm, rfl⟩
 
 /-- **`from_string_2(str)`** of a view of `cs ≠ []` (fewer than `2^60` characters), into the live `BigInt` object at
 `(rb, rp)` (outside the characters of `str`), the literals of `check_conversion` as at the start: for a valid binary
@@ -1214,9 +1228,9 @@ theorem from_string_2_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ [
     (hret : m.read (.loc rb rp) = some (.struct [v0, v1])) (hsep : ∀ d, viewData m str d → d.block ≠ some rb) :
     wp (Cpp.yabil.bigint.impl.anonymous.from_string_2 str (.loc rb rp)) (fun _ m' => Parsed 2 cs m rb rp m')
       (ParseFails 2 cs m) m := by
-  obtain ⟨vind, esz, cvt, hesz, hcvt, heq⟩ := from_string_2_eq str (.loc rb rp)
+  obtain ⟨vind, esz, cvt, tag, hesz, hcvt, heq⟩ := from_string_2_eq str (.loc rb rp)
   rw [heq]
-  exact fromStringPow2_correct _ _ vind esz cvt 2 W rfl (by decide) (by simp; decide) (by decide) rfl hesz hcvt str
+  exact fromStringPow2_correct _ _ vind esz cvt 2 W rfl (by decide) (by simp; decide) (by decide) rfl hesz hcvt tag _ _ (fun _ => rfl) str
     cs hne
     hlen rb rp m hwf h hl v0 v1 hret hsep
 
@@ -1226,11 +1240,11 @@ theorem from_string_16_correct (str : Ptr) (cs : List (BitVec 8)) (hne : cs ≠ 
     (hret : m.read (.loc rb rp) = some (.struct [v0, v1])) (hsep : ∀ d, viewData m str d → d.block ≠ some rb) :
     wp (Cpp.yabil.bigint.impl.anonymous.from_string_16 str (.loc rb rp)) (fun _ m' => Parsed 16 cs m rb rp m')
       (ParseFails 16 cs m) m := by
-  obtain ⟨vind, esz, cvt, hesz, hcvt, heq⟩ := from_string_16_eq str (.loc rb rp)
+  obtain ⟨vind, esz, cvt, tag, hesz, hcvt, heq⟩ := from_string_16_eq str (.loc rb rp)
   rw [heq]
   exact fromStringPow2_correct _ _ vind esz cvt 16 (W / 4) rfl (by decide) (by simp; decide) (by decide) (by decide)
     hesz
-    hcvt str cs hne hlen rb rp m hwf h hl v0 v1 hret hsep
+    hcvt tag _ _ (fun _ => rfl) str cs hne hlen rb rp m hwf h hl v0 v1 hret hsep
 
 /-! ## `from_string_any` -/
 
@@ -1304,22 +1318,23 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
     (hacc : AccAt M rb rp lo (digitsValue base.toNat pre)) (hlo : lo ≤ M.next) (hrb : rb < lo)
     (hstr : ∀ sb sp, str = .loc sb sp → sb < lo ∧ sb ≠ rb) (hcb : cb < lo ∧ cb ≠ rb)
     (hcc : Cpp.string_literal_82683723CC06759E.memoryBlock < lo ∧ Cpp.string_literal_82683723CC06759E.memoryBlock ≠ rb) (htn : Cpp.string_literal_C0D00CC892FF84B.memoryBlock < lo ∧ Cpp.string_literal_C0D00CC892FF84B.memoryBlock ≠ rb)
-    (Q : Ptr → Mem → Prop) (E : Exn → Mem → Prop)
+    (Q : Cpp.yabil.bigint.impl.anonymous.from_string_any.loop_it.State → Mem → Prop) (E : Exn → Mem → Prop)
     (hq : (∀ c ∈ cs.drop 1, digitOk base.toNat c = true) → ∀ M', M'.wf → M.next ≤ M'.next →
       AccAt M' rb rp lo (digitsValue base.toNat (pre ++ cs.drop 1)) →
       (∀ b, b < lo → b ≠ rb → M'.val b = M.val b) →
-      (∀ q, PathDisjoint rp q → M'.read (.loc rb q) = M.read (.loc rb q)) → Q ((Ptr.loc cb [ci]).offset cs.length) M')
+      (∀ q, PathDisjoint rp q → M'.read (.loc rb q) = M.read (.loc rb q)) →
+      Q { it := (Ptr.loc cb [ci]).offset cs.length } M')
     (hE : (∃ c ∈ cs.drop 1, digitOk base.toNat c = false) → ∀ e M', e.type = "std::invalid_argument" → M'.wf →
       M.next ≤ M'.next → (∃ v, AccAt M' rb rp lo v) → (∀ b, b < lo → b ≠ rb → M'.val b = M.val b) → E e M') :
-    wp (forIn forever ((Ptr.loc cb [ci]).offset 1) fun _ __s => do
+    wp (forIn forever ({ it := (Ptr.loc cb [ci]).offset 1 } : Cpp.yabil.bigint.impl.anonymous.from_string_any.loop_it.State) fun _ __s => do
         let __t14 ← string_view.end_ 64 str
-        let __t15 ← Cxx.ptrEq __s __t14
-        if (!__t15) = false then pure (ForInStep.done __s)
+        let __t15 ← Cxx.ptrEq __s.it __t14
+        if (!__t15) = false then pure (ForInStep.done { it := __s.it })
           else do
-            let __t16 : BitVec 8 ← load __s
+            let __t16 : BitVec 8 ← load __s.it
             let __t17 ← ctype.tolower (BitVec.setWidth 32 __t16)
             let __t18 ← Cpp.yabil.bigint.get_digit_value __t17
-            let __t19 : BitVec 8 ← load __s
+            let __t19 : BitVec 8 ← load __s.it
             Cpp.yabil.bigint.check_conversion __t19 __t18 base
             let __t20 ← alloc CppClass.yabil.bigint.BigInt.indeterminate
             onThrow (Cpp.yabil.bigint.BigInt.«ctor<unsigned int>» __t20 base 0#8) (free __t20)
@@ -1335,22 +1350,22 @@ theorem any_loop (str : Ptr) (cs : List (BitVec 8)) (base : BitVec 32) (hb : 2 �
               free __t24
             Cpp.yabil.bigint.BigInt.dtor __t24
             free __t24
-            let __t28 ← ptrAdd __s 1
-            pure (ForInStep.yield __t28)) Q E M := by
+            let __t28 ← ptrAdd __s.it 1
+            pure (ForInStep.yield { it := __t28 })) Q E M := by
   obtain ⟨sb, sp, rfl⟩ : ∃ sb sp, str = .loc sb sp := by
     obtain ⟨_, _, _, hr, _⟩ := h; cases str with | null => simp [Mem.read] at hr | loc b p => exact ⟨b, p, rfl⟩
   have hsb := hstr sb sp rfl
   have hn := viewAt_length_lt h
   have hn0 : 0 < cs.length := List.length_pos_iff.mpr hne
-  apply wp_forever _ _ (fun p M' => ∃ j, 1 ≤ j ∧ j ≤ cs.length ∧ p = (Ptr.loc cb [ci]).offset j ∧
+  apply wp_forever _ _ (fun ⟨p⟩ M' => ∃ j, 1 ≤ j ∧ j ≤ cs.length ∧ p = (Ptr.loc cb [ci]).offset j ∧
       (∀ i (_ : 1 ≤ i) (_ : i < j) (hi : i < cs.length), digitOk base.toNat cs[i] = true) ∧
       AccAt M' rb rp lo (digitsValue base.toNat (pre ++ (cs.drop 1).take (j - 1))) ∧
       (∀ b, b < lo → b ≠ rb → M'.val b = M.val b) ∧ M'.wf ∧ M.next ≤ M'.next ∧
       (∀ q, PathDisjoint rp q → M'.read (.loc rb q) = M.read (.loc rb q)))
-    (fun p _ => ((Ptr.loc cb [ci]).lastIndex + cs.length) - p.lastIndex)
+    (fun ⟨p⟩ _ => ((Ptr.loc cb [ci]).lastIndex + cs.length) - p.lastIndex)
   · exact ⟨1, by cxx_omega, by cxx_omega, rfl, fun i h1 h2 => absurd h2 (by cxx_omega), by simpa using hacc,
       fun b _ _ => rfl, hwf, Nat.le_refl _, fun _ _ => rfl⟩
-  rintro p M' ⟨j, hj1, hjn, rfl, hok, hacc', hfr', hwf', hn', hpM'⟩
+  rintro ⟨p⟩ M' ⟨j, hj1, hjn, rfl, hok, hacc', hfr', hwf', hn', hpM'⟩
   have hv' := viewAt_move (M' := M') (q := .loc sb sp) h (Mem.read_of_val_eq (hfr' sb hsb.1 hsb.2))
     (fun d b hd' hb' => by
       rw [viewData_unique hd' hd] at hb'; simp only [Ptr.block, Option.some.injEq] at hb'
@@ -1640,8 +1655,7 @@ def fromStringAny (vind : Val) (cvt : BitVec 32 → BitVec W) (str : Ptr) (base 
       Cpp.yabil.bigint.check_conversion first converted base
       let __t9 ← alloc (Storable.toVal ((cvt converted) : (BitVec W)))
       let __t10 : (BitVec W) ← load __t9
-      CxxStd.vector.push_back 64 CxxTarget.stdImpl Val.indeterminate data
-        (Storable.toVal (__t10 : (BitVec W)))
+      CxxStd.vector.push_back 64 CxxTarget.stdImpl Val.indeterminate data (Storable.toVal (__t10 : (BitVec W)))
       free __t9
     let result : Ptr := __ret
     Cpp.yabil.bigint.BigInt.«ctor(std::vector<bigint_base_t> &&, Sign)» result data (0#8)
@@ -1649,10 +1663,11 @@ def fromStringAny (vind : Val) (cvt : BitVec 32 → BitVec W) (str : Ptr) (base 
       let __t11 ← CxxStd.string_view.begin_ 64 str
       let __t12 ← ptrAdd __t11 ((1#32)).toInt
       let mut it : Ptr := __t12
-      for _ in forever do
+      let __t29 ← forIn (m := CxxM) forever ({ it } : Cpp.yabil.bigint.impl.anonymous.from_string_any.loop_it.State) fun _ __t30 => do
+        let mut it := __t30.it
         let __t14 ← CxxStd.string_view.end_ 64 str
         let __t15 ← ptrEq it __t14
-        if !((!__t15)) then break
+        if !((!__t15)) then return ForInStep.done { it }
         let __t16 : (BitVec 8) ← load it
         let __t17 ← CxxStd.ctype.tolower (BitVec.setWidth 32 __t16)
         let __t18 ← Cpp.yabil.bigint.get_digit_value __t17
@@ -1681,20 +1696,21 @@ def fromStringAny (vind : Val) (cvt : BitVec 32 → BitVec W) (str : Ptr) (base 
         free __t24
         let __t28 ← ptrAdd it 1
         it := __t28
-      let mut __t30 : Bool := false
+        return ForInStep.yield { it }
+      it := __t29.it
+      let mut __t32 : Bool := false
       if hasSign then
-        let __t29 ← CxxStd.string_view.size 64 str
-        __t30 := (__t29 == (1#64))
-      if __t30 then
-        let __t31 ← alloc CppClass.std.invalid_argument.indeterminate
-        CxxStd.stdexcept.ctor_literal __t31 (Ptr.field Cpp.string_literal_494275C80F517F59 0)
-        throw (Exn.mk "std::invalid_argument" ["std::invalid_argument", "std::logic_error", "std::exception"] __t31)
-      Cpp.yabil.bigint.BigInt.set_sign result
-        (if hasSign then (if ((BitVec.signExtend 32 first) == (45#32)) then (1#8) else (0#8)) else (0#8))
+        let __t31 ← CxxStd.string_view.size 64 str
+        __t32 := (__t31 == (1#64))
+      if __t32 then
+        let __t33 ← alloc CppClass.std.invalid_argument.indeterminate
+        CxxStd.stdexcept.ctor_literal __t33 (Ptr.field Cpp.string_literal_494275C80F517F59 0)
+        throw (Exn.mk "std::invalid_argument" ["std::invalid_argument", "std::logic_error", "std::exception"] __t33)
+      Cpp.yabil.bigint.BigInt.set_sign result (if hasSign then (if ((BitVec.signExtend 32 first) == (45#32)) then (1#8) else (0#8)) else (0#8))
       return ()
-    catch __t32 =>
+    catch __t34 =>
       Cpp.yabil.bigint.BigInt.dtor result
-      throw __t32
+      throw __t34
     pure ()
   finally
     CxxStd.vector.dtor 64 data

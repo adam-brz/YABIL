@@ -659,11 +659,11 @@ with `r = 0` and the invariant. -/
 theorem ext_loop_correct (lo b0 b1 b2 b3 b4 b5 L : Nat) (A B : Int)
     (hL : L < 2 ^ 52) (hA : A.natAbs < 2 ^ (W * L)) (hB : B.natAbs < 2 ^ (W * L)) (M0 : Mem)
     (hbs : b0 < b1 ∧ b1 < b2 ∧ b2 < b3 ∧ b3 < b4 ∧ b4 < b5)
-    (hinv : ExtInv lo b0 b1 b2 b3 b4 b5 A B (fun _ => True) M0 M0) (Q : PUnit → Mem → Prop) (E : Exn → Mem → Prop)
-    (hq : ∀ M, ExtInv lo b0 b1 b2 b3 b4 b5 A B (· = 0) M0 M → Q PUnit.unit M) :
-    wp (forIn forever PUnit.unit fun _ _ => do
+    (hinv : ExtInv lo b0 b1 b2 b3 b4 b5 A B (fun _ => True) M0 M0) {σ : Type} {s0 : σ} (Q : σ → Mem → Prop) (E : Exn → Mem → Prop)
+    (hq : ∀ M, ExtInv lo b0 b1 b2 b3 b4 b5 A B (· = 0) M0 M → Q s0 M) :
+    wp (forIn forever s0 fun _ _ => do
       let t2 ← Cpp.yabil.bigint.BigInt.is_zero (Ptr.loc b1 [])
-      if (!t2) = false then pure (ForInStep.done PUnit.unit)
+      if (!t2) = false then pure (ForInStep.done s0)
         else do
           let quotient ← alloc CppClass.yabil.bigint.BigInt.indeterminate
           onThrow (Cpp.yabil.bigint.BigInt.«operator/» (Ptr.loc b0 []) (Ptr.loc b1 []) quotient) (free quotient)
@@ -676,7 +676,7 @@ theorem ext_loop_correct (lo b0 b1 b2 b3 b4 b5 L : Nat) (A B : Int)
               (do
                 Cpp.yabil.bigint.BigInt.dtor quotient
                 free quotient)
-          pure (ForInStep.yield PUnit.unit)) Q E M0 := by
+          pure (ForInStep.yield s0)) Q E M0 := by
   apply wp_forever _ _ (fun _ M => ExtInv lo b0 b1 b2 b3 b4 b5 A B (fun _ => True) M0 M) (fun _ M => objAbs b1 M)
   · exact hinv
   rintro _ M ⟨⟨x0, s0⟩, ⟨x1, s1⟩, ⟨x2, s2⟩, ⟨x3, s3⟩, ⟨x4, s4⟩, ⟨x5, s5⟩, hO, hI, -, hwf, hn, hfr⟩

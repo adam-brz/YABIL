@@ -107,20 +107,20 @@ theorem add_arrays_with_carry_correct (a b r : Ptr) (la lb lr : List (BitVec W))
     obtain ⟨es', h', hl'⟩ := hM es h
     exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-    (AddInv m m.next rk a b r la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
+    (fun ⟨cy⟩ => AddInv m m.next rk a b r la lb c 0 nb.toNat cy) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
   · exact ⟨0, hi1, by simp, by simp, hc, hm1 ha, hm1 hb, lr, hm1 hr0, by cxx_omega, by rw [hla]; exact hz,
       by simp [value], hl1⟩
-  · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hz', hsum, hl'⟩ hR
+  · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hz', hsum, hl'⟩ hR
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
     · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-        (AddInv m m.next rk a b r la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
+        (fun ⟨cy⟩ => AddInv m m.next rk a b r la lb c nb.toNat na.toNat cy) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
       · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, ha', hb', out, hr', hlen, hz', hsum, hl'⟩
-      · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hz', hsum, hl'⟩ hR2
+      · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hz', hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
@@ -307,19 +307,19 @@ theorem sub_arrays_with_borrow_wrap_correct (a b r : Ptr) (la lb lr : List (BitV
     obtain ⟨es', h', hl'⟩ := hM es h
     exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-    (SubInv m m.next rk a b r la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
+    (fun ⟨cy⟩ => SubInv m m.next rk a b r la lb c 0 nb.toNat cy) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
   · exact ⟨0, hi1, by simp, by simp, hc, hm1 ha, hm1 hb, lr, hm1 hr, by cxx_omega, by simp [value], hl1⟩
-  · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hsum, hl'⟩ hR
+  · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hsum, hl'⟩ hR
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
     · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-        (SubInv m m.next rk a b r la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
+        (fun ⟨cy⟩ => SubInv m m.next rk a b r la lb c nb.toNat na.toNat cy) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
       · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, ha', hb', out, hr', hlen, hsum, hl'⟩
-      · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hsum, hl'⟩ hR2
+      · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, ha', hb', out, hr', hlen, hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
@@ -519,19 +519,19 @@ theorem add_arrays_with_carry_inplace_correct (a b : Ptr) (la lb : List (BitVec 
     exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   have hnil : ∀ M : Mem, elemsAt M a ([] : List (BitVec W)) := fun _ h => absurd h (by simp)
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-    (AddInvIP m m.next rk a b la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
+    (fun ⟨cy⟩ => AddInvIP m m.next rk a b la lb c 0 nb.toNat cy) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
   · exact ⟨0, hi1, by simp, by simp, hc, hm1 hb, la, hm1 ha, rfl, rfl, by simp [value], hl1⟩
-  · rintro cy m' ⟨i, hi, hlo, hhi, hcy, hb', out, ha', hlen, hdrop, hsum, hl'⟩ hR
+  · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, hb', out, ha', hlen, hdrop, hsum, hl'⟩ hR
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
     · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-        (AddInvIP m m.next rk a b la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
+        (fun ⟨cy⟩ => AddInvIP m m.next rk a b la lb c nb.toNat na.toNat cy) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
       · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, hb', out, ha', hlen, hdrop, hsum, hl'⟩
-      · rintro cy m' ⟨i, hi, hlo, hhi, hcy, hb', out, ha', hlen, hdrop, hsum, hl'⟩ hR2
+      · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, hb', out, ha', hlen, hdrop, hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
@@ -654,19 +654,19 @@ theorem sub_arrays_with_borrow_inplace_left_correct (a b : Ptr) (la lb : List (B
     obtain ⟨es', h', hl'⟩ := hM es h
     exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-    (SubInvL m m.next rk a b la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
+    (fun ⟨cy⟩ => SubInvL m m.next rk a b la lb c 0 nb.toNat cy) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
   · exact ⟨0, hi1, by simp, by simp, hc, hm1 hb, la, hm1 ha, rfl, rfl, by simp [value], hl1⟩
-  · rintro cy m' ⟨i, hi, hlo, hhi, hcy, hb', out, hr', hlen, hdrop, hsum, hl'⟩ hR
+  · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, hb', out, hr', hlen, hdrop, hsum, hl'⟩ hR
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
     · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-        (SubInvL m m.next rk a b la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
+        (fun ⟨cy⟩ => SubInvL m m.next rk a b la lb c nb.toNat na.toNat cy) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
       · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, hb', out, hr', hlen, hdrop, hsum, hl'⟩
-      · rintro cy m' ⟨i, hi, hlo, hhi, hcy, hb', out, hr', hlen, hdrop, hsum, hl'⟩ hR2
+      · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, hb', out, hr', hlen, hdrop, hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
@@ -788,19 +788,19 @@ theorem sub_arrays_with_borrow_inplace_right_correct (a b : Ptr) (la lb : List (
     obtain ⟨es', h', hl'⟩ := hM es h
     exact ⟨es', by rw [Mem.val_deallocate_ne (by have := Mem.blk_lt_of_val hwf h; cxx_omega)]; exact h', hl'⟩
   apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-    (SubInvR m m.next rk a b la lb c 0 nb.toNat) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
+    (fun ⟨cy⟩ => SubInvR m m.next rk a b la lb c 0 nb.toNat cy) (fun _ m' => nb.toNat - cnt m' m.next) _ _ _ (KeepsExcept.refl _ hk1.wf)
   · exact ⟨0, hi1, by simp, by simp, hc, hm1 ha, lb, hm1 hb, rfl, rfl, by simp [value], hl1⟩
-  · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', out, hr', hlen, hdrop, hsum, hl'⟩ hR
+  · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, ha', out, hr', hlen, hdrop, hsum, hl'⟩ hR
     cxx_vcgen
     have hnl := nb.isLt
     refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩
     · have hin : i.toNat = nb.toNat := by simp [BitVec.ult] at hge; cxx_omega
       refine ⟨KeepsExcept.refl _ hR.wf, fun hR1 => ?_⟩
       apply wp_forever_rel (KeepsExcept (fun b => b = rk ∨ b = m.next)) (fun h₁ h₂ => h₁.trans h₂ fun _ _ h => h) _ _
-        (SubInvR m m.next rk a b la lb c nb.toNat na.toNat) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
+        (fun ⟨cy⟩ => SubInvR m m.next rk a b la lb c nb.toNat na.toNat cy) (fun _ m' => na.toNat - cnt m' m.next) _ _ _
         (KeepsExcept.refl _ hR1.wf)
       · exact ⟨i, hi, by cxx_omega, by cxx_omega, hcy, ha', out, hr', hlen, hdrop, hsum, hl'⟩
-      · rintro cy m' ⟨i, hi, hlo, hhi, hcy, ha', out, hr', hlen, hdrop, hsum, hl'⟩ hR2
+      · rintro ⟨cy⟩ m' ⟨i, hi, hlo, hhi, hcy, ha', out, hr', hlen, hdrop, hsum, hl'⟩ hR2
         cxx_vcgen
         have hnl := na.isLt
         refine ⟨_, hi, i, by simp, fun hge => ?_, fun hlt => ?_⟩

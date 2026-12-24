@@ -271,7 +271,7 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
       ⟨vectorAt_empty_of_read heQ0, Mem.read_write_same _ _ _ _ _ hwQ2⟩
     have hQ2A : ∀ b, b < M1.next → Q2.val b = M1.val b := fun b hb => hfQ2 b (by cxx_omega)
     -- The loop `while (m > n)`: `a = Q b β^m + A`, `|A| ≤ m + n`.
-    refine wp_forever _ _ (fun (mv : BitVec 64) M => ∃ (mm : Nat) (As zs : List (BitVec W)), mv.toInt = (mm : Int) ∧
+    refine wp_forever _ _ (fun st M => ∃ (mm : Nat) (As zs : List (BitVec W)), st.m.toInt = (mm : Int) ∧
         vectorAt 64 M (.loc m.next []) (As.map Storable.toVal) ∧
         (∀ d, vectorData M (.loc m.next []) d → ∀ b, d.block = some b → m.next < b ∧ b ≠ M1.next) ∧
         bigIntAt M M1.next [] zs 0 ∧ Normalized zs ∧
@@ -279,7 +279,7 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
         (∀ d0 d1, vectorData M (.loc m.next []) d0 → vectorData M (.loc M1.next ([] ++ [0])) d1 → Apart d0 d1) ∧
         As.length ≤ mm + ys.length ∧ value zs * value ys * 2 ^ (W * mm) + value As = value xs ∧ mm + ys.length ≤ xs.length ∧
         M.wf ∧ M1.next < M.next ∧ (∀ b, b < m.next → M.val b = m.val b))
-      (fun mv _ => mv.toNat) _ _ Q2
+      (fun st _ => st.m.toNat) _ _ Q2
       ⟨xs.length - ys.length, xs, [], hmBi, vectorAt_frame hv1 hwf1 hQ2A,
         fun d hd b hb => by
           have hd1 : vectorData M1 (.loc m.next []) d := vectorData_frame hd (fun b hb => by
@@ -288,7 +288,9 @@ theorem div_unsigned_unbalanced_correct (sa da sb db : Ptr)
         hQ0, by simp [Normalized], fun d hd b hb => by rw [vectorData_null_block heQ0 hd] at hb; simp at hb,
         fun d0 d1 _ hd1 b _ e => by rw [vectorData_null_block heQ0 hd1] at e; simp at e,
         by cxx_omega, by simp [value], by cxx_omega, hwfQ2, by cxx_omega, fun b hb => by rw [hQ2A b (by cxx_omega), hm1 b hb]⟩
-      (fun mv M hI => ?_)
+      (fun st M hI => ?_)
+    obtain ⟨mv⟩ := st
+    dsimp only at hI
     obtain ⟨mm, As, zs, hmv, hvA, hdA, hQ, hzn, hdQ, hap, hAl, hval, hmm, hwfM, hnM, hlowM⟩ := hI
     cxx_vcgen
     have hdM : ∀ b, b < m.next → M.val b = m.val b := hlowM
